@@ -2688,6 +2688,22 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
       b1.staDrainMul < b0.staDrainMul && b2.staDrainMul < b1.staDrainMul && b4.staDrainMul < b2.staDrainMul &&
       b4.staRegenMul > b0.staRegenMul;
   })());
+  ok('红鬼烛代扛柴刀反噬：满烛瞬烧 90% 烛身自身无伤且不耗鬼瓷；残烛 50% 则燃尽蜡烛仅溢出扣 40% 血', (() => {
+    const pC = { x: 1024, y: 700 }, cC = makeCtx(pC); const { ui: uiC } = makeUi();
+    // 1) 点燃 100% 红鬼烛砍一刀 → 消耗 90% 烛身剩 10%，HP 保持 100，鬼瓷不碎
+    const sFull = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { knife: 1, porcelain: 1 });
+    sFull.aim = -Math.PI / 2; sFull.ghost.x = 1024; sFull.ghost.y = 640; sFull.ghost.mode = 'idle'; sFull.ghost.hitCool = 9;
+    sFull.candleOn = true; sFull.candleFuel = 1.0;
+    E.useItem(sFull, 11, cC, uiC); E.useItem(sFull, 11, cC, uiC);
+    const okFull = sFull.hp === 100 && Math.abs(sFull.candleFuel - 0.1) < 1e-6 && sFull.candleOn === true && sFull.items.porcelain === 1 && sFull.ghost.severed === 1;
+    // 2) 点燃 50% 残烛砍一刀（无鬼瓷）→ 烛身燃尽熄灭（0%），溢出 40% 扣 40 血剩 60 HP
+    const sPart = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { knife: 1 });
+    sPart.aim = -Math.PI / 2; sPart.ghost.x = 1024; sPart.ghost.y = 640; sPart.ghost.mode = 'idle'; sPart.ghost.hitCool = 9;
+    sPart.candleOn = true; sPart.candleFuel = 0.5;
+    E.useItem(sPart, 11, cC, uiC); E.useItem(sPart, 11, cC, uiC);
+    const okPart = Math.abs(sPart.hp - 60) < 1e-6 && sPart.candleFuel === 0 && sPart.candleOn === false && sPart.ghost.severed === 1;
+    return okFull && okPart;
+  })());
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');

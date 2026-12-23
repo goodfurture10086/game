@@ -3107,14 +3107,29 @@ MR.ENGINE = (function () {
     state.knifeFxT = 0.62; state.knifeFx = { x: medHit ? medHit.x : g.x, y: medHit ? medHit.y : g.y, cut: g.severed, kind: kind, viaMedium: !!medHit };
     state.knifeHitSeq = (state.knifeHitSeq || 0) + 1;
     state.lastKnifeHit = { seq: state.knifeHitSeq, kind: kind, x: g.x, y: g.y, cut: g.severed, px: p.x, py: p.y, t: state.t, viaMedium: !!medHit };
-    // 反噬：扣最大生命的九成。鬼瓷可分担 65%；八音盒锁住不死；替死娃娃在 end() 里替死。
-    var dmg = (state.maxHp || 100) * 0.9, porcelainHit = false, musicSaved = false;
-    if (state.items && state.items.porcelain > 0) { state.items.porcelain--; dmg *= 0.35; porcelainHit = true; }
+    // 反噬：默认扣最大生命的九成；若左手正点燃红鬼烛，则优先由红鬼烛代扛（满额消耗 90% 烛身，自身无伤；若烛身不足 90%，则燃尽残烛并仅将溢出部分折算扣血）。剩余伤害再由鬼瓷分担 65%、八音盒锁血、替死娃娃替死。
+    var needFrac = 0.9, candleAbsorbed = 0;
+    if (candleActive(state)) {
+      var curFuel = Math.max(0, state.candleFuel || 0);
+      candleAbsorbed = Math.min(needFrac, curFuel);
+      state.candleFuel = Math.max(0, curFuel - needFrac);
+      if (state.candleFuel <= 0.0001) { state.candleFuel = 0; state.candleOn = false; }
+      state.candleWardT = 0.85;
+    }
+    var remFrac = Math.max(0, needFrac - candleAbsorbed);
+    var dmg = (state.maxHp || 100) * remFrac, porcelainHit = false, musicSaved = false;
+    if (dmg > 0.001 && state.items && state.items.porcelain > 0) { state.items.porcelain--; dmg *= 0.35; porcelainHit = true; }
     state.hp = (state.hp === undefined ? 100 : state.hp) - dmg;
-    if (state.musicT > 0) { musicSaved = true; state.hp = Math.max(1, state.hp); }
+    if (dmg > 0.001 && state.musicT > 0) { musicSaved = true; state.hp = Math.max(1, state.hp); }
     if (ui) {
-      if (ui.sfx) { ui.sfx('knife_cut'); ui.sfx('knife_backlash'); if (porcelainHit) ui.sfx('item_porcelain'); }
-      ui.shake(8, 0.55); ui.flash('blood');
+      if (ui.sfx) {
+        ui.sfx('knife_cut');
+        if (candleAbsorbed > 0) ui.sfx('ward');
+        if (dmg > 0.001) ui.sfx('knife_backlash');
+        if (porcelainHit) ui.sfx('item_porcelain');
+      }
+      ui.shake(dmg > 0.001 ? 8 : 4.5, dmg > 0.001 ? 0.55 : 0.32);
+      ui.flash(dmg > 0.001 ? 'blood' : 'gold');
     }
     if (state.hp <= 0) { state.hp = 0; end(state, 'devoured', ui, { cause: 'knife' }); return; }
     var learned = false;
@@ -3123,9 +3138,19 @@ MR.ENGINE = (function () {
       var msg = medHit
         ? ('柴刀斩断厉鬼媒介脚印，灵异隔空传导——目标已被肢解（' + g.severed + '/3）！')
         : ('柴刀斩中媒介（' + g.severed + '/3），目标灵异被肢解削弱。');
-      if (porcelainHit) msg += '怀中鬼瓷裂开，分担了大半反噬。';
-      else if (musicSaved) msg += '八音盒的旋律死死吊住了你的命。';
-      else msg += '等价反噬带走了你九成生命。';
+      if (candleAbsorbed >= needFrac - 1e-6) {
+        msg += '左手红鬼烛幽火暴涨，瞬烧九成烛身替你硬扛下了全部反噬（自身无伤）！';
+      } else if (candleAbsorbed > 0) {
+        msg += '红鬼烛燃尽残余 ' + Math.round(candleAbsorbed * 100) + '% 烛身抵消部分反噬，溢出余波扣去 ' + Math.round(dmg) + ' 点生命。';
+        if (porcelainHit) msg += '怀中鬼瓷裂开，再为你分担了大半余伤。';
+        else if (musicSaved) msg += '八音盒的旋律死死吊住了你的命。';
+      } else if (porcelainHit) {
+        msg += '怀中鬼瓷裂开，分担了大半反噬。';
+      } else if (musicSaved) {
+        msg += '八音盒的旋律死死吊住了你的命。';
+      } else {
+        msg += '等价反噬带走了你九成生命。';
+      }
       if (learned) msg += '同时你已看透它的杀人规律。';
       ui.toast(msg);
     }
