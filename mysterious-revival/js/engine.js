@@ -7,15 +7,15 @@ MR.ENGINE = (function () {
 
   // ---------- 鬼眼档位：窥视 → 鬼域·展开 → 鬼域·凝缩 ----------
   var EYE_LEVELS = [
-    { id: 0, name: '闭眼',        ts: 1,    cost: 0,   radius: 0,   seeR: 0 },
-    { id: 1, name: '睁眼 · 窥视',  ts: 0.62, cost: 3.6, radius: 0,   seeR: 170 },
-    { id: 2, name: '鬼域 · 展开',  ts: 0.45, cost: 6.0, radius: 175, seeR: 260 },
-    { id: 3, name: '鬼域 · 凝缩',  ts: 0.30, cost: 9.5, radius: 104, seeR: 99999 },
-    { id: 4, name: '鬼域 · 极限',  ts: 0.20, cost: 12.0, radius: 60 },
-    { id: 5, name: '鬼域 · 停时',  ts: 0.05, cost: 18.0, radius: 56 },
-    { id: 6, name: '鬼域 · 送走',  ts: 0.05, cost: 26.0, radius: 48 },
-    { id: 7, name: '鬼域 · 回溯',  ts: 0.05, cost: 34.0, radius: 48 },
-    { id: 8, name: '鬼域 · 大回溯', ts: 0.05, cost: 44.0, radius: 48 }   // 4~8 层：要先“死机”（融合第二只鬼 或 功勋兑换）才开得出来
+    { id: 0, name: '闭眼',            ts: 1,    cost: 0,    radius: 0,   seeR: 0 },
+    { id: 1, name: '睁眼 · 窥视',      ts: 0.62, cost: 3.6,  radius: 0,   seeR: 170 },
+    { id: 2, name: '鬼域 · 展开',      ts: 0.45, cost: 6.0,  radius: 175, seeR: 260 },
+    { id: 3, name: '鬼域 · 凝缩',      ts: 0.30, cost: 9.5,  radius: 104, seeR: 99999 },
+    { id: 4, name: '鬼域 · 极限',      ts: 0.20, cost: 12.0, radius: 60 },
+    { id: 5, name: '鬼域 · 送走',      ts: 0.16, cost: 18.0, radius: 56 },
+    { id: 6, name: '鬼域 · 静止',      ts: 0.04, cost: 26.0, radius: 52 },
+    { id: 7, name: '鬼域 · 重启自身',  ts: 0.04, cost: 34.0, radius: 48 },
+    { id: 8, name: '鬼域 · 大重启',    ts: 0.04, cost: 44.0, radius: 48 }   // 4~8 层：要先“死机”（融合第二只鬼 或 功勋兑换）才开得出来
   ];
   // 鬼眼「叠加」：按住 Q，每 0.6 秒多睁开一只鬼眼（一重→八重）；叠得越深越强，侵蚀也按叠出来的重数扣
   var LEVEL2_T = 0.6;
@@ -25,8 +25,14 @@ MR.ENGINE = (function () {
   var LEVEL6_T = 3.0;
   var LEVEL7_T = 3.6;
   var LEVEL8_T = 4.2;
-  var EYE_LOCK7 = 8;      // 用了七层「回溯自身」之后：鬼眼要闭 8 秒才能再睁
-  var EYE_LOCK8 = 18;     // 用了八层「大回溯」之后：鬼眼要闭 18 秒才能再睁
+  var EYE_LOCK7 = 10;     // 用了七层「重启自身」之后：鬼眼要闭 10 秒才能再睁
+  var EYE_LOCK5 = EYE_LOCK7; // 兼容别名
+  var EYE_LOCK8 = 18;     // 用了八层「大范围重启」之后：鬼眼要闭 18 秒才能再睁
+  var SELF_REWIND_COSTS = [16, 28, 42]; // 七层重启自身递增侵蚀代价（每局至多 3 次）
+  var SELF_REWIND_MAX = SELF_REWIND_COSTS.length;
+  var BIG_REWIND_COST = 24;   // 八层大范围重启固定附加侵蚀代价
+  var STATIC_OPEN_COST = 10;  // 启开六层静止鬼域瞬间附加侵蚀代价
+  var STATIC_RESIST_T = 2.0;  // A/S 级厉鬼挣脱六层静止鬼域所需秒数
 
   // ---------- 数值 ----------
   var REGEN = 0.45;
@@ -39,7 +45,7 @@ MR.ENGINE = (function () {
   var NAIL_RANGE = 92;      // 棺材钉够得着的距离（要睁着鬼眼；而且它得先被定住 / 发僵才扎得进）
   var BOX_RANGE = 78;       // 黄金盒扣下去的距离
   var BOX_HOLD = 0.75;      // 盒子扣下去要按住 0.75 秒：期间它挣开 / 你退开就白扣
-  var EYE_CTRL_T = 5;       // 开到 5~8 层：先给 5 秒「控制时间」——侵蚀不涨、时间停住、可以动手
+  var EYE_CTRL_T = 0;       // 取消免费 5 秒零侵蚀控制时间，高层鬼域实时承受真实侵蚀代价
   var S_PIN_BREAK = 2.4;    // S 级：钉住 2.4 秒还没扣完盒，它会挣开
   var CANDLE_R = 128;
   var CANDLE_SECONDS = 75;    // 正常燃烧约 75 秒一支
@@ -85,6 +91,14 @@ MR.ENGINE = (function () {
     var l = EYE_LEVELS[a];
     if (!l) return 0;
     return l.cost * diffOf(state || {}).eye * (state && state.fused ? 0.5 : 1);
+  }
+  // 鬼的相对时间倍率：A/S 级在六层静止鬼域内仅被压至 0.18×，破域后直接恢复全速 1.0×
+  function ghostTimeScale(state) {
+    var lv = (state && state.eyeLevel) || 0;
+    if (lv >= 6 && cfgDiffLv(state.diff) >= 3) {
+      return (state.flags && state.flags.staticBroke) ? 1.0 : 0.18;
+    }
+    return (EYE_LEVELS[lv] && EYE_LEVELS[lv].ts) || 1;
   }
   function candleAttackOf(state) { return CANDLE_ATTACK * diffOf(state).candle; }
   // 鬼眼的鬼域压不压得住它：看这一难的鬼需要多深的档位（二档 / 三档）
@@ -733,8 +747,9 @@ MR.ENGINE = (function () {
       t: 0,
       eyeMax: (opts && opts.eyeMax) ? Math.min(8, Math.max(1, opts.eyeMax | 0)) : 3,   // 鬼眼最高能开到第几层（成长：1→8；引擎旧单测默认 3）
       fused: !!(opts && opts.fused),
-      eyeLockT: 0,                                   // 用了回溯之后鬼眼要闭一会儿（秒）
-      ctrlT: 0, ctrlLv: 0,                           // 开到 5~8 层的「控制时间」剩余秒数 / 是哪一层给的
+      eyeLockT: 0,                                   // 用了重启之后鬼眼要闭一会儿（秒）
+      ctrlT: 0, ctrlLv: 0,                           // 保留字段兼容旧档（已取消免费控制时间）
+      staticT: 0,                                    // 七层静止鬼域持续时长（A/S 级抗性挣脱计时）
       twistT: 14,                                    // 副本怪毛病（广播 / 铃声 / 列车 / 咳嗽）下一次发作的倒计时
       holdT: ((env.mission === 'hold') ? ({ C: 45, B: 55, A: 70, S: 85 }[diff] || 55) : 0),   // 守夜单：撑到天亮还要多久（秒）
       scene: (env && env.scene && SCENES[env.scene]) ? env.scene : 'mall',
@@ -889,7 +904,9 @@ MR.ENGINE = (function () {
     if (ui && ui.sfx) ui.sfx('blip');
     return false;
   }
-  // 7 层「回溯自身」/ 8 层「大回溯」：到了 7/8 层先有 5 秒控制时间，按 R 才发动（每趟各一次）
+  // 七层「重启自身」/ 八层「大范围重启」：
+  // 七层只倒回自身状态（伤势、位置、八音盒诅咒与点名/拍肩锁定），不动鬼、不动时间、不退回已消耗道具，且递增侵蚀代价（16/28/42%，每局至多 3 次）；
+  // 八层大范围重启将整片区域退回 60 秒前（含活人、残物、鬼域扩张与鬼的肢解/钉住状态），不退回已消耗道具，额外侵蚀 +24%，S 级厉鬼具备重启抗性并立刻暴怒追杀。
   function tryRewind(state, ctx, ui) {
     if (state.ended) return false;
     if (state.eyeLevel < 7) return false;
@@ -900,9 +917,8 @@ MR.ENGINE = (function () {
       state.t = Math.max(0, state.t - 60);
       state.escal = 0;
       if (sn8) {
-        state.erosion = Math.min(state.erosion, sn8.erosion);
         if (sn8.hp) state.hp = Math.min(100, Math.max(1, sn8.hp));
-        // 大范围回溯：不只退回厉鬼，连你站的位置、整层活人、地上的残物一并退回 60 秒前
+        // 大范围重启：位置、整层活人、地上残物、以及厉鬼的位置/肢解状态全部因果对称退回 60 秒前
         if (typeof sn8.x === 'number' && !ctx.blocked(sn8.x, sn8.y, 7)) { ctx.player.x = sn8.x; ctx.player.y = sn8.y; }
         if (typeof sn8.aim === 'number') state.aim = sn8.aim;
         g.x = sn8.gx; g.y = sn8.gy;
@@ -910,10 +926,7 @@ MR.ENGINE = (function () {
         g.pinT = 0; g.freeT = 0; g.trapT = 0; g.ropes = []; g.cryOn = false; g.cryR = 0; g.knockOn = false;
         g.callOn = false; g.patOn = false; g.coughOn = false; g.preWarned = false; g.severed = sn8.severed || 0;
         g.windGraceT = 0; g.pounceT = 0; g.cryWarned = false; g.cryExposedWarned = false; g.watchWarned = false; g.watchWarned2 = false; g.aloneWarned = false; g.ropeWarnCd = 0;
-        if (sn8.items) {
-          for (var k8 in sn8.items) if (state.items[k8] !== undefined) state.items[k8] = sn8.items[k8];
-          if (sn8.fuse != null) state.candleFuel = sn8.fuse;
-        }
+        // 消耗品不返还：已经用掉的红鬼烛、棺材钉、道具不会凭空变回手里
         // 地上的灵异残物：60 秒前还没拿的，连东西带账一起回到原处（死机融合不撤销，避免无限重复刷档）
         if (sn8.taken && ctx.ents) {
           var takenSet = {};
@@ -935,34 +948,51 @@ MR.ENGINE = (function () {
       }
       if (state.hist) for (var hh = 0; hh < state.hist.length; hh++) state.hist[hh].t -= 60;
       state.musicT = 0; state.flags.rewound = true;     // 重启化解八音盒的必死诅咒
-      state.ctrlT = 0; state.eyeLockT = EYE_LOCK8;
+      state.erosion = Math.min(100, state.erosion + BIG_REWIND_COST);
+      state.ctrlT = 0; state.ctrlLv = 0; state.staticT = 0; state.flags.staticBroke = false;
+      state.eyeLockT = EYE_LOCK8;
       state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0;
       if (ui && ui.sfx) ui.sfx('eye_off');
       if (ui && ui.flash) ui.flash('gold');
       ui.shake(4, 0.45);
+      // S 级厉鬼具备重启抗性：不会乖乖回到游荡，直接锁定玩家暴怒追杀
+      if (state.diff === 'S' && g && g.mode !== 'vanish') {
+        g.calmT = 0;
+        startHunt(state, ctx, ui, HUNT_TIME);
+        if (ui && ui.toast) ui.toast('S 级厉鬼抗住了大范围重启的抹除，直接锁定了你的位置！');
+      } else if (ui && ui.toast) {
+        ui.toast('八层鬼域·大范围重启：区域退回六十秒前，厉鬼与残物同步还原（侵蚀 +' + BIG_REWIND_COST + '%）。');
+      }
+      guardErosionDeath(state, 'revive', ui, {});
       return true;
     }
-    if (!state.flags.used7) {
-      state.flags.used7 = true;
-      // 回到「你睁开这只眼睛之前」的那一刻（没有那个记录就退 8 秒快照）
-      var sn7 = state.flags.eyeStart || histAt(state, 8);
-      if (sn7) {
-        state.erosion = sn7.erosion;
-        if (sn7.hp) state.hp = Math.max(1, Math.min(100, sn7.hp));
-        if (!ctx.blocked(sn7.x, sn7.y, 7)) { ctx.player.x = sn7.x; ctx.player.y = sn7.y; }
-        if (typeof sn7.aim === 'number') state.aim = sn7.aim;
-        // 只退回「自身」：自己的位置、血量、侵蚀、已用掉的道具；鬼、时间、其他人、地上的东西都不动
-        if (sn7.items) {
-          for (var k7 in sn7.items) if (state.items[k7] !== undefined && sn7.items[k7] > state.items[k7]) state.items[k7] = sn7.items[k7];
-          if (sn7.fuse > state.candleFuel) state.candleFuel = sn7.fuse;
-        }
+    var usedCnt = state.flags.selfRewindCount || 0;
+    if (usedCnt < SELF_REWIND_MAX) {
+      var cost5 = SELF_REWIND_COSTS[usedCnt] || 42;
+      state.flags.selfRewindCount = usedCnt + 1;
+      state.flags.used5 = state.flags.selfRewindCount >= SELF_REWIND_MAX;
+      state.flags.used7 = state.flags.used5;
+      // 仅重启自身：位置与伤势回到「睁眼那一刻」（无记录则退 8 秒快照）
+      var sn5 = state.flags.eyeStart || histAt(state, 8);
+      if (sn5) {
+        if (sn5.hp) state.hp = Math.max(state.hp || 0, Math.min(100, sn5.hp));
+        if (typeof sn5.x === 'number' && !ctx.blocked(sn5.x, sn5.y, 7)) { ctx.player.x = sn5.x; ctx.player.y = sn5.y; }
+        if (typeof sn5.aim === 'number') state.aim = sn5.aim;
+      } else {
+        state.hp = Math.max(state.hp || 0, 100);
       }
-      state.musicT = 0; state.flags.rewound = true;     // 重启化解八音盒的必死诅咒
-      state.ctrlT = 0; state.eyeLockT = EYE_LOCK7;
+      // 清除加诸于自身的诅咒与点名/拍肩/直视锁定；绝不触碰鬼的位置、肢解/定身状态、世界时间、活人或已耗道具
+      if (g) { g.patOn = false; g.callOn = false; g.watchT = 0; }
+      state.musicT = 0; state.flags.rewound = true;
+      state.erosion = Math.min(100, state.erosion + cost5);
+      state.ctrlT = 0; state.ctrlLv = 0; state.staticT = 0; state.flags.staticBroke = false;
+      state.eyeLockT = EYE_LOCK7;
       state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0;
       if (ui && ui.sfx) ui.sfx('eye_off');
       if (ui && ui.flash) ui.flash('gold');
       ui.shake(3, 0.3);
+      if (ui && ui.toast) ui.toast('七层鬼域·重启自身（' + state.flags.selfRewindCount + '/' + SELF_REWIND_MAX + '）：伤势与位置已倒回，消耗品不返还（侵蚀 +' + cost5 + '%）。');
+      guardErosionDeath(state, 'revive', ui, {});
       return true;
     }
     return false;
@@ -1258,7 +1288,7 @@ MR.ENGINE = (function () {
   // 追杀的每一帧（哭坟鬼 / 鬼绳 / 敲门鬼 / 镜鬼共用；鬼影有自己的潜行-起手）
   function huntStep(state, dt, ctx, ui, dom) {
     var g = state.ghost, p = ctx.player, kind = state.ghostKind;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dP = dist(g.x, g.y, p.x, p.y);
     var candle = candleActive(state);
@@ -1515,7 +1545,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostYing(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var f = facing(state, ctx);
     var speedMul = 1 + 0.12 * state.escal;
@@ -1629,7 +1659,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostKu(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -1699,7 +1729,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostSheng(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -1775,7 +1805,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostQiao(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -1874,7 +1904,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostJing(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -1934,7 +1964,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostGuiying(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -1982,7 +2012,7 @@ MR.ENGINE = (function () {
   }
   function ghostGuicha(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -2024,7 +2054,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostJiaoming(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -2074,7 +2104,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostPaijian(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -2132,7 +2162,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostKesou(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -2178,7 +2208,7 @@ MR.ENGINE = (function () {
   // ============================================================
   function ghostGuihua(state, dt, ctx, ui) {
     var g = state.ghost, p = ctx.player;
-    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var ts = ghostTimeScale(state);
     var gdt = dt * ts;
     var dom = domain(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
@@ -2257,7 +2287,7 @@ MR.ENGINE = (function () {
     return false;
   }
 
-  function eyeStopPrev(state) { return !!(state && state.eyeLevel >= 5 && state.ctrlT <= 0); }
+  function eyeStopPrev(state) { return false; }
 
   // ---------- 规矩触发物 ----------
   function placeGhostAt(ctx, g, x, y) {
@@ -2267,7 +2297,7 @@ MR.ENGINE = (function () {
   function tripOmen(state, ctx, ui, o, fromUse) {
     if (!state || state.ended || !o || o.armed === false) return false;
     if (o.ghostKind !== state.ghostKind) return false;
-    if (state.eyeLevel >= 5 && state.ctrlT > 0) return false;          // 停时里物件也静止
+    if (state.eyeLevel >= 6 && !(state.flags && state.flags.staticBroke)) return false;          // 六层静止鬼域里物件也静止
     var g = state.ghost, p = ctx.player, kind = state.ghostKind;
     if (!g || g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish' || g.mode === 'hunt' || g.mode === 'attack' || g.staggerT > 0) return false;
     if (state.cloakT > 0) return false;
@@ -2427,31 +2457,15 @@ MR.ENGINE = (function () {
       state.flags.eyeStart = null;
     }
     // 鬼眼
-    if (state.eyeLockT > 0) {            // 用了七 / 八层回溯之后：鬼眼要闭一会儿才能再睁
+    if (state.eyeLockT > 0) {            // 用了七 / 八层重启之后：鬼眼要闭一会儿才能再睁
       state.eyeLockT = Math.max(0, state.eyeLockT - dt);
       if (state.eyeHeld) { state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0; }
     }
-    if (state.ctrlT > 0) {
-      // 五~八层的「控制时间」：这 5 秒里侵蚀不涨、时间停住（鬼/活人/域/烛都不动）、按住计时也停在原地；
-      // 玩家可以走动、用道具、钉、扣盒——到点之后才回到“还按着就继续往上开 / 松手就闭眼”。
-      state.ctrlT = Math.max(0, state.ctrlT - dt);
-      state.eyeLevel = state.ctrlLv || state.eyeLevel;   // 这 5 秒里层数不掉（松手也不掉，时间照样停着）
-      if (state.ctrlT <= 0) {
-        if (state.eyeHeld) {
-          if (state.eyeFixed) {
-            state.eyeLevel = Math.min(state.eyeMax || 3, state.eyeFixedLv || 1);
-          } else {
-            var lvA = state.eyeHoldT >= LEVEL8_T ? 8 : state.eyeHoldT >= LEVEL7_T ? 7 : state.eyeHoldT >= LEVEL6_T ? 6 : state.eyeHoldT >= LEVEL5_T ? 5 : state.eyeHoldT >= LEVEL4_T ? 4 : state.eyeHoldT >= LEVEL3_T ? 3 : state.eyeHoldT >= LEVEL2_T ? 2 : 1;
-            if (lvA > state.eyeMax) lvA = state.eyeMax;
-            state.eyeLevel = lvA;
-          }
-        } else {
-          state.eyeHoldT = 0; state.eyeLevel = 0;
-        }
-      }
-    } else if (state.eyeHeld) {
+    state.ctrlT = 0; state.ctrlLv = 0;
+    var prevEyeLv = state.eyeLevel;
+    if (state.eyeHeld) {
       if (state.eyeFixed) {
-        // 轮盘选层：层数固定，不随时间继续加深；侵蚀照常按所选那层扣。
+        // 锁层：层数固定，不随时间继续加深；侵蚀照常按所选那层扣。
         state.eyeLevel = Math.min(state.eyeMax || 3, state.eyeFixedLv || 1);
       } else {
         state.eyeHoldT += dt;
@@ -2460,36 +2474,67 @@ MR.ENGINE = (function () {
         if (lv > state.eyeLevel) {
           state.eyeLevel = lv; ui.sfx('eye_up');
           if (lv >= 5) {
-            // 一到五~八层：白给 5 秒控制时间（侵蚀不涨）
-            state.ctrlT = EYE_CTRL_T; state.ctrlLv = lv;
             if (ui && ui.flash) ui.flash('gold');
-            if (ui && ui.toast) ui.toast(['', '', '', '', '', '停时——五秒，够你动手。', '六层·送走——五秒，够你做事。', '七层·回溯——五秒，按 R 才回溯。', '八层·大回溯——五秒，按 R 才回溯。'][lv] || '时间停住了。');
+            if (ui && ui.toast) ui.toast(['', '', '', '', '',
+              '五层鬼域·送走——看透规律即可将域内 C/B 级厉鬼放逐。',
+              '六层鬼域·静止——周遭瞬间凝滞（启层侵蚀 +' + STATIC_OPEN_COST + '%，A/S 级即将挣脱）。',
+              '七层鬼域·重启自身——按 R 仅倒回自身状态（不返还道具）。',
+              '八层鬼域·大重启——按 R 将整片区域倒回六十秒前（因果同步还原）。'
+            ][lv] || '鬼域已叠至高层。');
           }
         }
       }
-      // 死机融合之后：两只鬼互相掐着，鬼眼能撑得更久（侵蚀减半）——这才是融合的意义
-      // 每秒侵蚀严格按当前档位来：eyeDrain(state) = 该层 cost × 难度系数 × 死机 0.5
-      if (state.ctrlT <= 0) state.erosion += eyeDrain(state) * dt;
+      // 刚跨入六层静止鬼域：扣除一次性启层侵蚀代价并重置挣脱计时
+      if (state.eyeLevel >= 6 && prevEyeLv < 6) {
+        state.staticT = 0;
+        state.flags.staticBroke = false;
+        state.erosion = Math.min(100, state.erosion + STATIC_OPEN_COST);
+        if (guardErosionDeath(state, 'revive', ui, {})) return;
+      }
+      // 每秒侵蚀严格按当前档位实时扣除（不再有 5 秒免费免侵蚀盾）
+      state.erosion += eyeDrain(state) * dt;
     } else {
+      state.staticT = 0;
+      state.flags.staticBroke = false;
       state.erosion = Math.max(MIN_EROSION, state.erosion - REGEN * dt);
     }
-    // 五层起「停时」：时间停住——它不动、域不涨、烛不烧、人也不动
-    var eyeStop = state.eyeLevel >= 5;
+    if (state.eyeLevel < 6) { state.staticT = 0; state.flags.staticBroke = false; }
+    // 六层起「静止鬼域」：C/B 级完全静止；A/S 级仅大幅迟滞（0.18×），满 2 秒强行破开静止并反噬追杀
+    var highDiff = cfgDiffLv(state.diff) >= 3;
+    var eyeStatic = state.eyeLevel >= 6 && !state.flags.staticBroke;
+    if (eyeStatic && highDiff) {
+      state.staticT = (state.staticT || 0) + dt;
+      if (state.staticT >= STATIC_RESIST_T) {
+        state.flags.staticBroke = true;
+        eyeStatic = false;
+        state.erosion = Math.min(100, state.erosion + 10);
+        if (ui && ui.toast) ui.toast(state.diff === 'S' ? 'S 级厉鬼硬生生撕开了静止鬼域！' : 'A 级厉鬼挣脱了静止压制，开始追杀！');
+        if (ui && ui.shake) ui.shake(6, 0.45);
+        if (ui && ui.flash) ui.flash('blood');
+        var gsb = state.ghost;
+        if (gsb && gsb.mode !== 'pinned' && gsb.mode !== 'vanish') {
+          gsb.staggerT = 0; gsb.trapT = 0; gsb.calmT = 0; gsb.freeT = Math.max(gsb.freeT || 0, 4.0);
+          startHunt(state, ctx, ui, HUNT_TIME);
+        }
+        if (guardErosionDeath(state, 'revive', ui, {})) return;
+      }
+    }
+    var eyeStop = eyeStatic;
 
-    // ---- 6 层「送走」（自动）：只对 A 级以下（C / B 级）有效——根断了、它就在收拢的域里 → 直接送走 ----
-    if (state.eyeLevel >= 6) {
+    // ---- 5 层「送走」（自动）：只对 A 级以下（C / B 级）有效——看透规律、它就在收拢的域里 → 直接送走 ----
+    if (state.eyeLevel >= 5) {
       var dm6 = domain(state, ctx);
       if (!state.flags.sentTry && state.understood && cfgDiffLv(state.diff) <= 2) {
         if (dm6.inside) { state.flags.sentTry = true; end(state, 'banish', ui, { sent: true }); return; }
       }
-      // 送不走的（A / S 级）：反噬——侵蚀 +18、它立刻追杀。每趟只咬一次
+      // 送不走的（A / S 级）：反噬——侵蚀 +18、破域挣脱并立刻追杀。每趟只咬一次
       if (!state.flags.sentBite && cfgDiffLv(state.diff) >= 3 && dm6.inside) {
         state.flags.sentBite = true;
         state.erosion = Math.min(100, state.erosion + 18);
         if (ui && ui.toast) ui.toast('……送不走。');
         var gs6 = state.ghost;
         if (gs6.mode !== 'pinned' && gs6.mode !== 'vanish') {
-          gs6.mode = 'idle'; gs6.staggerT = 0; gs6.calmT = 0;
+          gs6.mode = 'idle'; gs6.staggerT = 0; gs6.calmT = 0; gs6.freeT = Math.max(gs6.freeT || 0, 4.0);
           startHunt(state, ctx, ui, HUNT_TIME);
         }
       }
@@ -2621,6 +2666,10 @@ MR.ENGINE = (function () {
       }
       npcStep(state, dt, ctx);
       npcDeaths(state, dt, ctx, ui);
+    } else if (highDiff && state.cloakT <= 0 && state.decoyT <= 0) {
+      // A/S 级厉鬼无法被七层静止完全冻死：由 ghostTimeScale(state) 压至 0.18× 缓缓逼近
+      ghostStep(state, dt, ctx, ui);
+      if (state.ended) return;
     }
 
     // 鬼域 / 鬼打墙（无声切换，只留一点音效）
@@ -2642,22 +2691,32 @@ MR.ENGINE = (function () {
     }
     var maxLv = Math.min(8, Math.max(1, state.eyeMax || 3));
     var lv = Math.max(1, Math.min(maxLv, level | 0));
+    var prevLv = state.eyeLevel || 0;
     var sameActive = !!(state.eyeHeld && state.eyeFixed && state.eyeLevel === lv);
     state.eyeHeld = true;
     state.eyeFixed = true;
     state.eyeFixedLv = lv;
     state.eyeHoldT = 0;
     state.eyeLevel = lv;
+    state.ctrlT = 0; state.ctrlLv = 0;
     if (!sameActive) {
-      state.ctrlT = 0; state.ctrlLv = 0;
       if (ui && ui.sfx) ui.sfx('eye_up');
-    }
-    if (lv >= 5 && !sameActive) {
-      // 和原来的规则一致：到五~八层先给 5 秒控制时间，侵蚀与鬼都停住；之后继续睁着眼才按该层扣侵蚀。
-      state.ctrlT = EYE_CTRL_T;
-      state.ctrlLv = lv;
-      if (ui && ui.flash) ui.flash('gold');
-      if (ui && ui.toast) ui.toast(['', '', '', '', '', '停时——五秒，够你动手。', '六层·送走——五秒，够你做事。', '七层·回溯——五秒，按 R 才回溯。', '八层·大回溯——五秒，按 R 才回溯。'][lv] || '时间停住了。');
+      if (lv >= 6 && prevLv < 6) {
+        state.staticT = 0;
+        state.flags.staticBroke = false;
+        state.erosion = Math.min(100, state.erosion + STATIC_OPEN_COST);
+        guardErosionDeath(state, 'revive', ui, {});
+      }
+      if (lv < 6) { state.staticT = 0; state.flags.staticBroke = false; }
+      if (lv >= 5 && !state.ended) {
+        if (ui && ui.flash) ui.flash('gold');
+        if (ui && ui.toast) ui.toast(['', '', '', '', '',
+          '五层鬼域·送走——看透规律即可将域内 C/B 级厉鬼放逐。',
+          '六层鬼域·静止——周遭瞬间凝滞（启层侵蚀 +' + STATIC_OPEN_COST + '%，A/S 级即将挣脱）。',
+          '七层鬼域·重启自身——按 R 仅倒回自身状态（不返还道具）。',
+          '八层鬼域·大重启——按 R 将整片区域倒回六十秒前（因果同步还原）。'
+        ][lv] || '鬼域已叠至高层。');
+      }
     }
     return true;
   }
@@ -2700,6 +2759,8 @@ MR.ENGINE = (function () {
     state.eyeLevel = 0;
     state.ctrlT = 0;
     state.ctrlLv = 0;
+    state.staticT = 0;
+    if (state.flags) state.flags.staticBroke = false;
     if (ui && ui.sfx) ui.sfx('eye_off');
   }
 
@@ -2803,10 +2864,10 @@ MR.ENGINE = (function () {
       if (kind === 'ku' && g.cryOn) { ui.toast('……钉不进去。'); return; }
       // 没看懂它的规矩之前钉不住它：钉子像扎进一团雾里（不消耗）
       if (!state.understood) { ui.toast('……看不透它，钉不进去。'); return; }
-      // 它动得飞快的时候钉子扎不进：得先把它定住 / 镇僵 / 被鬼眼看死（哭坟鬼不哭的那一刻是窗口）
-      var nailWin = (g.staggerT || 0) >= 0.3 || g.mode === 'trapped' || (g.trapT || 0) > 0 || state.eyeLevel >= 5;
+      // 它动得飞快的时候钉子扎不进：得先把它定住 / 镇僵 / 处于有效六层静止鬼域内（哭坟鬼不哭的那一刻是窗口）
+      var nailWin = (g.staggerT || 0) >= 0.3 || g.mode === 'trapped' || (g.trapT || 0) > 0 || (state.eyeLevel >= 6 && !(state.flags && state.flags.staticBroke));
       if (kind === 'ku') nailWin = !g.cryOn;
-      if (!nailWin) { ui.toast('钉不进去——它动得太快。先把它定住（鬼域定身 / 镇魂符 / 烛火燎退 / 看懂规矩那一僵 / 五层停时）再钉。'); return; }
+      if (!nailWin) { ui.toast('钉不进去——它动得太快。先把它定住（鬼域定身 / 镇魂符 / 烛火燎退 / 看懂规矩那一僵 / 六层静止）再钉。'); return; }
       state.items.nail--;
       g.mode = 'pinned'; g.pinT = PIN_TIME * diffOf(state).pin * (state.flags.pinWeak ? 0.7 : 1) / ghostHard(state, kind); g.watchedT = 0; g.patOn = false; g.callOn = false; g.coughOn = false; g.coughT = 0; g.freeT = 0; g.trapT = 0;
       state.flags.pinStart = state.t;
@@ -3113,7 +3174,9 @@ MR.ENGINE = (function () {
     SCENES: SCENES, SCENE_LIST: SCENE_LIST, sceneOf: sceneOf, pickScene: pickScene, BRIEF_LINES: BRIEF_LINES, pickGhost: pickGhost, MUT_INFO: MUT_INFO, pickMut: pickMut,
     rewardFor: rewardFor, makeEnv: makeEnv, briefFor: briefFor,
     LEVEL4_T: LEVEL4_T, LEVEL5_T: LEVEL5_T, LEVEL6_T: LEVEL6_T, LEVEL7_T: LEVEL7_T, LEVEL8_T: LEVEL8_T,
-    EYE_LOCK7: EYE_LOCK7, EYE_LOCK8: EYE_LOCK8, EYE_CTRL_T: EYE_CTRL_T, NAIL_RANGE: NAIL_RANGE, BOX_RANGE: BOX_RANGE, S_PIN_BREAK: S_PIN_BREAK,
+    EYE_LOCK5: EYE_LOCK5, EYE_LOCK7: EYE_LOCK7, EYE_LOCK8: EYE_LOCK8, EYE_CTRL_T: EYE_CTRL_T,
+    SELF_REWIND_COSTS: SELF_REWIND_COSTS, SELF_REWIND_MAX: SELF_REWIND_MAX, BIG_REWIND_COST: BIG_REWIND_COST, STATIC_OPEN_COST: STATIC_OPEN_COST, STATIC_RESIST_T: STATIC_RESIST_T,
+    NAIL_RANGE: NAIL_RANGE, BOX_RANGE: BOX_RANGE, S_PIN_BREAK: S_PIN_BREAK,
     tryRewind: tryRewind,
     NPCS: NPCS, NPC_POOL: NPC_POOL, NPC_COUNT: NPC_COUNT, NPC_DEAD: NPC_DEAD, CORPSE_LINES: CORPSE_LINES, NPC_BARKS: NPC_BARKS, makeNpcPlan: makeNpcPlan,
     KNOCK_T: KNOCK_T, JING_WATCH_LIMIT: JING_WATCH_LIMIT,

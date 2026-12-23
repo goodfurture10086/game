@@ -474,8 +474,8 @@
     charm: '8 键：镇魂符。开启鬼眼贴近（<70px）贴合目标，使其停滞 4.5 秒，制造钉死或装盒窗口。',
     incense: '9 键：引魂香。插于前方 110px 处燃起青烟，持续吸引厉鬼 14 秒。',
     white: '0 键：白鬼烛。燃起漆黑火苗，强行吸引周围厉鬼并迫使其显形 12 秒，风险极高。',
-    knife: '— 键：老旧柴刀。首次按下握刀并窥见厉鬼媒介，再按或左键劈砍。每次斩中可肢解削弱目标（至多 3 次，连斩 2 次看透规律），但会反噬九成生命。可借鬼瓷、八音盒或七层回溯对抗。',
-    music: 'B 键：八音盒。旋律持续 35 秒：免疫致死伤、侵蚀锁在 99%。曲终必遭诅咒索命，须提前结案、用 7/8 层回溯或替死娃娃化解。',
+    knife: '— 键：老旧柴刀。首次按下握刀并窥见厉鬼媒介，再按或左键劈砍。每次斩中可肢解削弱目标（至多 3 次，连斩 2 次看透规律），但会反噬九成生命。可借鬼瓷、八音盒或七层重启自身对抗。',
+    music: 'B 键：八音盒。旋律持续 35 秒：免疫致死伤、侵蚀锁在 99%。曲终必遭诅咒索命，须提前结案、用 7/8 层重启或替死娃娃化解。',
     porcelain: '被动：鬼瓷。随身携带，承受袭击或柴刀反噬时自动开裂，替你分担 65% 伤害。'
   };
   function renderItemsBasket() {
@@ -494,15 +494,15 @@
   // 功勋推进鬼眼死机：每次提升一档上限，四档起为第一次死机（侵蚀减半），逐档到八层
   function tryBuyDeadlock() {
     var cur = eyeMaxNow();
-    if (cur >= 8) { shopMsg = '鬼眼已经走到第八档——八层大回溯已经解开了。'; if (itemsOpen) renderItemsPage(); showToast('鬼眼已经八档了。'); return; }
+    if (cur >= 8) { shopMsg = '鬼眼已经走到第八档——八层大范围重启已经解开了。'; if (itemsOpen) renderItemsPage(); showToast('鬼眼已经八档了。'); return; }
     var cost = EYE_UP_COST[cur];
     if ((profile.pts || 0) < cost) { shopMsg = '功勋不够：下一阶【' + eyeNextLabel() + '】要 ' + cost + ' 功勋，还差 ' + (cost - (profile.pts || 0)) + '。去接几单悬赏更高、带额外酬劳的副本。'; if (itemsOpen) renderItemsPage(); showToast('功勋不够（要 ' + cost + '）。'); return; }
     profile.pts -= cost;
     profile.eyeMax = cur + 1;
     profile.eyeVersion = 2;
     profile.deadlock = profile.eyeMax >= 4;
-    if (profile.eyeMax === 4) shopMsg = '第一次死机完成：鬼眼能开到四档，睁眼侵蚀减半。后面还有五档停时、六档送走、七档回溯、八档大回溯——继续攒功勋。';
-    else if (profile.eyeMax === 8) shopMsg = '鬼眼八档：五档停时、六档送走、七档回溯自身、八档大回溯全部解开。';
+    if (profile.eyeMax === 4) shopMsg = '第一次死机完成：鬼眼能开到四档，睁眼侵蚀减半。后面还有五档送走、六档静止鬼域、七档重启自身、八档大范围重启——继续攒功勋。';
+    else if (profile.eyeMax === 8) shopMsg = '鬼眼八档：五档送走、六档静止鬼域、七档重启自身、八档大范围重启全部解开。';
     else shopMsg = '鬼眼推进到' + EYE_NUM[profile.eyeMax] + '档（' + profile.eyeMax + '/8）——下一阶要 ' + (eyeNextCost() || 0) + ' 功勋。' + (profile.eyeMax >= 4 ? '侵蚀减半仍在。' : '四档起第一次死机、侵蚀减半。');
     saveProfile();
     renderMenu();
@@ -639,10 +639,10 @@
     html += '<div class="inv-section"><h3>鬼眼 · 死机成长（' + em + ' / 8 档）</h3><div class="inv-grid"><div class="inv-item ready" style="grid-column:1/-1">' +
       '<div class="inv-name">鬼眼 · ' + eyeStateLabel() + '</div>' +
       '<div class="inv-count">当前功勋 ' + (profile.pts || 0) + (em < 8 ? '　·　下一阶要 ' + ec + ' 功勋' : '　·　八档已到顶') + '</div>' +
-      '<div class="inv-desc">从<b>一档</b>起步：做副本拿功勋，一档一档把鬼眼推进到死机。四档＝第一次真正死机（睁眼侵蚀减半）；五档停时、六档送走、七档回溯自身、八档大回溯逐层解开。也可以在副本里碰到第二只鬼时按 E「死机融合」，免费顶开一档。</div>' +
-      '<div class="inv-desc"><b>开得越深，每秒侵蚀越快</b>：一档 3.6 / 二档 6.0 / 三档 9.5 / 四档 12 / 五档 18 / 六档 26 / 七档 34 / 八档 44（每秒，再乘难度系数 C 0.85 / B 1 / A 1.15 / S 1.3；已死机减半）。五重起先给 5 秒控制时间，这 5 秒不涨侵蚀、时间停住；过了之后照叠到的重数扣。</div>' +
+      '<div class="inv-desc">从<b>一档</b>起步：做副本拿功勋，一档一档把鬼眼推进到死机。四档＝第一次真正死机（睁眼侵蚀减半）；五档送走、六档静止鬼域、七档重启自身、八档大范围重启逐层解开。也可以在副本里碰到第二只鬼时按 E「死机融合」，免费顶开一档。</div>' +
+      '<div class="inv-desc"><b>开得越深，每秒侵蚀越快</b>：一档 3.6 / 二档 6.0 / 三档 9.5 / 四档 12 / 五档 18 / 六档 26 / 七档 34 / 八档 44（每秒，再乘难度系数 C 0.85 / B 1 / A 1.15 / S 1.3；已死机减半）。高层鬼域无免费盾，须实时承受侵蚀代价。</div>' +
       '<div class="eye-steps">' + eyeSteps + '</div>' +
-      '<div class="inv-shop">' + (em < 8 ? '<button type="button" id="buy-deadlock">' + ec + ' 功勋 · 推进到' + eyeNextLabel() + '</button>' : '<span>八档 · 大回溯已解开</span>') + '</div>' +
+      '<div class="inv-shop">' + (em < 8 ? '<button type="button" id="buy-deadlock">' + ec + ' 功勋 · 推进到' + eyeNextLabel() + '</button>' : '<span>八档 · 大重启已解开</span>') + '</div>' +
       '</div></div></div>';
     if (shopMsg) html += '<div class="detail-note" style="margin-top:8px">' + esc(shopMsg) + '</div>';
     elItemsBody.innerHTML = html;
@@ -713,11 +713,13 @@
       '<div class="clue"><p>功勋 ' + (profile.pts || 0) + '　·　出勤 ' + (profile.runs || 0) + ' 次　·　关押 ' + (profile.caps || 0) + '　·　没回来 ' + (profile.deaths || 0) + '　·　逃生 ' + (profile.esc || 0) + '</p></div>' +
       '<div class="a-sec">仓库（下次出勤全部带上，没用完的带回来）</div><div class="clue"><p>' + esc(invText()) + '</p></div>';
     html += '<div class="a-sec">鬼眼 · 死机成长</div><div class="clue"><p>' +
-      '当前 <b>' + eyeStateLabel() + '（' + eyeMaxNow() + ' / 8）</b>。初始只有一档，做副本攒功勋，在「个人物品」里一档一档推进；副本里碰到第二只鬼按 E 死机融合，也能免费顶开一档。四档＝第一次真正死机（睁眼侵蚀减半），之后五档停时、六档送走、七档回溯自身、八档大回溯逐层解开。' +
+      '当前 <b>' + eyeStateLabel() + '（' + eyeMaxNow() + ' / 8）</b>。初始只有一档，做副本攒功勋，在「个人物品」里一档一档推进；副本里碰到第二只鬼按 E 死机融合，也能免费顶开一档。四档＝第一次真正死机（睁眼侵蚀减半），之后五档送走、六档静止鬼域、七档重启自身、八档大范围重启逐层解开。' +
       (eyeMaxNow() < 8 ? ' 下一阶【' + eyeNextLabel() + '】要 <b>' + eyeNextCost() + ' 功勋</b>。' : ' <b>八档已到顶。</b>') +
-      '</p><p><b>鬼眼档位 → 每秒侵蚀</b>：一档 3.6 / 二档 6.0 / 三档 9.5 / 四档 12 / 五档 18 / 六档 26 / 七档 34 / 八档 44（每秒，再乘难度系数；四档死机后减半）。睁着眼时 HUD 的鬼眼后面会实时写「侵蚀 +x.x/秒」（并写清「几重 / 上限」）。按住 Q 是一只一只往上叠（每 0.6 秒多睁一只），松手停在当前重数；越深越快，不是白开的。五重起先给 5 秒控制时间（不涨侵蚀、时间停住）。</p>' +
-      '<p><b>七层·回溯自身（R）</b>：只回溯自己——位置、血量、侵蚀、已用掉的随身道具回到睁眼那一刻；鬼的位置、时间、其他人、地上的东西都不动，鬼也不会被震住。<br>' +
-      '<b>八层·大回溯（R）</b>：整层退回 60 秒前——自己与厉鬼的位置、活人的生死、地上的残物、血量与侵蚀一起退回，鬼域收拢清零；代价是闭眼 18 秒。两者每趟各一次。</p></div>';
+      '</p><p><b>鬼眼档位 → 每秒侵蚀</b>：一档 3.6 / 二档 6.0 / 三档 9.5 / 四档 12 / 五档 18 / 六档 26 / 七档 34 / 八档 44（每秒，再乘难度系数；四档死机后减半）。按住 Q 每 0.6 秒多睁一只，松手停在当前重数；高层鬼域不再提供免费停时盾，全程实时承担侵蚀代价。</p>' +
+      '<p><b>五层·鬼域送走</b>：看透规律后可直接放逐域内 C/B 级厉鬼；对 A/S 级无效并触发反噬追杀。<br>' +
+      '<b>六层·静止鬼域</b>：启层立刻附加 +10% 侵蚀，定住 C/B 级厉鬼与环境；A/S 级仅被大幅迟滞并在 2 秒后强行撕破静止反噬追杀。<br>' +
+      '<b>七层·重启自身（R）</b>：仅倒回自身——血量、位置、八音盒诅咒与鬼的锁定状态复原，但厉鬼、时间、活人与已消耗道具绝不退回；每局至多 3 次，每次附加递增侵蚀（+16% / +28% / +42%）并闭眼回气 10 秒。<br>' +
+      '<b>八层·大范围重启（R）</b>：每局 1 次，将整片区域倒回 60 秒前（含活人生死、地上残物、鬼域扩张与厉鬼的位置/肢解状态，因果对称），消耗品不返还，附加 +24% 侵蚀并闭眼 18 秒；S 级厉鬼具备重启抗性，重启后会立刻锁定玩家暴怒追杀。</p></div>';
     html += '<div class="a-sec">灵异残物图鉴（' + Object.keys(profile.relics || {}).length + '/' + E.RELICS.length + '）</div><div class="clue"><p>';
     var rp = [];
     for (var i = 0; i < E.RELICS.length; i++) rp.push(profile.relics && profile.relics[E.RELICS[i].name] ? ('<b>' + esc(E.RELICS[i].name) + '</b>') : '？？？');
@@ -729,9 +731,9 @@
     html += gnames.join('　·　') + '</p>';
     for (var gk3 = 0; gk3 < E.GHOST_KINDS.length; gk3++) { var kk3 = E.GHOST_KINDS[gk3], sg3 = profile.ghosts && profile.ghosts[kk3]; if (sg3) html += '<p><b>' + esc(E.GHOSTS[kk3].name) + '</b>（' + E.GHOSTS[kk3].tier + ' 级起 · 见过 ' + (sg3.seen || 0) + ' 回 · 收住 ' + (sg3.caught || 0) + ' 回）：' + esc(E.GHOSTS[kk3].rule) + (E.GHOSTS[kk3].form ? '<br><span style="color:#8c7a5a">形貌：' + esc(E.GHOSTS[kk3].form) + '</span>' : '') + '</p>'; }
     html += '</div>';
-    html += '<div class="a-sec">操作 &amp; 鬼眼</div><div class="clue"><p>第一人称：点一下画面锁鼠标转头（Esc 放开）· WASD 走 / 横移 · 鼠标 转头/手电 · 按住 Q 叠鬼眼（一只只叠上去；松手停在当前重数；点按 Q 全闭）· E 交互/问人/翻看/捡东西/坐电梯 · 滚轮或 [ ] 换当前道具 · 空格 / 左键用、右键用最顺手的 · 1 红鬼烛 · 2 棺材钉 · 3 黄金盒 · 4 鬼镜 · 5 血衣 · 6 铜钱 · 7 人皮纸 · 8 镇魂符 · 9 引魂香 · R 七/八层回溯 · Shift+R 重开 · F 手电 · Tab 档案 · M 静音（HUD 的道具格子也能点）<br>' +
-      '一层 窥视（150px 内看见它）· 二层 展开（C/B 级压得住）· 三层 凝缩（按得住、能定死）· 四层 极限 · 五层 停时（到层白给 5 秒控制时间）· 六层 送走（只送 C/B 级）· 七层 回溯自身（按 R）· 八层 大回溯（按 R）—— 4~8 层要死机后才开得出来</p></div>' +
-      '<div class="a-sec">怎么钉 / 怎么盖</div><div class="clue"><p><b>先看透规矩</b>：攒够两条凭据——睁鬼眼正面盯着它看清 0.8 秒（直接看透）；或者验一具尸 / 读一张现场记录 / 挨它一下没死，各算一条；鬼镜（4）、人皮纸（7）直接看透。<br><b>它动得飞快时钉子扎不进</b>：得先把它定住——三档鬼域罩住定身（A/S 级要开到四档·极限，而且 3 秒左右会挣开）、镇魂符（8）贴近定住 4.5 秒、鬼镜照愣 1.5 秒、红鬼烛把它燎退、看懂规矩 / 读人皮纸那一僵、五层以上停时；哭坟鬼不哭的时候才是窗口。<br><b>钉住只有 7 秒</b>（C 8.8 / B 7 / A 5.3 / S 3.9，越强的鬼越短；S 级 2.4 秒就挣开一次）。<br><b>扣盒</b>：贴着它按 3，<b>按住 0.75 秒</b>别松手——这 0.75 秒里它挣开、或者你退开，盒子就扣了个空。三档鬼域定死时同理（<120px 内按住）。<br><b>现实里看不见鬼</b>：睁鬼眼才看得到红影（一档 150px / 二档 260px / 三档全看清）；点着红鬼烛时火光 128px 范围内的鬼会现形；白鬼烛 / 鬼镜逼它现形；握柴刀近身能看见它的「媒介」。鬼绳、鬼画看着就是绳和画。<br><b>袭击无预兆</b>：没有预兆音、没有弹字、没有起手硬直，命中那一瞬才发作——看不见它的时候，它扑到脸上也只是一片黑。规则本身的声音仍保留（敲门、叫名、咳嗽、拍肩、哭声、画框），那是它在触发规矩。<br><b>柴刀（—）</b>：握刀后按 — / 鼠标左键挥刀，看见并斩鬼的「媒介」——每劈中一截肢解鬼（最多 3 截：更慢、打得更轻、钉子更牢），连砍两刀并看懂规矩；代价是每刀反噬 90% 最大生命，可用鬼瓷 / 八音盒 / 替死娃娃抵，或七层回溯自身回血。</p></div>';
+    html += '<div class="a-sec">操作 &amp; 鬼眼</div><div class="clue"><p>第一人称：点一下画面锁鼠标转头（Esc 放开）· WASD 走 / 横移 · 鼠标 转头/手电 · 按住 Q 叠鬼眼（一只只叠上去；松手停在当前重数；点按 Q 全闭）· E 交互/问人/翻看/捡东西/坐电梯 · 滚轮或 [ ] 换当前道具 · 空格 / 左键用、右键用最顺手的 · 1 红鬼烛 · 2 棺材钉 · 3 黄金盒 · 4 鬼镜 · 5 血衣 · 6 铜钱 · 7 人皮纸 · 8 镇魂符 · 9 引魂香 · R 七层重启自身 / 八层大重启 · Shift+R 重开 · F 手电 · Tab 档案 · M 静音（HUD 的道具格子也能点）<br>' +
+      '一层 窥视（150px 内看见它）· 二层 展开（C/B 级压得住）· 三层 凝缩（按得住、能定死）· 四层 极限（首次死机）· 五层 送走（仅 C/B 级）· 六层 静止鬼域（启层 +10% 侵蚀，A/S 级 2 秒破域）· 七层 重启自身（按 R，递增侵蚀）· 八层 大范围重启（按 R，因果对称）—— 4~8 层要死机后才开得出来</p></div>' +
+      '<div class="a-sec">怎么钉 / 怎么盖</div><div class="clue"><p><b>先看透规矩</b>：攒够两条凭据——睁鬼眼正面盯着它看清 0.8 秒（直接看透）；或者验一具尸 / 读一张现场记录 / 挨它一下没死，各算一条；鬼镜（4）、人皮纸（7）直接看透。<br><b>它动得飞快时钉子扎不进</b>：得先把它定住——三档鬼域罩住定身（A/S 级要开到四档·极限，而且 3 秒左右会挣开）、镇魂符（8）贴近定住 4.5 秒、鬼镜照愣 1.5 秒、红鬼烛把它燎退、看懂规矩 / 读人皮纸那一僵、六层静止鬼域；哭坟鬼不哭的时候才是窗口。<br><b>钉住只有 7 秒</b>（C 8.8 / B 7 / A 5.3 / S 3.9，越强的鬼越短；S 级 2.4 秒就挣开一次）。<br><b>扣盒</b>：贴着它按 3，<b>按住 0.75 秒</b>别松手——这 0.75 秒里它挣开、或者你退开，盒子就扣了个空。三档鬼域定死时同理（<120px 内按住）。<br><b>现实里看不见鬼</b>：睁鬼眼才看得到红影（一档 150px / 二档 260px / 三档全看清）；点着红鬼烛时火光 128px 范围内的鬼会现形；白鬼烛 / 鬼镜逼它现形；握柴刀近身能看见它的「媒介」。鬼绳、鬼画看着就是绳和画。<br><b>袭击无预兆</b>：没有预兆音、没有弹字、没有起手硬直，命中那一瞬才发作——看不见它的时候，它扑到脸上也只是一片黑。规则本身的声音仍保留（敲门、叫名、咳嗽、拍肩、哭声、画框），那是它在触发规矩。<br><b>柴刀（—）</b>：握刀后按 — / 鼠标左键挥刀，看见并斩鬼的「媒介」——每劈中一截肢解鬼（最多 3 截：更慢、打得更轻、钉子更牢），连砍两刀并看懂规矩；代价是每刀反噬 90% 最大生命，可用鬼瓷 / 八音盒 / 替死娃娃抵，或七层重启自身回血。</p></div>';
     html += '<div class="a-sec">结局收录（' + countEndings() + '/' + E.ENDING_ORDER.length + '）</div>';
     for (var j = 0; j < E.ENDING_ORDER.length; j++) {
       var id = E.ENDING_ORDER[j], def = E.ENDINGS[id];
@@ -1014,7 +1016,7 @@
       '基础移动：WASD / 方向键移动，Shift 奔跑，空格跳跃，鼠标控制视角与手电。点击画面锁定鼠标，按 Esc 呼出暂停菜单。',
       '鬼眼（Q）：短按 Q 开关鬼眼，长按 Q 逐层叠加，松手停在当前重数。闭眼后存在短暂回气冷却，开得越深、侵蚀增速越快。',
       '灵异物品：长按 Tab 呼出道具轮盘，短按 Tab 查阅档案；滚轮或 [ / ] 切换当前物品。左键使用当前物品，右键自动调用当下最急需的物品，1~0 / - / B 也可直按。左下角常驻当前选中项与被动件状态。',
-      '现场交互：靠近尸体、笔记、幸存者或异常旧物按 E 查看/交互。按 F 开关手电，七/八层鬼眼按 R 发动回溯，Shift+R 重开本局。',
+      '现场交互：靠近尸体、笔记、幸存者或异常旧物按 E 查看/交互。按 F 开关手电，七层鬼眼按 R 重启自身、八层按 R 大范围重启，Shift+R 重开本局。',
       '紧急撤离：退回南门后开启鬼眼并按住 E 可撕开鬼域强行撤出，但这会视作放弃本单。',
       '处置流程：多数厉鬼在现实中不可见，需靠鬼眼红影、红鬼烛火光、白鬼烛或鬼镜察觉。先攒够两条凭据（验尸/记录/受袭未死）看透规律，趁目标被定身时钉入棺材钉，再贴近按住黄金盒 0.75 秒完成关押。'
     ], '按 E / Enter 关闭（时间已暂停）');
@@ -1173,7 +1175,7 @@
     var gh = E.GHOSTS[state.ghostKind] || { name: '？', rule: '' };
     var how = '';
     if (id === 'capture') how = info && info.by === 'nail' ? '棺材钉钉住，扣进黄金盒' : info && info.by === 'domain' ? '鬼域定死，扣进黄金盒' : info && info.by === 'stagger' ? '被镇得发僵，直接扣进黄金盒' : '扣进黄金盒';
-    else if (id === 'banish') how = '鬼眼六层「送走」';
+    else if (id === 'banish') how = '鬼眼五层「送走」';
     else if (id === 'settle') how = (info && info.held) ? '守到天亮，它自己走了' : (state.mission === 'recover' || state.mission === 'rootOnly') ? '把现场多出来的那件东西带走了，事件平息' : '事件平息';
     else if (id === 'escape') how = '从南门撕开鬼域逃出来' + (info && info.rescued ? '（带出 ' + info.rescued + ' 人）' : '');
     else if (id === 'revive') how = '侵蚀满了——眼里的东西醒了';
@@ -1227,9 +1229,23 @@
     elEyeInd.className = lv > 0 ? 'on' : '';
     var CN_STACK = ['', '一重', '二重', '三重', '四重', '五重', '六重', '七重', '八重'];
     var stackMax = eyeTierCount();
+    var selfCnt = (state.flags && state.flags.selfRewindCount) || 0;
+    var rTag = '';
+    if (lv >= 8 && !(state.flags && state.flags.used8)) rTag = '（R 大重启）';
+    else if (lv >= 7 && selfCnt < E.SELF_REWIND_MAX) rTag = '（R 重启自身）';
+    var staticTag = '';
+    if (lv >= 6) {
+      if (state.diff === 'A' || state.diff === 'S') {
+        staticTag = (state.flags && state.flags.staticBroke)
+          ? ' · 静止已破'
+          : (' · 静止 ' + Math.max(0, E.STATIC_RESIST_T - (state.staticT || 0)).toFixed(1) + 's');
+      } else {
+        staticTag = ' · 静止中';
+      }
+    }
     var eyeHtml = '鬼眼 <b>' + (lv > 0
       ? '● ' + CN_STACK[lv] + '（' + lv + '/' + stackMax + '）' +
-        (state.ctrlT > 0 ? ' · 控制 ' + state.ctrlT.toFixed(1) + 's' + (lv >= 7 ? '（R 回溯）' : '') : ' · 侵蚀 +' + E.eyeDrain(state).toFixed(1) + '/秒') +
+        ' · 侵蚀 +' + E.eyeDrain(state).toFixed(1) + '/秒' + staticTag + rTag +
         (state.eyeHeld && !state.eyeFixed && lv < stackMax ? ' · 还在叠…' : '')
       : (state.eyeLockT > 0 ? '○ 回气 ' + Math.ceil(state.eyeLockT) + 's' : '○ 闭 · Q 开/叠')) + '</b>';
     if (elEyeInd._h !== eyeHtml) { elEyeInd._h = eyeHtml; elEyeInd.innerHTML = eyeHtml; }
@@ -1340,11 +1356,11 @@
     return '交互';
   }
 
-  // 钉子扎得进的前提时机：它被定住 / 镇僵 / 被鬼眼看死（五层停时）/ 哭坟鬼不哭的时候
+  // 钉子扎得进的前提时机：它被定住 / 镇僵 / 处于有效六层静止鬼域内 / 哭坟鬼不哭的时候
   function nailWindowNow(g) {
     if (!g) return false;
     if (state.ghostKind === 'ku') return !g.cryOn;
-    return (g.staggerT || 0) >= 0.3 || g.mode === 'trapped' || (g.trapT || 0) > 0 || state.eyeLevel >= 5;
+    return (g.staggerT || 0) >= 0.3 || g.mode === 'trapped' || (g.trapT || 0) > 0 || (state.eyeLevel >= 6 && !(state.flags && state.flags.staticBroke));
   }
 
   function updatePrompt() {
@@ -1355,11 +1371,14 @@
     var txt = '';
     var gg = state.ghost;
     var gDist = player ? Math.hypot(gg.x - player.x, gg.y - player.y) : 999;
-    // 对着鬼现在能按什么（钉 / 符 / 盒 / R 回溯）——和 E 交互提示并排显示
+    // 对着鬼现在能按什么（钉 / 符 / 盒 / R 重启）——和 E 交互提示并排显示
     var gHint = '';
     var calmGhost = (gg.mode === 'stalk' || gg.mode === 'idle' || gg.mode === 'attack' || gg.mode === 'hunt' || gg.mode === 'hidden');
-    if (state.eyeLevel >= 7 && state.ctrlT > 0 && ((state.eyeLevel >= 8 && !state.flags.used8) || !state.flags.used7)) {
-      gHint = 'R  ' + (state.eyeLevel >= 8 && !state.flags.used8 ? '大回溯（整层退回 60 秒前）' : '回溯自身（回到睁眼之前）');
+    var selfUsedN = (state.flags && state.flags.selfRewindCount) || 0;
+    if (state.eyeLevel >= 8 && !(state.flags && state.flags.used8)) {
+      gHint = 'R  大范围重启（整片区域退回 60 秒前 · 侵蚀 +' + E.BIG_REWIND_COST + '% · 厉鬼同步还原）';
+    } else if (state.eyeLevel >= 7 && selfUsedN < E.SELF_REWIND_MAX) {
+      gHint = 'R  重启自身（仅复原自身伤势与位置 · 侵蚀 +' + (E.SELF_REWIND_COSTS[selfUsedN] || 42) + '% · 剩 ' + (E.SELF_REWIND_MAX - selfUsedN) + ' 次）';
     } else if (state.knifeEquipped) {
       if (gg.mode !== 'vanish' && gDist < 110) gHint = '— 挥刀斩媒介（已肢解 ' + (gg.severed || 0) + '/3 · 反噬 90% 血）';
       else gHint = '— 挥刀（持刀可见鬼的媒介 · 左键也可）';
@@ -1368,7 +1387,7 @@
     } else if (state.eyeLevel >= 1 && gDist < 72 && calmGhost && state.items.charm > 0) {
       gHint = '8  镇魂符定住它（定住的那 4.5 秒里钉它）';
     } else if (state.eyeLevel >= 1 && gDist < E.NAIL_RANGE && calmGhost && state.understood && state.items.nail > 0) {
-      gHint = nailWindowNow(gg) ? '2  棺材钉钉住它' : '2  钉不进——先把它定住（鬼域 / 符 / 烛火 / 停时）';
+      gHint = nailWindowNow(gg) ? '2  棺材钉钉住它' : '2  钉不进——先把它定住（鬼域 / 符 / 烛火 / 六层静止）';
     } else if ((gg.mode === 'pinned' || gg.mode === 'trapped') && gDist < E.BOX_RANGE && state.items.box > 0) {
       gHint = '3  黄金盒扣下去（按住 0.75 秒）';
     } else if (!state.understood && state.eyeLevel >= 1 && gDist < E.NAIL_RANGE && calmGhost && state.items.nail > 0) {
@@ -1726,7 +1745,7 @@
   function showHelpModal() {
     openModal('操作说明 · 键位', [
       '移动与视角：WASD / 方向键移动，鼠标控制视角与手电，Shift 奔跑，空格跳跃，Esc 暂停并释放鼠标。',
-      '鬼眼（Q）：短按 Q 开关鬼眼，长按 Q 逐层叠加并松手锁层；闭眼后进入短暂回气冷却。七/八层鬼眼按 R 发动回溯。',
+      '鬼眼（Q）：短按 Q 开关鬼眼，长按 Q 逐层叠加并松手锁层；闭眼后进入短暂回气冷却。七层按 R 重启自身，八层按 R 大范围重启。',
       '道具与档案：长按 Tab 呼出道具轮盘（鼠标或滚轮选定，松手切换），短按 Tab 打开档案。滚轮 / [ ] 也可切道具，左键用当前道具，右键自动使用当下最顺手的一件，1~0 / - / B 均可直按。',
       '现场操作：E 交互 / 验尸 / 对话 / 翻看笔记（靠南门开鬼眼按住 E 撕开鬼域撤离）；F 手电，M 静音，Shift+R 重开本局。'
     ], '按 E / Enter 关闭（时间已暂停）');
@@ -1744,7 +1763,7 @@
       + '<button data-act="help" style="' + bS + 'background:rgba(255,255,255,.05);border:1px solid rgba(190,170,120,.28);color:#d8cfb6">操作说明</button>'
       + '<button data-act="restart" style="' + bS + 'background:rgba(255,255,255,.05);border:1px solid rgba(190,170,120,.28);color:#d8cfb6">重新开始本局（Shift+R）</button>'
       + '<button data-act="menu" style="' + bS + 'background:rgba(255,255,255,.03);border:1px solid rgba(190,170,120,.2);color:#b0a58a;font-size:13px">回到主菜单</button>'
-      + '<div style="margin-top:8px;font-size:11px;color:#8d8266;line-height:1.75">WASD 移动 · Shift 奔跑 · 空格 跳跃 · E 交互 · Q 开关/叠鬼眼<br>长按 Tab 道具轮盘 · 短按 Tab 档案 · 左键/右键 用道具 · F 手电 · R 回溯</div>'
+      + '<div style="margin-top:8px;font-size:11px;color:#8d8266;line-height:1.75">WASD 移动 · Shift 奔跑 · 空格 跳跃 · E 交互 · Q 开关/叠鬼眼<br>长按 Tab 道具轮盘 · 短按 Tab 档案 · 左键/右键 用道具 · F 手电 · R 重启（七/八层）</div>'
       + '</div>';
     document.body.appendChild(pauseEl);
     pauseEl.addEventListener('click', function (ev) {
@@ -1869,14 +1888,15 @@
     if (k === 'r') {
       if (e.shiftKey) { startRun(); return; }
       if (state.eyeLevel >= 7) {
-        // 七/八层：R 只触发回溯（八层优先大回溯，用过则退回回溯自身）；不再让 R 直接吞掉这一局。
+        // 七层重启自身 / 八层大范围重启：单按 R 永不误触重开本局，重开严格限定在 Shift+R 或暂停菜单
         var rwKind = (state.eyeLevel >= 8 && !(state.flags && state.flags.used8)) ? 'big' : 'self';
         acted = true;
         if (E.tryRewind(state, ctxObj, ui)) triggerRewindFx(rwKind);
-        else showToast('本趟回溯已经用完了；按 Shift+R 可重开本局。');
+        else showToast('本局重启次数已耗尽；重开本局请按 Shift+R。');
         return;
       }
-      startRun(); return;
+      showToast('需叠至七层鬼眼才可重启自身（八层为大重启）；重开本局请按 Shift+R。');
+      return;
     }
     if (k === 'm') { var m = A.toggleMute(); showToast(m ? '已静音' : '已取消静音'); return; }
     if (k === 'f') { flashOn = !flashOn; acted = true; A.play('click'); return; }
@@ -2085,21 +2105,22 @@
     }
   }
 
-  // 五~八层的控制时间是真实倒计时：上弦一声，此后每跨过一个整秒敲一记，最后两秒更急，归零时轻轻“合上表盖”。
+  // 六~八层「静止鬼域」生效时播放低沉怀表报时（A/S 级倒计时临近破域时加速）
   function updateClockAudio() {
-    var active = !!(state && !state.ended && state.eyeLevel >= 5 && state.ctrlT > 0);
+    var active = !!(state && !state.ended && state.eyeLevel >= 6 && !(state.flags && state.flags.staticBroke));
     if (active) {
-      var n = Math.ceil(state.ctrlT);
+      var highD = state.diff === 'A' || state.diff === 'S';
+      var tickN = highD ? Math.ceil(Math.max(0.01, E.STATIC_RESIST_T - (state.staticT || 0))) : Math.floor(time);
       if (!clockWasCtrl) { A.play('clock_start'); clockLastTick = null; }
-      if (clockLastTick !== n) {
-        if (n <= 2) A.play('clock_tick_final');
-        else A.play(n % 2 === 0 ? 'clock_tock' : 'clock_tick');
-        clockLastTick = n;
+      if (clockLastTick !== tickN) {
+        if (highD && tickN <= 1) A.play('clock_tick_final');
+        else A.play(tickN % 2 === 0 ? 'clock_tock' : 'clock_tick');
+        clockLastTick = tickN;
       }
       clockWasCtrl = true;
     } else if (clockWasCtrl) {
       clockWasCtrl = false; clockLastTick = null;
-      // 是回溯/重开打断了停时就不再敲“恢复”音；回溯有自己的倒拨擒纵声。
+      // 是重启/重开打断了静止就不再敲“恢复”音；重启有自己的倒拨擒纵声。
       if (!rewindFx && state && !state.ended) A.play('clock_end');
     }
   }
@@ -4396,16 +4417,16 @@
   }
 
   function drawTimeStopFx() {
-    if (!state || !player || state.ended || state.eyeLevel < 5 || !(state.ctrlT > 0)) return;
-    var c = vctx, remain = state.ctrlT, elapsed = E.EYE_CTRL_T - remain;
-    var intro = clamp(elapsed / 0.22, 0, 1), outro = clamp(remain / 0.3, 0, 1), a = intro * outro;
-    if (a <= 0.001) return;
-    var cx = VW / 2, cy = 72, R = 46, frac = clamp(remain / E.EYE_CTRL_T, 0, 1), urgent = remain <= 1.5;
+    if (!state || !player || state.ended || state.eyeLevel < 6 || (state.flags && state.flags.staticBroke)) return;
+    var c = vctx, highD = state.diff === 'A' || state.diff === 'S';
+    var remain = highD ? Math.max(0, E.STATIC_RESIST_T - (state.staticT || 0)) : 1;
+    var a = 0.92;
+    var cx = VW / 2, cy = 72, R = 46, frac = highD ? clamp(remain / E.STATIC_RESIST_T, 0, 1) : 1, urgent = highD && remain <= 0.85;
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    // 只是把画面稍稍压冷、压暗，像时间突然慢了下来；不闪、不染成霓虹色
-    if (urgent) { c.fillStyle = 'rgba(24, 15, 15, ' + (0.13 * a) + ')'; c.fillStyle = 'rgba(24, 12, 13, ' + (0.14 * a) + ')'; }
+    // 七层静止鬼域：压冷画面，A/S 级临近挣脱时泛出暗朱砂警示
+    if (urgent) c.fillStyle = 'rgba(24, 12, 13, ' + (0.14 * a) + ')';
     else c.fillStyle = 'rgba(8, 15, 18, ' + (0.13 * a) + ')';
     c.fillRect(0, 0, VW, VH);
     var edge = c.createRadialGradient(VW / 2, VH / 2, 170, VW / 2, VH / 2, 560);
@@ -4414,7 +4435,6 @@
     edge.addColorStop(1, 'rgba(1, 5, 8, ' + (0.36 * a) + ')');
     c.fillStyle = edge; c.fillRect(0, 0, VW, VH);
     drawAgedWatch(c, cx, cy, R, a);
-    // 外沿倒计时圈：从十二点开始顺时针缩短，颜色只在最后 1.5 秒变成暗朱砂
     c.save();
     c.lineCap = 'butt';
     c.strokeStyle = 'rgba(132, 107, 71, ' + (0.62 * a) + ')'; c.lineWidth = 2.4;
@@ -4426,19 +4446,24 @@
     var tip = -Math.PI / 2 + Math.PI * 2 * frac;
     c.save(); c.translate(cx + Math.cos(tip) * (R + 4.5), cy + Math.sin(tip) * (R + 4.5)); c.rotate(tip + Math.PI / 4); c.fillRect(-2, -2, 4, 4); c.restore();
     c.restore();
-    // 指针刻度环内侧一根细秒针：几乎停住，只在每个整秒轻轻跳一格
-    var frozen = Math.floor(elapsed);
-    var handA = -Math.PI / 2 + frozen * Math.PI / 30 + 0.42;
+    var handA = -Math.PI / 2 + (highD ? Math.floor((state.staticT || 0) * 2) : Math.floor(time)) * Math.PI / 30 + 0.42;
     c.strokeStyle = 'rgba(219, 195, 151, ' + (0.62 * a) + ')'; c.lineWidth = 1;
     c.beginPath(); c.moveTo(cx + Math.cos(handA) * 8, cy + Math.sin(handA) * 8); c.lineTo(cx + Math.cos(handA) * (R - 12), cy + Math.sin(handA) * (R - 12)); c.stroke();
     c.fillStyle = 'rgba(206, 168, 109, ' + (0.9 * a) + ')'; c.beginPath(); c.arc(cx, cy, 2.4, 0, Math.PI * 2); c.fill();
-    // 表盘中央的数字倒计时
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = 'bold 22px Georgia, "Times New Roman", serif';
-    c.fillStyle = urgent ? ('rgba(238, 182, 155, ' + a + ')') : ('rgba(243, 234, 213, ' + a + ')');
-    c.fillText(remain.toFixed(1), cx, cy - 5);
-    c.font = '9px "Songti SC", "SimSun", serif'; c.fillStyle = 'rgba(207, 183, 141, ' + (0.8 * a) + ')';
-    c.fillText('秒', cx, cy + 12);
+    if (highD) {
+      c.font = 'bold 21px Georgia, "Times New Roman", serif';
+      c.fillStyle = urgent ? ('rgba(238, 182, 155, ' + a + ')') : ('rgba(243, 234, 213, ' + a + ')');
+      c.fillText(remain.toFixed(1), cx, cy - 5);
+      c.font = '9px "Songti SC", "SimSun", serif'; c.fillStyle = 'rgba(207, 183, 141, ' + (0.85 * a) + ')';
+      c.fillText('将破域', cx, cy + 12);
+    } else {
+      c.font = 'bold 16px "Songti SC", "SimSun", serif';
+      c.fillStyle = 'rgba(243, 234, 213, ' + a + ')';
+      c.fillText('静 止', cx, cy - 3);
+      c.font = '9px "Songti SC", "SimSun", serif'; c.fillStyle = 'rgba(207, 183, 141, ' + (0.8 * a) + ')';
+      c.fillText('六层鬼域', cx, cy + 13);
+    }
     c.restore();
   }
 
@@ -4670,8 +4695,8 @@
       if (A && A.setCandle) A.setCandle(!!(state && E.candleActive(state)));
       if (state) { if (!state.candleOn && candleOnPrevG && A && A.play) A.play('candle_out'); candleOnPrevG = !!state.candleOn; }
       if (A && A.setVitals && state) A.setVitals((state.hp != null ? state.hp : 100) / (state.maxHp || 100), (state.erosion || 0) / 100);
-      // 屏幕级演出强度（给 3D 后处理用）：停时 / 回溯 / 被袭击
-      var fxStop = (state && state.ctrlT > 0 && state.eyeLevel >= 5) ? Math.min(1, state.ctrlT / 0.35) : 0;
+      // 屏幕级演出强度（给 3D 后处理用）：六层静止 / 重启 / 被袭击
+      var fxStop = (state && state.eyeLevel >= 6 && !(state.flags && state.flags.staticBroke)) ? 1 : 0;
       var fxRew = (rewindFx && rewindFx.dur) ? Math.min(1, rewindFx.t / 0.22) : 0;
       var fxAtk = 0;
       if (hitFx && hitFx.dur) fxAtk = hitFx.t < 0.1 ? hitFx.t / 0.1 : Math.max(0, 1 - (hitFx.t - 0.1) / (hitFx.dur - 0.1));

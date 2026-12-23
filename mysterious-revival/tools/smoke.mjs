@@ -1277,7 +1277,7 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   ok('（融合后同样 1 秒侵蚀 < 没融合的 60%）', (sF2.erosion - 12) < (sF1.erosion - 12) * 0.6);
 }
 
-ok('鬼眼 9 档定义（0~8；4 极限 / 5 停时 / 6 送走 / 7 回溯 / 8 大回溯，越往上越贵）', E.EYE_LEVELS.length === 9 && E.EYE_LEVELS[5].name.indexOf('停时') >= 0 && E.EYE_LEVELS[6].name.indexOf('送走') >= 0 && E.EYE_LEVELS[7].name.indexOf('回溯') >= 0 && E.EYE_LEVELS[8].name.indexOf('大回溯') >= 0 && E.EYE_LEVELS[8].cost > E.EYE_LEVELS[7].cost && E.EYE_LEVELS[7].cost > E.EYE_LEVELS[6].cost && E.EYE_LEVELS[6].cost > E.EYE_LEVELS[5].cost && E.EYE_LEVELS[5].cost > E.EYE_LEVELS[4].cost);
+ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 / 8 大重启，越往上越贵）', E.EYE_LEVELS.length === 9 && E.EYE_LEVELS[5].name.indexOf('送走') >= 0 && E.EYE_LEVELS[6].name.indexOf('静止') >= 0 && E.EYE_LEVELS[7].name.indexOf('重启自身') >= 0 && E.EYE_LEVELS[8].name.indexOf('大重启') >= 0 && E.EYE_LEVELS[8].cost > E.EYE_LEVELS[7].cost && E.EYE_LEVELS[7].cost > E.EYE_LEVELS[6].cost && E.EYE_LEVELS[6].cost > E.EYE_LEVELS[5].cost && E.EYE_LEVELS[5].cost > E.EYE_LEVELS[4].cost);
 
 // ===== 2.29 活人更像人（两套话 / 嘟囔 / 姿势）+ 地形主题 / 门框 / 新陈设 / 新装饰 =====
 {
@@ -1348,106 +1348,111 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 停时 / 6 送走 / 7 回溯 / 8 大
   p.x = 1024; p.y = 700;
   // 鬼烛正常烧 2 分钟
   ok('鬼烛正常燃烧 = 75 秒一支', E.CANDLE_SECONDS === 75 && Math.abs(E.CANDLE_BASE * 75 - 1) < 1e-9);
-  // 五层停时：进层白给 5 秒「控制时间」——侵蚀不涨、时间停住、但可以动手（钉 / 扣盒）
+  // 五层「送走」：按住叠到 2.4 秒进入五层（无免费 5 秒零侵蚀盾）；C/B 级、看透规矩、在域里 → 送走（banish）
   const s5 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s5);
-  s5.ghost.x = 1024; s5.ghost.y = 640; s5.ghost.mode = 'stalk'; s5.ghost.mannequin = -1; s5.ghost.staggerT = 0; s5.ghost.hitCool = 9;
-  s5.candleOn = true; s5.candleFuel = 1; s5.items.nail = 1; s5.items.box = 1; s5.items.mirror = 1; s5.understood = true;
+  s5.understood = true; s5.ghost.x = 1024; s5.ghost.y = 665; s5.ghost.mode = 'idle'; s5.ghost.calmT = 99; s5.ghost.hitCool = 9;
   E.setEyeHold(s5, true, ui);
-  run(s5, ui, ctx, 2.45);
-  ok('按住叠到 2.4 秒：五重「停时」+ 白给 5 秒控制时间', s5.eyeLevel === 5 && s5.ctrlT > 4 && s5.ctrlT <= E.EYE_CTRL_T && E.EYE_CTRL_T === 5, s5.eyeLevel + '/' + s5.ctrlT.toFixed(2));
-  const g5x = s5.ghost.x, g5y = s5.ghost.y, f5 = s5.candleFuel, e5 = s5.erosion;
-  run(s5, ui, ctx, 0.8);
-  ok('控制时间里：它一动不动', Math.abs(s5.ghost.x - g5x) < 0.01 && Math.abs(s5.ghost.y - g5y) < 0.01, s5.ghost.x.toFixed(1) + ',' + s5.ghost.y.toFixed(1));
-  ok('控制时间里：烛也不烧（火定住了）', Math.abs(s5.candleFuel - f5) < 1e-9, s5.candleFuel);
-  ok('控制时间里：侵蚀不涨', Math.abs(s5.erosion - e5) < 0.05, (s5.erosion - e5).toFixed(2));
-  E.useItem(s5, 4, ctx, ui);
-  ok('控制时间里道具能用（照一下鬼镜：用掉了、revealT=8）', s5.items.mirror === 0 && s5.revealT === 8, s5.items.mirror + '/' + s5.revealT);
-  ok('（三档起鬼眼鬼域已经把它定死 trapped）', s5.ghost.mode === 'trapped', s5.ghost.mode);
-  E.useItem(s5, 3, ctx, ui);
-  run(s5, ui, ctx, E.BOX_HOLD + 0.12);
-  ok('控制时间里按住盒 0.75 秒，把定死的它关押（by=domain）', s5.ended === 'capture' && s5.info.by === 'domain', s5.ended + '/' + (s5.info && s5.info.by));
-  // 控制时间过后（还按着）才按 18×0.5 烧侵蚀
-  const s5b = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s5b);
-  s5b.eyeHeld = true; s5b.eyeHoldT = E.LEVEL5_T + 0.05; s5b.eyeLevel = 5; s5b.ctrlT = 0; s5b.erosion = 20;
-  run(s5b, ui, ctx, 0.4);
-  ok('控制时间过了还按着：五层每秒烧 9（18 × 死机 0.5）', Math.abs((s5b.erosion - 20) - 3.6) < 0.12, (s5b.erosion - 20).toFixed(2));
-  // 六层送走：到达 6 层（4.8s + 5s 控制 + 1s = 10.8s 起）——C/B 级、看透规矩了、在域里 → 送走（banish）
-  const s6 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s6);
-  s6.understood = true; s6.ghost.x = 1024; s6.ghost.y = 665; s6.ghost.mode = 'idle'; s6.ghost.calmT = 99; s6.ghost.hitCool = 9;
-  E.setEyeHold(s6, true, ui);
-  run(s6, ui, ctx, 11.0);
-  ok('六层（B 级 · 看透规矩 · 在域里）→ 送走，结局 banish', s6.ended === 'banish' && !!E.ENDINGS.banish && E.ENDING_ORDER.indexOf('banish') >= 0, s6.ended + '/' + s6.eyeLevel);
+  run(s5, ui, ctx, 2.55);
+  ok('五层（B 级 · 看透规矩 · 在域里）→ 送走，结局 banish（无免费控制盾）', s5.ended === 'banish' && s5.ctrlT === 0 && E.EYE_CTRL_T === 0 && !!E.ENDINGS.banish && E.ENDING_ORDER.indexOf('banish') >= 0, s5.ended + '/' + s5.eyeLevel);
   ok('送走 / 事件平息 都有奖励（奖励表把 banish 当完成）', E.rewardFor('C', 'banish', {}, 'seal').ok === true && E.rewardFor('C', 'banish', {}, 'seal').note === '送走' && E.rewardFor('C', 'banish', {}, 'seal').pts === Math.round(12 * 0.8));
-  const s6a = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'A', null, { eyeMax: 8, fused: true }); calm(s6a);
-  s6a.understood = true; s6a.erosion = 20; s6a.ghost.x = 1024; s6a.ghost.y = 665; s6a.ghost.mode = 'idle'; s6a.ghost.calmT = 99; s6a.ghost.hitCool = 9;
-  E.setEyeHold(s6a, true, ui);
-  run(s6a, ui, ctx, 11.0);
-  ok('六层对 A 级送不走：反噬（侵蚀 +18、它开始追杀），不会直接赢', s6a.ended === null && s6a.flags.sentBite === true && s6a.erosion > 36 && (s6a.ghost.mode === 'hunt' || s6a.ghost.mode === 'attack'), s6a.ended + '/' + s6a.erosion.toFixed(1) + '/' + s6a.ghost.mode);
-  const s6b = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s6b);
-  s6b.understood = false; s6b.ghost.x = 1024; s6b.ghost.y = 665; s6b.ghost.mode = 'idle'; s6b.ghost.calmT = 99; s6b.ghost.hitCool = 9;
-  E.setEyeHold(s6b, true, ui);
-  run(s6b, ui, ctx, 11.0);
-  ok('六层对 B 级但没看透规矩：送不走（不会白赢）', s6b.ended === null, s6b.ended + '/' + s6b.eyeLevel);
-  // 七层回溯自身：到 7 层先有 5 秒控制时间，按 R（E.tryRewind）才发动；只回自己（位置/血量/侵蚀/手里的东西），鬼与时间都不动；之后鬼眼闭 8 秒
+  const s5a = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'A', null, { eyeMax: 8, fused: true }); calm(s5a);
+  s5a.understood = true; s5a.erosion = 20; s5a.ghost.x = 1024; s5a.ghost.y = 665; s5a.ghost.mode = 'idle'; s5a.ghost.calmT = 99; s5a.ghost.hitCool = 9;
+  E.setEyeHold(s5a, true, ui);
+  run(s5a, ui, ctx, 2.55);
+  ok('五层对 A 级送不走：反噬（侵蚀 +18、破域追杀），不会直接赢', s5a.ended === null && s5a.flags.sentBite === true && s5a.erosion > 36 && (s5a.ghost.mode === 'hunt' || s5a.ghost.mode === 'attack'), s5a.ended + '/' + s5a.erosion.toFixed(1) + '/' + s5a.ghost.mode);
+  const s5c = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s5c);
+  s5c.understood = false; s5c.ghost.x = 1024; s5c.ghost.y = 665; s5c.ghost.mode = 'idle'; s5c.ghost.calmT = 99; s5c.ghost.hitCool = 9;
+  E.setEyeHold(s5c, true, ui);
+  run(s5c, ui, ctx, 2.55);
+  ok('五层对 B 级但没看透规矩：送不走（不会白赢）', s5c.ended === null && s5c.eyeLevel === 5, s5c.ended + '/' + s5c.eyeLevel);
+  // 五层实时侵蚀：每秒烧 9（18 × 死机 0.5）
+  const s5b = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s5b);
+  s5b.eyeHeld = true; s5b.eyeHoldT = E.LEVEL5_T + 0.05; s5b.eyeLevel = 5; s5b.erosion = 20;
+  run(s5b, ui, ctx, 0.4);
+  ok('五层全程实时扣侵蚀：每秒烧 9（18 × 死机 0.5）', Math.abs((s5b.erosion - 20) - 3.6) < 0.12, (s5b.erosion - 20).toFixed(2));
+  // 六层「静止鬼域」：启层附加 +10% 侵蚀并实时燃烧；C/B 级完全定死；A/S 级仅 0.18× 迟滞并在 2 秒后破域反噬
+  const s6 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s6);
+  s6.ghost.x = 1024; s6.ghost.y = 640; s6.ghost.mode = 'stalk'; s6.ghost.mannequin = -1; s6.ghost.staggerT = 0; s6.ghost.hitCool = 9;
+  s6.candleOn = true; s6.candleFuel = 1; s6.items.nail = 1; s6.items.box = 1; s6.understood = true; s6.erosion = 10; s6.flags.sentTry = true;
+  E.openEyeAt(s6, 6, ui);
+  ok('启开六层静止鬼域：立刻扣启层侵蚀 +10%（无免费盾）', s6.eyeLevel === 6 && s6.ctrlT === 0 && Math.abs(s6.erosion - 20) < 0.05, s6.eyeLevel + '/' + s6.erosion.toFixed(1));
+  const g6x = s6.ghost.x, g6y = s6.ghost.y, f6 = s6.candleFuel, e6 = s6.erosion;
+  run(s6, ui, ctx, 0.5);
+  ok('六层静止（B 级）：鬼一动不动、红鬼烛不烧、但侵蚀持续飙升（26×0.5=13/s）', Math.abs(s6.ghost.x - g6x) < 0.01 && Math.abs(s6.ghost.y - g6y) < 0.01 && Math.abs(s6.candleFuel - f6) < 1e-9 && Math.abs((s6.erosion - e6) - 6.5) < 0.25, 'dE=' + (s6.erosion - e6).toFixed(2));
+  E.useItem(s6, 2, ctx, ui);
+  ok('六层静止鬼域内可钉入棺材钉并贴近扣盒', s6.ghost.mode === 'pinned' && s6.items.nail === 0, s6.ghost.mode);
+  const s6a = newStateRaw('sheng', seedPlan, { daylight: false, domain: false }, 'A', null, { eyeMax: 8, fused: true }); calm(s6a);
+  s6a.ghost.x = 1024; s6a.ghost.y = 500; s6a.ghost.mode = 'hunt'; s6a.ghost.huntT = 10; s6a.ghost.staggerT = 0; s6a.ghost.hitCool = 9; s6a.erosion = 10;
+  E.openEyeAt(s6a, 6, ui);
+  run(s6a, ui, ctx, 0.5);
+  ok('六层静止对 A 级无法完全冻死：仍以 0.18× 速度缓缓逼近', s6a.ghost.y > 505 && s6a.flags.staticBroke === false, 'y=' + s6a.ghost.y.toFixed(1));
+  run(s6a, ui, ctx, 1.6);
+  ok('A 级在六层静止鬼域满 2 秒强行破域：staticBroke=true 并触发追杀与侵蚀反噬', s6a.flags.staticBroke === true && (s6a.ghost.mode === 'hunt' || s6a.ghost.mode === 'attack'), s6a.flags.staticBroke + '/' + s6a.ghost.mode);
+  // 七层「重启自身」：按 R 只复原自身伤势/位置，不动鬼与时间、不返还已用道具、递增侵蚀代价（16/28/42%，每局至多 3 次）
   const s7 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s7);
-  s7.ghost.x = 600; s7.ghost.y = 300; s7.ghost.mode = 'pinned'; s7.ghost.pinT = 9999; s7.ghost.staggerT = 0;
-  s7.items.white = 1; s7.items.incense = 1; s7.erosion = 35;
-  const homeX = p.x, homeY = p.y;
-  const openX = homeX + 260, openY = homeY + 120;   // 睁眼那一刻站的位置（回溯要回到这儿）
-  p.x = openX; p.y = openY;
+  s7.ghost.x = 600; s7.ghost.y = 300; s7.ghost.mode = 'pinned'; s7.ghost.pinT = 9999; s7.ghost.staggerT = 0; s7.ghost.hitCool = 9;
+  s7.items.white = 1; s7.items.incense = 1; s7.erosion = 12;
+  const homeX7 = p.x, homeY7 = p.y;
+  const openX7 = homeX7 + 180, openY7 = homeY7 + 90;
+  p.x = openX7; p.y = openY7;
   E.setEyeHold(s7, true, ui);
-  s7.erosion = 35;
-  run(s7, ui, ctx, 17.0);           // 4.8 + 5(窗) + 1 →6 + 5(窗) + 1 →7 = 16.8
-  ok('按住到七层：进入 5 秒控制时间（还没回溯，等你自己按 Q）', s7.eyeLevel === 7 && s7.ctrlT > 0.5 && s7.flags.used7 !== true, s7.eyeLevel + '/' + s7.ctrlT.toFixed(2));
-  ok('（一路开上来侵蚀涨了，但七层控制时间里不涨）', s7.erosion > 35 && s7.erosion < 80, s7.erosion.toFixed(1));
-  ok('七层以下按 Q 没用', E.tryRewind(Object.assign({}, s7, { eyeLevel: 6 }), ctx, ui) === false);
-  // 在控制时间里把镜和钱用掉、人再挪开，然后按 Q 回溯 → 回到睁眼之前那一刻
+  run(s7, ui, ctx, 0.2);
+  E.openEyeAt(s7, 7, ui);
+  ok('七层以下按 R 无效', E.tryRewind(Object.assign({}, s7, { eyeLevel: 6 }), ctx, ui) === false);
   E.useItem(s7, 10, ctx, ui); E.useItem(s7, 9, ctx, ui);
-  ok('（回溯前把白鬼烛、引魂香用掉了）', s7.items.white === 0 && s7.items.incense === 0);
-  p.x = homeX; p.y = homeY;
-  s7.hp = 38;
-  const gx7 = s7.ghost.x, gy7 = s7.ghost.y, t7 = s7.t;
+  p.x = homeX7; p.y = homeY7; s7.hp = 36;
+  const e7Before = s7.erosion, gx7 = s7.ghost.x, gy7 = s7.ghost.y, t7 = s7.t;
   const did7 = E.tryRewind(s7, ctx, ui);
-  ok('七层按 R「回溯自身」：位置 / 侵蚀 / 血都回到睁眼之前那一刻（38 → 100）', did7 === true && s7.flags.used7 === true && Math.abs(p.x - openX) < 2 && Math.abs(p.y - openY) < 2 && Math.abs(s7.erosion - 35) < 0.2 && s7.hp === 100, did7 + ' pos=' + p.x.toFixed(0) + ',' + p.y.toFixed(0) + ' e=' + s7.erosion.toFixed(1) + ' hp=' + s7.hp);
-  ok('回溯自身：手里用掉的白鬼烛 / 引魂香也回来了', s7.items.white === 1 && s7.items.incense === 1, s7.items.white + '/' + s7.items.incense);
-  ok('七层「仅仅回溯自己」：鬼的位置 / 定身状态 / 僵直 / 时间都不动（不再是旧版把它震愣 1.5 秒）', s7.ghost.x === gx7 && s7.ghost.y === gy7 && s7.ghost.mode === 'pinned' && s7.ghost.staggerT === 0 && Math.abs(s7.t - t7) < 1e-9, s7.ghost.mode + '/' + s7.ghost.staggerT + '/' + (s7.t - t7).toFixed(2));
-  ok('七层：鬼眼自己闭上 + 要闭 8 秒（eyeLockT）', s7.eyeLevel === 0 && s7.eyeHeld === false && s7.ctrlT === 0 && s7.eyeLockT > 0 && s7.eyeLockT <= E.EYE_LOCK7, s7.eyeLevel + '/' + s7.eyeLockT);
+  ok('七层按 R「重启自身」：位置/血量回到睁眼前（36→100），但侵蚀反向增加 +16%', did7 === true && s7.flags.selfRewindCount === 1 && Math.abs(p.x - openX7) < 2 && Math.abs(p.y - openY7) < 2 && s7.hp === 100 && Math.abs((s7.erosion - e7Before) - 16) < 0.2, did7 + ' hp=' + s7.hp + ' dE=' + (s7.erosion - e7Before).toFixed(1));
+  ok('七层「重启自身」反赖皮：已消耗的白鬼烛 / 引魂香绝不返还，鬼与世界时间不动', s7.items.white === 0 && s7.items.incense === 0 && s7.ghost.x === gx7 && s7.ghost.y === gy7 && s7.ghost.mode === 'pinned' && Math.abs(s7.t - t7) < 1e-9, s7.items.white + '/' + s7.items.incense + '/' + s7.ghost.mode);
+  ok('七层重启后鬼眼闭上并进入 10 秒回气冷却', s7.eyeLevel === 0 && s7.eyeHeld === false && s7.eyeLockT === E.EYE_LOCK7 && E.EYE_LOCK7 === 10, s7.eyeLevel + '/' + s7.eyeLockT);
   E.setEyeHold(s7, true, ui);
-  ok('回溯后想立刻再睁：睁不开', s7.eyeHeld === false && s7.eyeLevel === 0);
-  run(s7, ui, ctx, 8.3);
+  ok('回气期间想立刻再睁：睁不开', s7.eyeHeld === false && s7.eyeLevel === 0);
+  run(s7, ui, ctx, 10.3);
   E.setEyeHold(s7, true, ui);
-  ok('闭满 8 秒后可以再睁眼', s7.eyeHeld === true && s7.eyeLevel >= 1, s7.eyeLevel + '/' + s7.eyeLockT);
-  // 八层大回溯：到 8 层也是 5 秒控制时间 + 按 R 发动；整层退回 60 秒前（自己/鬼/活人/残物/血与侵蚀/时间一起退回）；闭 18 秒
+  ok('闭满 10 秒后可以再睁眼', s7.eyeHeld === true && s7.eyeLevel >= 1, s7.eyeLevel + '/' + s7.eyeLockT);
+  // 递增代价与每局 3 次上限：第 2 次 +28%，第 3 次 +42%，第 4 次拒绝
+  s7.eyeLockT = 0; s7.eyeLevel = 7; s7.erosion = 10;
+  const did7_2 = E.tryRewind(s7, ctx, ui);
+  ok('七层第 2 次重启自身：侵蚀递增 +28%', did7_2 === true && s7.flags.selfRewindCount === 2 && Math.abs(s7.erosion - 38) < 0.2, s7.erosion.toFixed(1));
+  s7.eyeLockT = 0; s7.eyeLevel = 7; s7.erosion = 10;
+  const did7_3 = E.tryRewind(s7, ctx, ui);
+  ok('七层第 3 次重启自身：侵蚀递增 +42%', did7_3 === true && s7.flags.selfRewindCount === 3 && Math.abs(s7.erosion - 52) < 0.2, s7.erosion.toFixed(1));
+  s7.eyeLockT = 0; s7.eyeLevel = 7; s7.erosion = 10;
+  ok('七层第 4 次重启自身被拒绝（每局上限 3 次）', E.tryRewind(s7, ctx, ui) === false);
+  p.x = homeX7; p.y = homeY7;
+  // 八层「大范围重启」：整片区域退回 60 秒前（含活人/残物/厉鬼位置与肢解，因果对称）；不返还消耗品；附加 +24% 侵蚀；闭眼 18 秒；S 级抗性暴怒追杀
   const p8 = { x: 1024, y: 700 };
   const ctx8 = makeCtx(p8);
   ctx8.npcs = [{ who: 'a', x: 300, y: 500, dead: false, follow: false, _t: 0, ghostKilled: false, inspected: false }, { who: 'b', x: 700, y: 620, dead: false, follow: false, _t: 0, ghostKilled: false, inspected: false }];
   ctx8.ents = [{ id: 'relic8a', use: 'relic:半截鬼烛', taken: false }, { id: 'relic8b', use: 'recover:无名物', taken: false }];
-  const s8 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s8);
+  const s8 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { coin: 1 }, { eyeMax: 8, fused: true }); calm(s8);
   s8.ghost.x = 400; s8.ghost.y = 300; s8.ghost.mode = 'pinned'; s8.ghost.pinT = 9999; s8.escalate = [999, 999, 999]; s8.escal = 0;
   run(s8, ui, ctx8, 61);             // 攒够 60 秒前的快照（快照时玩家在 1024,700；活人 a 300,500 / b 700,620）
   const snapRef8 = s8.hist[s8.hist.length - 1];
   const npcSnapA = { x: snapRef8.npcs[0].x, y: snapRef8.npcs[0].y }, npcSnapB = { x: snapRef8.npcs[1].x, y: snapRef8.npcs[1].y };
-  // 60 秒后世界变了：鬼换位、玩家远离、血降、侵蚀60、活人一个被挪走一个死了、残物被捡走、鬼也被肢解过
-  s8.ghost.x = 1500; s8.ghost.y = 900; s8.ghost.pinT = 9999; s8.ghost.severed = 2; s8.escal = 2; s8.erosion = 60; s8.t = 121;
+  // 60 秒后世界变了：鬼换位、玩家远离、血降、侵蚀40、活人一个被挪走一个死了、残物被捡走、铜钱已花掉、鬼也被肢解过
+  s8.ghost.x = 1500; s8.ghost.y = 900; s8.ghost.pinT = 9999; s8.ghost.severed = 2; s8.escal = 2; s8.erosion = 40; s8.t = 121; s8.items.coin = 0;
   s8.hp = 38; p8.x = 1700; p8.y = 900; p8.aim = 1.2;
   ctx8.npcs[0].x = 1200; ctx8.npcs[0].y = 800; ctx8.npcs[1].x = 1600; ctx8.npcs[1].y = 900; ctx8.npcs[1].dead = true; ctx8.npcs[1].ghostKilled = true;
   ctx8.ents[0].taken = true; ctx8.ents[1].taken = true; s8.relics = ['半截鬼烛', '无名物'];
-  // 七层已经用过（每趟一次）：直接设到 8 层阈值的前一点，跑 0.8 秒
-  s8.flags.used7 = true;
-  s8.eyeHeld = true; s8.eyeHoldT = E.LEVEL8_T - 0.5; s8.eyeLevel = 7; s8.eyeLockT = 0;
-  run(s8, ui, ctx8, 0.8);
-  ok('按住到八层：也进入 5 秒控制时间（大回溯等按 R）', s8.eyeLevel === 8 && s8.ctrlT > 4 && s8.flags.used8 !== true, s8.eyeLevel + '/' + s8.ctrlT.toFixed(2));
+  s8.flags.selfRewindCount = E.SELF_REWIND_MAX;
+  s8.eyeHeld = true; s8.eyeHoldT = E.LEVEL8_T + 0.05; s8.eyeLevel = 8; s8.eyeLockT = 0;
   const did8 = E.tryRewind(s8, ctx8, ui);
-  ok('八层按 R「大回溯」：整层退回 60 秒前——时间、厉鬼位置与肢解、血/侵蚀/鬼域收拢全回去', did8 === true && s8.flags.used8 === true && s8.escal === 0 && Math.abs(s8.ghost.x - 400) < 2 && Math.abs(s8.ghost.y - 300) < 2 && s8.ghost.severed === 0 && s8.erosion < 60 && s8.hp === 100 && s8.ghost.mode === 'idle', did8 + ' escal=' + s8.escal + ' ghost=' + s8.ghost.x.toFixed(0) + ',' + s8.ghost.y.toFixed(0) + ' sev=' + s8.ghost.severed + ' hp=' + s8.hp + ' e=' + s8.erosion.toFixed(1));
+  ok('八层按 R「大重启」：整片区域因果对称退回 60 秒前——时间、厉鬼位置与肢解、血量与鬼域收拢全还原，但侵蚀反增 +24%、消耗品不返还', did8 === true && s8.flags.used8 === true && s8.escal === 0 && Math.abs(s8.ghost.x - 400) < 2 && Math.abs(s8.ghost.y - 300) < 2 && s8.ghost.severed === 0 && Math.abs(s8.erosion - 64) < 0.2 && s8.items.coin === 0 && s8.hp === 100 && s8.ghost.mode === 'idle', did8 + ' escal=' + s8.escal + ' ghost=' + s8.ghost.x.toFixed(0) + ',' + s8.ghost.y.toFixed(0) + ' sev=' + s8.ghost.severed + ' hp=' + s8.hp + ' e=' + s8.erosion.toFixed(1));
   ok('八层「大范围」：连你站的位置/朝向、整层活人（挪走的回来、死掉的活过来）都退回去', Math.abs(p8.x - 1024) < 2 && Math.abs(p8.y - 700) < 2 && Math.abs(ctx8.npcs[0].x - npcSnapA.x) < 1 && Math.abs(ctx8.npcs[0].y - npcSnapA.y) < 1 && Math.abs(ctx8.npcs[1].x - npcSnapB.x) < 1 && Math.abs(ctx8.npcs[1].y - npcSnapB.y) < 1 && ctx8.npcs[1].dead === false, p8.x.toFixed(0) + ',' + p8.y.toFixed(0) + ' / ' + JSON.stringify(ctx8.npcs.map(n => [n.who, n.x, n.y, n.dead])));
   ok('八层「大范围」：刚捡走的灵异残物连东西带账回到地上（taken 撤销、图鉴退回、物品不重复留下）', ctx8.ents[0].taken === false && ctx8.ents[1].taken === false && s8.relics.length === 0, JSON.stringify(ctx8.ents.map(e => e.taken)) + '/' + s8.relics.join(','));
-  ok('八层：鬼眼闭上 + 要闭 18 秒', s8.eyeLevel === 0 && s8.eyeLockT > 0 && s8.eyeLockT <= E.EYE_LOCK8, s8.eyeLevel + '/' + s8.eyeLockT);
-  // 每趟只能回溯一次：锁结束后再睁到八层，按 Q 不再触发
+  ok('八层：鬼眼闭上 + 要闭 18 秒', s8.eyeLevel === 0 && s8.eyeLockT === E.EYE_LOCK8, s8.eyeLevel + '/' + s8.eyeLockT);
+  // S 级重启抗性：八层大重启后 S 级厉鬼立刻暴怒追杀，不会乖乖回到游荡
+  const s8s = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'S', null, { eyeMax: 8, fused: true }); calm(s8s);
+  s8s.erosion = 30; s8s.eyeLevel = 8; s8s.eyeHeld = true; s8s.ghost.x = 600; s8s.ghost.y = 400;
+  E.tryRewind(s8s, ctx8, ui);
+  ok('S 级厉鬼重启抗性：八层大重启后立即进入追杀状态', s8s.flags.used8 === true && (s8s.ghost.mode === 'hunt' || s8s.ghost.mode === 'attack'), s8s.ghost.mode);
+  // 八层每趟只有一次（且五层已耗尽时，第二次按 R 不再重启）
   run(s8, ui, ctx8, 19);
-  s8.ghost.x = 1700; s8.ghost.pinT = 9999; s8.ghost.mode = 'pinned'; s8.eyeHeld = true; s8.eyeHoldT = E.LEVEL8_T - 0.5; s8.eyeLevel = 7;
-  run(s8, ui, ctx8, 0.8);
+  s8.ghost.x = 1700; s8.ghost.pinT = 9999; s8.ghost.mode = 'pinned'; s8.eyeHeld = true; s8.eyeLevel = 8;
   const did8b = E.tryRewind(s8, ctx8, ui);
-  ok('七 / 八层每趟只有一次（第二次按 Q 不再回溯）', did8b === false && s8.ghost.x === 1700, did8b + '/' + s8.ghost.x);
+  ok('八层每趟只有一次（五层亦耗尽时，第二次按 R 不再重启）', did8b === false && s8.ghost.x === 1700, did8b + '/' + s8.ghost.x);
   // 没死机（eyeMax 3）：再按也开不出五层
   const sN = E.newState('ying', seedPlan); calm(sN);
   sN.eyeHeld = true; sN.eyeHoldT = 0; sN.eyeLevel = 1;
@@ -1893,15 +1898,15 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 停时 / 6 送走 / 7 回溯 / 8 大
     E.useItem(sSw, 11, ctx, ku); E.useItem(sSw, 1, ctx, ku);
     ok('切去用别的道具（红鬼烛）：自动收刀，柴刀不再端在手里', sSw.knifeEquipped === false && sSw.candleOn === true, sSw.knifeEquipped + '/' + sSw.candleOn);
 
-    // 七层「回溯自身」与柴刀：反噬后能把自己救回来；但鬼的肢解不会跟着退回去（七层不动鬼）
+    // 七层「重启自身」与柴刀：反噬后能把自己救回来（但已碎的鬼瓷不返还、侵蚀 +16%、鬼的肢解保留）
     const sRw = newStateRaw('guihua', seedPlan, { daylight: false, domain: false }, 'B', { knife: 1, porcelain: 1 }, { eyeMax: 8, fused: true });
     sRw.aim = -Math.PI / 2; sRw.ghost.x = 1024; sRw.ghost.y = 640; sRw.ghost.mode = 'idle'; sRw.ghost.calmT = 99; sRw.ghost.hitCool = 9; sRw.ghost.staggerT = 0;
     E.setEyeHold(sRw, true, ku); run(sRw, ku, ctx, 0.2);
     E.useItem(sRw, 11, ctx, ku); E.useItem(sRw, 11, ctx, ku);
-    ok('（回溯前：一刀被鬼瓷卸掉大半，HP 68.5、鬼瓷碎、它已少一截）', Math.abs(sRw.hp - 68.5) < 0.05 && sRw.items.porcelain === 0 && sRw.ghost.severed === 1, sRw.hp.toFixed(1) + '/' + sRw.ghost.severed);
-    sRw.eyeLevel = 7; sRw.ctrlT = 5; sRw.eyeHoldT = E.LEVEL7_T + 0.05;
+    ok('（重启前：一刀被鬼瓷卸掉大半，HP 68.5、鬼瓷碎、它已少一截）', Math.abs(sRw.hp - 68.5) < 0.05 && sRw.items.porcelain === 0 && sRw.ghost.severed === 1, sRw.hp.toFixed(1) + '/' + sRw.ghost.severed);
+    sRw.eyeLevel = 7; sRw.eyeHoldT = E.LEVEL7_T + 0.05;
     const didRw = E.tryRewind(sRw, ctx, ku);
-    ok('七层回溯自身：血回到睁眼前 100、鬼瓷也回来；但鬼仍少了那一截（只回溯自己）', didRw === true && sRw.hp === 100 && sRw.items.porcelain === 1 && sRw.ghost.severed === 1 && sRw.ghost.staggerT >= 4.0, didRw + '/' + sRw.hp + '/' + sRw.items.porcelain + '/' + sRw.ghost.severed + '/' + (sRw.ghost.staggerT || 0).toFixed(1));
+    ok('七层重启自身：血回到睁眼前 100；已碎鬼瓷不返还；鬼仍少了那一截（只重启自己）', didRw === true && sRw.hp === 100 && sRw.items.porcelain === 0 && sRw.ghost.severed === 1 && sRw.ghost.staggerT >= 4.0, didRw + '/' + sRw.hp + '/' + sRw.items.porcelain + '/' + sRw.ghost.severed + '/' + (sRw.ghost.staggerT || 0).toFixed(1));
   }
 }
 
@@ -2124,16 +2129,16 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 停时 / 6 送走 / 7 回溯 / 8 大
   sM2.musicT = 0.1;
   run(sM2, ui, ctx, 0.4);
   ok('八音盒诅咒也能用替死娃娃顶掉（娃娃碎、人还在）', sM2.ended === null && sM2.items.doll === 0 && sM2.flags.dollUsed === true, sM2.ended + '/' + sM2.items.doll);
-  // 7 层重启：化解八音盒诅咒 + 回血
+  // 7 层重启自身：化解八音盒诅咒 + 回血
   const sR = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { music: 1, eyeMax: 8, fused: true });
   calm(sR); sR.erosion = 30;
   E.setEyeHold(sR, true, ui);
   run(sR, ui, ctx, 0.2);            // 记下“睁眼那一刻”（hp 100）
   E.useItem(sR, 12, ctx, ui);       // 开八音盒
   sR.hp = 35;                        // 被砍到只剩 35 血
-  sR.eyeLevel = 7; sR.ctrlT = 5; sR.eyeHoldT = E.LEVEL7_T + 0.05;
+  sR.eyeLevel = 7; sR.eyeHoldT = E.LEVEL7_T + 0.05;
   const didR = E.tryRewind(sR, ctx, ui);
-  ok('7 层自身重启：血回到睁眼那一刻（回血）+ 八音盒诅咒化解', didR === true && sR.hp >= 99 && sR.musicT === 0 && sR.flags.rewound === true, sR.hp.toFixed(1) + '/' + sR.musicT);
+  ok('7 层重启自身：血回到睁眼那一刻（回血）+ 八音盒诅咒化解', didR === true && sR.hp >= 99 && sR.musicT === 0 && sR.flags.rewound === true, sR.hp.toFixed(1) + '/' + sR.musicT);
   run(sR, ui, ctx, 0.3);
   ok('（重启之后八音盒不再索命）', sR.ended === null, sR.ended);
   // 环境异变
@@ -2212,7 +2217,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 停时 / 6 送走 / 7 回溯 / 8 大
   const cR2 = makeCtx(pc);
   calm(sR2); sR2.erosion = 30;
   E.setEyeHold(sR2, true, ui); run(sR2, ui, cR2, 0.2);
-  sR2.eyeLevel = 7; sR2.ctrlT = 5; sR2.musicT = 12; sR2.hp = 35;
+  sR2.eyeLevel = 7; sR2.musicT = 12; sR2.hp = 35;
   E.tryRewind(sR2, cR2, ui);
   sR2.items.music = 1;
   E.useItem(sR2, 12, cR2, ui);
@@ -2265,17 +2270,18 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 停时 / 6 送走 / 7 回溯 / 8 大
   E.openEyeAt(sClamp, 7, ui);
   ok('未死机（eyeMax=3）时选高层会被夹到三层', sClamp.eyeLevel === 3 && sClamp.eyeFixedLv === 3, sClamp.eyeLevel + '/' + sClamp.eyeFixedLv);
 
-  const s7 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', {}, { eyeMax: 8 });
+  const s7 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', {}, { eyeMax: 8, fused: true });
   calm(s7);
-  E.openEyeAt(s7, 7, ui);
+  E.openEyeAt(s7, 6, ui);
   run(s7, ui, ctx, 0.5);
-  ok('死机后可直接选七层：先获得5秒控制时间，期间不掉侵蚀', s7.eyeLevel === 7 && s7.ctrlLv === 7 && s7.ctrlT > 4.4 && s7.ctrlT < 4.6 && s7.erosion === 12, s7.eyeLevel + '/' + s7.ctrlT.toFixed(2) + '/' + s7.erosion);
-  E.openEyeAt(s7, 7, ui);
-  ok('轮盘再次确认同一个已开的7层不会刷新控制时间', s7.ctrlT > 4.4 && s7.ctrlT < 4.6, String(s7.ctrlT));
+  ok('死机后可直接选六层静止：启层 +10% 并实时按 26×0.5/秒扣侵蚀（无免费控制盾）', s7.eyeLevel === 6 && s7.ctrlT === 0 && Math.abs(s7.erosion - (12 + 10 + 6.5)) < 0.3, s7.eyeLevel + '/' + s7.ctrlT + '/' + s7.erosion.toFixed(2));
+  const eroSame = s7.erosion;
+  E.openEyeAt(s7, 6, ui);
+  ok('轮盘再次确认同一个已开的 6 层不会重复扣启层侵蚀', Math.abs(s7.erosion - eroSame) < 0.01, String(s7.erosion));
   E.openEyeAt(s7, 8, ui);
-  ok('从7层换到8层：新层重新给控制时间，层数固定为8', s7.eyeLevel === 8 && s7.ctrlLv === 8 && s7.ctrlT === E.EYE_CTRL_T, s7.eyeLevel + '/' + s7.ctrlT);
+  ok('从 6 层换到 8 层：层数固定为 8 且不重复扣启层侵蚀', s7.eyeLevel === 8 && s7.eyeFixedLv === 8 && Math.abs(s7.erosion - eroSame) < 0.01, s7.eyeLevel + '/' + s7.erosion.toFixed(2));
   E.closeEye(s7, ui);
-  ok('控制时间中也可点按Q立刻闭眼并结束控制', s7.eyeLevel === 0 && s7.ctrlT === 0 && s7.eyeHeld === false, s7.eyeLevel + '/' + s7.ctrlT);
+  ok('点按 Q 可立刻闭眼并清零静止计时', s7.eyeLevel === 0 && s7.staticT === 0 && s7.eyeHeld === false, s7.eyeLevel + '/' + s7.staticT);
 
   const sLock = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B'); calm(sLock);
   sLock.eyeLockT = 2.5;
@@ -2285,7 +2291,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 停时 / 6 送走 / 7 回溯 / 8 大
   calm(sRw);
   E.openEyeAt(sRw, 7, ui);
   const rewound = E.tryRewind(sRw, ctx, ui);
-  ok('七层选层后按回溯（游戏内绑定R）会取消固定层并进入回气', rewound === true && sRw.eyeFixed === false && sRw.eyeFixedLv === 0 && sRw.eyeHeld === false && sRw.eyeLevel === 0 && sRw.eyeLockT === E.EYE_LOCK7, sRw.eyeFixed + '/' + sRw.eyeLevel + '/' + sRw.eyeLockT);
+  ok('七层选层后按重启（游戏内绑定 R）会取消固定层并进入 10 秒回气', rewound === true && sRw.eyeFixed === false && sRw.eyeFixedLv === 0 && sRw.eyeHeld === false && sRw.eyeLevel === 0 && sRw.eyeLockT === E.EYE_LOCK7, sRw.eyeFixed + '/' + sRw.eyeLevel + '/' + sRw.eyeLockT);
 }
 
 ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余为 0', (() => { const st = E.newState(); return st.candleFuel === 1 && st.items.candle === 0 && st.items.nail === 1 && st.items.box === 1 && st.items.doll === 0 && st.items.mirror === 0 && st.items.cloak === 0 && st.items.coin === 0; })());
@@ -2455,7 +2461,7 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   // 难度系数也乘进去
   const byDiff = ['C', 'B', 'A', 'S'].map(d => +E.eyeDrain(newStateRaw('ying', seedPlan, { daylight: false, domain: false }, d), 1).toFixed(2));
   ok('同一档在不同难度扣得不一样（C 3.06 / B 3.6 / A 4.14 / S 4.68）', byDiff.join(',') === '3.06,3.6,4.14,4.68', byDiff.join(','));
-  // 五~八层：前 5 秒控制时间不涨；过了照该层扣（六层 26/秒）
+  // 五~八层已取消 5 秒免费盾：打开即实时按该层扣侵蚀（六层启层 +10%，之后每秒 +26）
   {
     const { ui } = makeUi();
     const p = { x: 1024, y: 700 }; const ctx = makeCtx(p);
@@ -2463,11 +2469,8 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     Object.assign(s.ghost, { mode: 'idle', x: 64, y: 64 });
     s.erosion = 12;
     E.openEyeAt(s, 6, ui);
-    for (let i = 0; i < 240; i++) E.tick(s, 1 / 60, ctx, ui);   // 4 秒：控制时间里
-    const inCtrl = s.erosion;
-    for (let i = 0; i < 60; i++) E.tick(s, 1 / 60, ctx, ui);    // 第 5 秒到点，控制时间结束
-    for (let i = 0; i < 60; i++) E.tick(s, 1 / 60, ctx, ui);    // 再睁 1 秒
-    ok('六层：前 5 秒控制时间不涨侵蚀，过了之后每秒 +26', Math.abs(inCtrl - 12) < 0.01 && Math.abs((s.erosion - inCtrl) - 26) < 1.2, inCtrl.toFixed(2) + ' → ' + s.erosion.toFixed(2));
+    for (let i = 0; i < 60; i++) E.tick(s, 1 / 60, ctx, ui);    // 睁眼 1 秒
+    ok('六层：无免费控制盾，启层 +10% 后实时每秒 +26 侵蚀', s.ctrlT === 0 && Math.abs((s.erosion - 12) - 36) < 0.8, '12 → ' + s.erosion.toFixed(2));
   }
 }
 
@@ -2497,7 +2500,9 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   sN = mk('trapped', 0); E.useItem(sN, 2, ctx, ui);
   ok('被鬼域定死（trapped）时：钉得进', sN.ghost.mode === 'pinned' && sN.items.nail === 0, sN.ghost.mode);
   sN = mk('hidden', 0); sN.eyeLevel = 5; E.useItem(sN, 2, ctx, ui);
-  ok('五层停时（时间停住）时：钉得进', sN.ghost.mode === 'pinned' && sN.items.nail === 0, sN.ghost.mode);
+  ok('五层（送走，无静止）：移动中仍钉不进', sN.ghost.mode !== 'pinned' && sN.items.nail === 1, sN.ghost.mode);
+  sN = mk('hidden', 0); sN.eyeLevel = 6; E.useItem(sN, 2, ctx, ui);
+  ok('六层静止鬼域内：钉得进', sN.ghost.mode === 'pinned' && sN.items.nail === 0, sN.ghost.mode);
   // 盒：蓄力 0.75 秒；中途挣开 → 白扣、盒不消耗
   let sB = mk('hidden', 0.8); E.useItem(sB, 2, ctx, ui); sB.items.box = 1; sB.eyeLevel = 0;
   ok('钉住了（7 秒）', sB.ghost.mode === 'pinned' && Math.abs(sB.ghost.pinT - 7) < 0.01, sB.ghost.pinT);

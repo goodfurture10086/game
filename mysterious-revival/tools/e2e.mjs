@@ -256,46 +256,45 @@ try {
   await enterFromHub(1100);
   await evaluate(`(() => { const d = window.__mrDebug.get(), g = d.state.ghost; g.mode = 'pinned'; g.pinT = 99999; g.x = 1900; g.y = 100; return true; })()`); await sleep(160);
   sp = await screenPos(); await moveMouse(sp.x + 150, sp.y);
-  // 死机档：按住 Q 一路叠到五重 → 自动进入 5 秒「停时」控制时间
-  await keyDown('q', 'KeyQ', 81); await sleep(3050);
-  const eye5 = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { level: s.eyeLevel, ctrlT: s.ctrlT, ctrlLv: s.ctrlLv, max: s.eyeMax, text: document.getElementById('eye-ind').textContent }; })()`);
-  check('死机后按住 Q 一路叠到五重（叠满 2.4 秒）：自动进入 5 秒「停时」控制时间', eye5.level === 5 && eye5.ctrlLv === 5 && eye5.ctrlT > 4 && eye5.ctrlT <= 5 && eye5.max === 8 && eye5.text.includes('五重') && eye5.text.includes('控制'), JSON.stringify(eye5));
+  // 死机档：按住 Q 叠到五重（送走）/ 六重（静止鬼域）/ 七重（重启自身）/ 八重（大范围重启），且低层按 R 不再误重开
+  await keyDown('q', 'KeyQ', 81); await sleep(2750);
+  const eye5 = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { level: s.eyeLevel, ctrlT: s.ctrlT, max: s.eyeMax, text: document.getElementById('eye-ind').textContent }; })()`);
+  check('死机后按住 Q 叠到五重（2.4 秒）：进入五层送走，无免费控制盾', eye5.level === 5 && eye5.ctrlT === 0 && eye5.max === 8 && eye5.text.includes('五重'), JSON.stringify(eye5));
   await keyUp('q', 'KeyQ', 81); await sleep(200);
   const eye5lock = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { level: s.eyeLevel, held: s.eyeHeld, fixed: s.eyeFixed, fixedLv: s.eyeFixedLv }; })()`);
-  check('松手后锁在五重（停时控制时间照走）', eye5lock.level === 5 && eye5lock.held === true && eye5lock.fixed === true && eye5lock.fixedLv === 5, JSON.stringify(eye5lock));
-  await sleep(1150);
-  const stopSfx = await evaluate(`window.__clockSfx.slice()`);
-  check('停时倒计时有时钟音效：上弦 + 整秒滴答/答交替', stopSfx.includes('clock_start') && stopSfx.includes('clock_tick') && stopSfx.includes('clock_tock'), JSON.stringify(stopSfx));
-  await evaluate(`(() => { const s = window.__mrDebug.get().state; MR.ENGINE.closeEye(s); MR.ENGINE.openEyeAt(s, 7); return true; })()`); await sleep(220);
-  const eye7 = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { level: s.eyeLevel, ctrlT: s.ctrlT, ctrlLv: s.ctrlLv, text: document.getElementById('eye-ind').textContent }; })()`);
-  check('七重：5 秒控制时间 + HUD 写「七重」并提示 R 回溯', eye7.level === 7 && eye7.ctrlLv === 7 && eye7.ctrlT > 4.5 && eye7.ctrlT <= 5 && eye7.text.includes('R 回溯') && eye7.text.includes('七重'), JSON.stringify(eye7));
-  await evaluate(`(() => { const d = window.__mrDebug.get(), s = d.state; window.__r7 = { hp: s.hp, gx: s.ghost.x, gy: s.ghost.y, st: s.ghost.staggerT || 0, t: s.t, mode: s.ghost.mode }; s.hp = 31; return true; })()`);
+  check('松手后锁在五重（继续按五层扣侵蚀）', eye5lock.level === 5 && eye5lock.held === true && eye5lock.fixed === true && eye5lock.fixedLv === 5, JSON.stringify(eye5lock));
+  // 六层静止鬼域有时钟音效与静止 HUD
+  await evaluate(`(() => { const s = window.__mrDebug.get().state; s.erosion = 12; MR.ENGINE.openEyeAt(s, 6); return true; })()`); await sleep(1150);
+  const eye6 = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { level: s.eyeLevel, text: document.getElementById('eye-ind').textContent, sfx: window.__clockSfx.slice() }; })()`);
+  check('六重静止鬼域：HUD 写「六重」与静止提示，并触发时钟音效', eye6.level === 6 && eye6.text.includes('六重') && eye6.text.includes('静止') && eye6.sfx.includes('clock_start'), JSON.stringify(eye6));
+  // 七层重启自身
+  await evaluate(`(() => { const d = window.__mrDebug.get(), s = d.state; s.erosion = 12; MR.ENGINE.openEyeAt(s, 7); window.__r7 = { hp: s.hp, gx: s.ghost.x, gy: s.ghost.y, st: s.ghost.staggerT || 0, t: s.t, mode: s.ghost.mode }; s.hp = 31; return true; })()`); await sleep(180);
   await key('r', 'KeyR', 82); await sleep(180);
-  const rewound = await evaluate(`(() => { const d = window.__mrDebug.get(), s = d.state; return { level: s.eyeLevel, held: s.eyeHeld, fixed: s.eyeFixed, lock: s.eyeLockT, used7: s.flags.used7, rewound: s.flags.rewound, fx: d.rewindFx, hudClass: document.getElementById('hud').className, sfx: window.__clockSfx.slice(), hp: s.hp, gx: s.ghost.x, gy: s.ghost.y, st: s.ghost.staggerT || 0, t: s.t, mode: s.ghost.mode, r7: window.__r7 }; })()`);
-  check('七层控制中按 R 触发回溯自身：血回满、自己退回；鬼的位置/僵直/追猎状态与时间不动；专属时轮演出+倒拨擒纵声、进入回气', rewound.level === 0 && rewound.held === false && rewound.fixed === false && rewound.lock > 7 && rewound.used7 === true && rewound.rewound === true && rewound.fx && rewound.fx.type === 'self' && rewound.hudClass.includes('fx-cinema') && rewound.sfx.includes('clock_rewind_self') && rewound.hp === 100 && rewound.gx === rewound.r7.gx && rewound.gy === rewound.r7.gy && rewound.st === rewound.r7.st && rewound.mode === rewound.r7.mode && rewound.t >= rewound.r7.t && errors().length === 0, JSON.stringify({ rewound, errors: errors() }));
+  const rewound = await evaluate(`(() => { const d = window.__mrDebug.get(), s = d.state; return { level: s.eyeLevel, held: s.eyeHeld, fixed: s.eyeFixed, lock: s.eyeLockT, cnt: s.flags.selfRewindCount, rewound: s.flags.rewound, fx: d.rewindFx, hudClass: document.getElementById('hud').className, sfx: window.__clockSfx.slice(), hp: s.hp, gx: s.ghost.x, gy: s.ghost.y, st: s.ghost.staggerT || 0, t: s.t, mode: s.ghost.mode, r7: window.__r7 }; })()`);
+  check('七层按 R 触发重启自身：血回满、鬼与时间不动；专属时轮演出+倒拨擒纵声、进入 10 秒回气', rewound.level === 0 && rewound.held === false && rewound.fixed === false && rewound.lock > 9 && rewound.cnt === 1 && rewound.rewound === true && rewound.fx && rewound.fx.type === 'self' && rewound.hudClass.includes('fx-cinema') && rewound.sfx.includes('clock_rewind_self') && rewound.hp === 100 && rewound.gx === rewound.r7.gx && rewound.gy === rewound.r7.gy && rewound.st === rewound.r7.st && rewound.mode === rewound.r7.mode && rewound.t >= rewound.r7.t && errors().length === 0, JSON.stringify({ rewound, errors: errors() }));
   await sleep(2200);
-  check('回溯自身演出约 2 秒后自动收场并恢复底部 HUD', await evaluate(`(() => { const d = window.__mrDebug.get(); return d.rewindFx === null && !document.getElementById('hud').className.includes('fx-cinema'); })()`));
+  check('重启自身演出约 2 秒后自动收场并恢复底部 HUD', await evaluate(`(() => { const d = window.__mrDebug.get(); return d.rewindFx === null && !document.getElementById('hud').className.includes('fx-cinema'); })()`));
 
-  // 本趟回溯已用完：七层再按 R 不能偷偷重启本局；Shift+R 才是无条件重开
-  await evaluate(`(() => { const s = window.__mrDebug.get().state; s.eyeLockT = 0; MR.ENGINE.openEyeAt(s, 7); return true; })()`); await sleep(160);
-  const beforeUsedR = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { t: s.t, level: s.eyeLevel, used7: s.flags.used7 }; })()`);
+  // 低层按 R 不会误重开；Shift+R 才是无条件重开
+  await evaluate(`(() => { const s = window.__mrDebug.get().state; s.eyeLockT = 0; MR.ENGINE.closeEye(s); return true; })()`); await sleep(120);
+  const beforeLowR = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { t: s.t, level: s.eyeLevel }; })()`);
   await key('r', 'KeyR', 82); await sleep(180);
-  const usedR = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { t: s.t, level: s.eyeLevel, used7: s.flags.used7, toast: document.getElementById('toast').textContent }; })()`);
-  check('本趟回溯用完后，七层再按 R 只提示用完了，不会误重开', usedR.level === 7 && usedR.used7 === true && usedR.t > beforeUsedR.t && usedR.toast.includes('Shift+R'), JSON.stringify({ beforeUsedR, usedR }));
+  const lowR = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { t: s.t, level: s.eyeLevel, toast: document.getElementById('toast').textContent }; })()`);
+  check('未到七层按 R 只提示需七层鬼眼，不会误重开本局', lowR.level === 0 && lowR.t > beforeLowR.t && lowR.toast.includes('Shift+R'), JSON.stringify({ beforeLowR, lowR }));
   await key('R', 'KeyR', 82, 8); await sleep(520);
-  const afterShiftR = await evaluate(`(() => { const d = window.__mrDebug.get(), s = d.state; return { t: s.t, level: s.eyeLevel, used7: !!s.flags.used7, used8: !!s.flags.used8, lock: s.eyeLockT, fx: d.rewindFx, hudClass: document.getElementById('hud').className }; })()`);
-  check('高层按 Shift+R 仍可无条件重开本局并清掉演出状态', afterShiftR.t > 0.25 && afterShiftR.t < 1.2 && afterShiftR.level === 0 && afterShiftR.used7 === false && afterShiftR.lock === 0 && afterShiftR.fx === null && !afterShiftR.hudClass.includes('fx-cinema'), JSON.stringify(afterShiftR));
+  const afterShiftR = await evaluate(`(() => { const d = window.__mrDebug.get(), s = d.state; return { t: s.t, level: s.eyeLevel, used5: !!s.flags.selfRewindCount, used8: !!s.flags.used8, lock: s.eyeLockT, fx: d.rewindFx, hudClass: document.getElementById('hud').className }; })()`);
+  check('按 Shift+R 仍可无条件重开本局并清掉演出状态', afterShiftR.t > 0.25 && afterShiftR.t < 1.2 && afterShiftR.level === 0 && afterShiftR.used5 === false && afterShiftR.lock === 0 && afterShiftR.fx === null && !afterShiftR.hudClass.includes('fx-cinema'), JSON.stringify(afterShiftR));
 
-  // 八层 R → 大回溯专属全屏演出
+  // 八层 R → 大范围重启专属全屏演出
   await evaluate(`(() => { const d = window.__mrDebug.get(), g = d.state.ghost; g.mode = 'pinned'; g.pinT = 99999; g.x = 1900; g.y = 100; return true; })()`); await sleep(150);
   sp = await screenPos(); await moveMouse(sp.x + 150, sp.y);
-  await evaluate(`(() => { const s = window.__mrDebug.get().state; MR.ENGINE.closeEye(s); s.eyeLockT = 0; MR.ENGINE.openEyeAt(s, 8); return true; })()`); await sleep(220);
-  const eye8 = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { level: s.eyeLevel, fixedLv: s.eyeFixedLv, ctrlT: s.ctrlT, ctrlLv: s.ctrlLv, text: document.getElementById('eye-ind').textContent }; })()`);
-  check('八重：进入 5 秒控制时间、HUD 写「八重」并提示 R 回溯', eye8.level === 8 && eye8.ctrlLv === 8 && eye8.ctrlT > 4.3 && eye8.ctrlT <= 5 && eye8.text.includes('R 回溯') && eye8.text.includes('八重'), JSON.stringify(eye8));
+  await evaluate(`(() => { const s = window.__mrDebug.get().state; MR.ENGINE.closeEye(s); s.eyeLockT = 0; s.erosion = 12; MR.ENGINE.openEyeAt(s, 8); return true; })()`); await sleep(220);
+  const eye8 = await evaluate(`(() => { const s = window.__mrDebug.get().state; return { level: s.eyeLevel, fixedLv: s.eyeFixedLv, text: document.getElementById('eye-ind').textContent }; })()`);
+  check('八重：HUD 写「八重」并提示 R 大重启', eye8.level === 8 && eye8.text.includes('R 大重启') && eye8.text.includes('八重'), JSON.stringify(eye8));
   await evaluate(`(() => { const d = window.__mrDebug.get(), s = d.state; const h0 = s.hist[0]; window.__r8 = { hp: s.hp, h0: { x: h0.x, y: h0.y, gx: h0.gx, gy: h0.gy } }; s.hp = 31; s.ghost.mode = 'pinned'; s.ghost.pinT = 99999; s.ghost.x = 1700; s.ghost.y = 900; d.player.x = 1700; d.player.y = 900; return true; })()`);
   await key('r', 'KeyR', 82); await sleep(200);
   const big = await evaluate(`(() => { const d = window.__mrDebug.get(), s = d.state; return { fx: d.rewindFx, level: s.eyeLevel, used8: s.flags.used8, lock: s.eyeLockT, hudClass: document.getElementById('hud').className, sfx: window.__clockSfx.slice(), hp: s.hp, px: d.player.x, py: d.player.y, gx: s.ghost.x, gy: s.ghost.y, r8: window.__r8 }; })()`);
-  check('八层按 R 触发大回溯：连你与鬼的位置/血都退回整层 60 秒前；专属大表全屏演出、倒卷钟声并进入 18 秒回气', big.level === 0 && big.used8 === true && big.lock > 17 && big.fx && big.fx.type === 'big' && big.fx.dur >= 1.8 && big.hudClass.includes('fx-cinema') && big.sfx.includes('clock_rewind_big') && big.hp === 100 && Math.abs(big.px - big.r8.h0.x) < 2 && Math.abs(big.py - big.r8.h0.y) < 2 && Math.abs(big.gx - big.r8.h0.gx) < 2 && Math.abs(big.gy - big.r8.h0.gy) < 2 && errors().length === 0, JSON.stringify({ big, errors: errors() }));
+  check('八层按 R 触发大范围重启：连你与鬼的位置/血都退回整层 60 秒前；专属大表全屏演出、倒卷钟声并进入 18 秒回气', big.level === 0 && big.used8 === true && big.lock > 17 && big.fx && big.fx.type === 'big' && big.fx.dur >= 1.8 && big.hudClass.includes('fx-cinema') && big.sfx.includes('clock_rewind_big') && big.hp === 100 && Math.abs(big.px - big.r8.h0.x) < 2 && Math.abs(big.py - big.r8.h0.y) < 2 && Math.abs(big.gx - big.r8.h0.gx) < 2 && Math.abs(big.gy - big.r8.h0.gy) < 2 && errors().length === 0, JSON.stringify({ big, errors: errors() }));
   await sleep(3100);
   check('大回溯演出结束后特效对象与隐藏 HUD 的标记均清理', await evaluate(`(() => { const d = window.__mrDebug.get(); return d.rewindFx === null && !document.getElementById('hud').className.includes('fx-cinema'); })()`));
 
