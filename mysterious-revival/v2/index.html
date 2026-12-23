@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>神秘复苏 · 福仁商场：鬼雾</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+
+    <!-- v5 设置面板样式 -->
+    <style id="st-style">
+      #settings { z-index: 46; align-items: center; justify-content: center; }
+      #settings .st-card { width: min(620px, 84vw); max-height: 84vh; overflow: auto; background: linear-gradient(180deg,#101412,#0a0d0b); border: 1px solid rgba(190,170,120,.28); box-shadow: 0 24px 80px rgba(0,0,0,.7); padding: 22px 26px 18px; font-family: var(--serif, "Songti SC","SimSun",serif); color: #d8cfb6; }
+      #settings .st-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid rgba(190,170,120,.22); padding-bottom: 12px; margin-bottom: 14px; }
+      #settings .st-kicker { font-size: 11px; letter-spacing: .28em; color: #9a8f70; }
+      #settings h2 { margin: 4px 0 0; font-size: 26px; letter-spacing: .2em; color: #efe5c9; font-weight: 600; }
+      #settings .st-rows { display: flex; flex-direction: column; gap: 10px; }
+      #settings .st-row { display: grid; grid-template-columns: 110px 1fr 150px; align-items: center; gap: 12px; font-size: 14px; }
+      #settings .st-row span { color: #b7ab8c; letter-spacing: .08em; }
+      #settings .st-row input[type=range] { width: 100%; accent-color: #c8a860; height: 18px; }
+      #settings .st-row b { font-weight: 500; font-size: 12px; color: #cbbd98; letter-spacing: .04em; text-align: right; }
+      #settings .st-q { display: flex; gap: 6px; }
+      #settings .st-q button { background: rgba(255,255,255,.04); border: 1px solid rgba(190,170,120,.28); color: #cbbd98; font: inherit; font-size: 13px; padding: 3px 14px; cursor: pointer; letter-spacing: .12em; }
+      #settings .st-q button.on { background: #c8a860; color: #17150f; border-color: #c8a860; }
+      #settings .st-keys { margin-top: 16px; border-top: 1px solid rgba(190,170,120,.18); padding-top: 12px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: #a99e82; line-height: 1.6; }
+      #settings .st-keys b { font-size: 11px; letter-spacing: .3em; color: #8d8266; margin-bottom: 2px; }
+      #hub-settings .hub-btn-idx { }
+    </style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="gl" width="960" height="540"></canvas>
+    <canvas id="game" width="960" height="540"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="top-left">
+      <div class="ero-row">
+        <span class="ero-label">侵蚀</span>
+        <div class="bar big"><i id="bar-ero"></i></div>
+        <span class="ero-val" id="val-ero">12</span>
+      </div>
+      <div class="ero-row">
+        <span class="ero-label">血</span>
+        <div class="bar big hp"><i id="bar-hp"></i></div>
+        <span class="ero-val" id="val-hp">100</span>
+      </div>
+      <div id="eye-ind">鬼眼 <b>○ 闭 · 按住 Q 叠</b></div>
+      <div id="flash-ind">手电 ● 正常</div>
+    </div>
+
+    <div id="top-right">
+      <div id="loc-tag">福仁商场 · 夜班</div>
+      <div id="clock">21:47</div>
+    </div>
+
+    <div id="items">
+      <div class="slot" id="slot-1"><b>1</b><i class="ico ico-candle"></i><span>红鬼烛</span><em id="cnt-1">×1</em></div>
+      <div class="slot" id="slot-2"><b>2</b><i class="ico ico-nail"></i><span>棺材钉</span><em id="cnt-2">×1</em></div>
+      <div class="slot" id="slot-3"><b>3</b><i class="ico ico-box"></i><span>黄金盒</span><em id="cnt-3">×1</em></div>
+      <div class="slot empty" id="slot-4"><b>·</b><i class="ico ico-doll"></i><span>替死娃娃</span><em id="cnt-4">×0</em></div>
+      <div class="slot empty" id="slot-5"><b>4</b><i class="ico ico-mirror"></i><span>鬼镜</span><em id="cnt-5">×0</em></div>
+      <div class="slot empty" id="slot-6"><b>5</b><i class="ico ico-cloak"></i><span>血衣</span><em id="cnt-6">×0</em></div>
+      <div class="slot empty" id="slot-7"><b>6</b><i class="ico ico-coin"></i><span>铜钱</span><em id="cnt-7">×0</em></div>
+      <div class="slot empty" id="slot-8"><b>7</b><i class="ico ico-skin"></i><span>人皮纸</span><em id="cnt-8">×0</em></div>
+      <div class="slot empty" id="slot-9"><b>8</b><i class="ico ico-charm"></i><span>镇魂符</span><em id="cnt-9">×0</em></div>
+      <div class="slot empty" id="slot-10"><b>9</b><i class="ico ico-incense"></i><span>引魂香</span><em id="cnt-10">×0</em></div>
+      <div class="slot empty" id="slot-11"><b>0</b><i class="ico ico-white"></i><span>白鬼烛</span><em id="cnt-11">×0</em></div>
+      <div class="slot empty" id="slot-12"><b>—</b><i class="ico ico-knife"></i><span>老旧柴刀</span><em id="cnt-12">×0</em></div>
+      <div class="slot empty" id="slot-13"><b>B</b><i class="ico ico-music"></i><span>八音盒</span><em id="cnt-13">×0</em></div>
+      <div class="slot empty" id="slot-14"><b>C</b><i class="ico ico-porcelain"></i><span>鬼瓷</span><em id="cnt-14">×0</em></div>
+    </div>
+    <div id="item-cur"></div>
+
+    <div id="tear-wrap"><div class="tear-label">撕开鬼域</div><div class="tear-bar"><i id="bar-tear"></i></div></div>
+
+    <div id="prompt"></div>
+    <div id="banner"><div class="b-main"></div><div class="b-sub"></div></div>
+    <div id="toast"></div>
+  </div>
+
+  <!-- 阅读 / 人皮纸 -->
+  <div id="modal" class="overlay hidden">
+    <div class="panel">
+      <div class="p-title" id="m-title"></div>
+      <div class="p-body" id="m-body"></div>
+      <div class="p-foot" id="m-foot">按 E / Enter 关闭（时间已暂停）</div>
+    </div>
+  </div>
+
+  <!-- 档案 -->
+  <div id="archive" class="overlay hidden">
+    <div class="panel wide">
+      <div class="p-title">调查档案</div>
+      <div class="p-body" id="a-body"></div>
+      <div class="p-foot">按 Tab / Esc 关闭（时间已暂停）</div>
+    </div>
+  </div>
+
+  <!-- 标题 -->
+  <div id="title" class="overlay">
+    <div class="title-inner">
+      <div class="t-kicker">驭鬼者 · 灵异事件出勤 · 副本二</div>
+      <h1>神秘复苏</h1>
+      <div class="t-sub">福仁商场 · C 级灵异事件</div>
+      <p class="t-blurb">
+        你是杨间，总部在册的驭鬼者。电话来了：<br>
+        大昌市，福仁商场，C 级灵异事件。夜班的人集体失联。<br>
+        <b>里头出了什么事，没人知道。里面还有没有活人，也没人知道。</b><br>
+        <span class="t-warn">你带着红鬼烛、棺材钉、黄金盒进去。<br>找到它。弄清它杀人的规矩。把它关押。<br>——手电、拳头都碰不到它。能对付鬼的，只有鬼。<br>每次进去，可能是白天，也可能是夜里；它也不一定长成人样。</span>
+      </p>
+      <div class="t-keys">
+        <span><b>WASD</b> 走</span>
+        <span><b>Shift</b> 跑</span>
+        <span><b>松开所有键</b> 站住</span>
+        <span><b>鼠标</b> 转头 / 手电方向（点一下画面锁鼠标，Esc 放开）</span>
+        <span><b>按住 Q</b> 叠鬼眼（一只只叠上去；松手停住 / 点按全闭）</span>
+        <span><b>滚轮</b> 换道具 · <b>空格</b> 用 · <b>右键</b> 最顺手</span>
+        <span><b>E</b> 交互 / 问人 / 翻看 / 看尸体</span>
+        <span><b>1 / 2 / 3</b> 直用道具（也能点 HUD 格子）</span>
+        <span><b>F</b> 手电 · <b>Tab</b> 档案 · <b>R</b> 重开 · <b>M</b> 静音</span>
+      </div>
+      <div class="p-strip" id="title-profile"></div>
+      <div class="t-foot"><span id="t-progress">已收录结局 0/5</span> · 按 <b>Enter</b> 或点击开始 · 完成后功勋与灵异物品入库存档 · 建议戴耳机</div>
+    </div>
+  </div>
+
+  <!-- 出勤 · 选择事件等级（开始副本） -->
+
+    <!-- ============ 设置 ============ -->
+    <div id="settings" class="overlay hidden" aria-label="设置">
+      <div class="st-card">
+        <div class="st-head">
+          <div><div class="st-kicker">第七处 · 随身终端</div><h2>设 置</h2></div>
+          <button class="page-back" type="button" data-close="1">返回主页</button>
+        </div>
+        <div class="st-rows">
+          <label class="st-row"><span>鼠标灵敏度</span><input id="st-sens" type="range" min="0.4" max="2.2" step="0.05"><b id="st-sens-v"></b></label>
+          <label class="st-row"><span>视野 FOV</span><input id="st-fov" type="range" min="60" max="92" step="1"><b id="st-fov-v"></b></label>
+          <label class="st-row"><span>画面亮度</span><input id="st-bright" type="range" min="0.7" max="1.7" step="0.02"><b id="st-bright-v"></b></label>
+          <label class="st-row"><span>主音量</span><input id="st-vol" type="range" min="0" max="1.2" step="0.02"><b id="st-vol-v"></b></label>
+          <div class="st-row"><span>画质</span><span class="st-q"><button type="button" data-q="low">低</button><button type="button" data-q="mid">中</button><button type="button" data-q="high">高</button></span><b id="st-q-v"></b></div>
+        </div>
+        <div class="st-keys">
+          <b>键 位</b>
+          <span>WASD / 方向键 移动 · Shift 奔跑 · 空格 跳跃 · 鼠标 转头（点画面锁鼠标，Esc 暂停菜单）</span>
+          <span>E 交互 / 翻看 · F 手电 · 短按 Q 开关鬼眼 / 长按 Q 叠层 · R 回溯 · Shift+R 重开本局</span>
+          <span>长按 Tab 道具轮盘 · 短按 Tab 档案 · 滚轮 / [ ] 换道具 · 右键 / 左键 用道具 · 1~0 直按 · M 静音</span>
+        </div>
+      </div>
+    </div>
+
+  <div id="select" class="overlay hidden">
+    <div class="title-inner">
+      <div class="t-kicker">驭鬼者 · 灵异事件出勤 · 副本二</div>
+      <h1>神秘复苏</h1>
+      <div class="t-sub">福仁商场 · 选一个事件等级进去</div>
+      <div class="p-strip" id="select-profile"></div>
+      <div id="diff-list"></div>
+      <div class="t-foot"><b>↑↓ / W S</b> 选择 · <b>Enter</b> 进入副本 · <b>Esc</b> 返回标题 · 也可以直接点一项</div>
+    </div>
+  </div>
+
+  <!-- 主菜单 · 游戏标题画面（开始 / 个人物品 / 个人资料） -->
+  <div id="mainmenu" class="overlay hidden" aria-label="主菜单">
+    <div class="hub-bg" aria-hidden="true">
+      <span class="hub-bg-kanji">夜</span>
+      <span class="hub-bg-vtext">福仁商场 · 夜班失联 · 卷宗 NO. 044</span>
+    </div>
+    <div class="hub-wrap">
+      <header class="hub-top">
+        <div class="hub-brand">
+          <span class="hub-brand-seal" aria-hidden="true">柒</span>
+          <span class="hub-brand-txt">总部第七处 <i>·</i> 夜间出勤档案</span>
+        </div>
+        <div class="hub-top-right">
+          <span class="hub-classified">绝密</span>
+          <span class="hub-top-code">卷宗 NO. 044</span>
+          <span class="hub-top-bar" aria-hidden="true"></span>
+          <span class="hub-top-time">21:47</span>
+        </div>
+      </header>
+
+      <div class="hub-main">
+        <section class="hub-hero" aria-labelledby="hub-title">
+          <div class="hub-eyebrow"><span class="hub-eyebrow-dot" aria-hidden="true"></span>驭鬼者 · 灵异事件处置</div>
+          <div class="hub-title-row">
+            <h1 id="hub-title" class="hub-title">神秘复苏</h1>
+            <span class="hub-seal" aria-hidden="true"><i>夜</i><i>班</i><i>失</i><i>联</i></span>
+          </div>
+          <div class="hub-latin"><span>MYSTERIOUS REVIVAL</span><i aria-hidden="true"></i></div>
+          <div class="hub-subtitle"><span class="hub-sub-rule" aria-hidden="true"></span>福仁商场 · 夜班失联</div>
+          <p class="hub-tagline">夜班的人没有回来，楼里的灯却还亮着。<br><b>能对付鬼的，只有鬼。</b></p>
+
+          <nav class="hub-actions" aria-label="主菜单入口">
+            <button id="hub-cases" class="hub-btn hub-btn-main" type="button">
+              <span class="hub-btn-idx" aria-hidden="true">01</span>
+              <span class="hub-btn-body"><b>开始 · 副本选择</b><em>六宗待办 · 挑一案，接单出发</em></span>
+              <span class="hub-btn-arrow" aria-hidden="true">→</span>
+            </button>
+            <div class="hub-btn-row">
+              <button id="hub-items" class="hub-btn hub-btn-sub" type="button">
+                <span class="hub-btn-idx" aria-hidden="true">02</span>
+                <span class="hub-btn-body"><b>个人物品</b><em>装备 · 库存</em></span>
+                <span class="hub-btn-arrow" aria-hidden="true">→</span>
+              </button>
+              <button id="hub-profile" class="hub-btn hub-btn-sub" type="button">
+                <span class="hub-btn-idx" aria-hidden="true">03</span>
+                <span class="hub-btn-body"><b>个人资料</b><em>功勋 · 图鉴</em></span>
+                <span class="hub-btn-arrow" aria-hidden="true">→</span>
+              </button>
+            <button id="hub-settings" class="hub-btn hub-btn-sub" type="button">
+              <span class="hub-btn-idx" aria-hidden="true">04</span>
+              <span class="hub-btn-body"><b>设置</b><em>灵敏度 · 视野 · 音量 · 画质</em></span>
+              <span class="hub-btn-arrow" aria-hidden="true">→</span>
+            </button>
+
+            </div>
+          </nav>
+        </section>
+
+        <aside class="hub-dossier" aria-label="出勤档案">
+          <div class="hub-dossier-clip" aria-hidden="true"></div>
+          <div class="hub-dossier-top">
+            <span class="hub-dossier-kicker">第七处 · 出勤档案</span>
+            <span class="hub-dossier-no">NO. 044</span>
+          </div>
+          <div class="hub-dossier-name"><b>杨间</b><span>在册驭鬼者</span></div>
+          <div class="hub-dossier-rule" aria-hidden="true"></div>
+          <div class="hub-dossier-label">值班记录</div>
+          <div id="hub-summary" class="hub-summary">
+            <div class="hs-row"><span>功勋</span><b>0</b></div>
+            <div class="hs-row"><span>出勤</span><b>0 次</b></div>
+            <div class="hs-row"><span>鬼眼</span><b>未死机 · 三层</b></div>
+            <div class="hs-row"><span>图鉴</span><b>0 / 11</b></div>
+          </div>
+          <div class="hub-dossier-rule" aria-hidden="true"></div>
+          <div class="hub-dossier-label">已备物品 <span>出勤全带 · 未用退回</span></div>
+          <div id="hub-inventory" class="hub-inventory"><span class="hub-chip">红鬼烛 ×1</span><span class="hub-chip">棺材钉 ×1</span><span class="hub-chip">黄金盒 ×1</span></div>
+          <div class="hub-dossier-foot"><span>福仁商场 · 三层珠宝柜台</span><span>21:47</span></div>
+          <div class="hub-dossier-stamp" aria-hidden="true">夜班<br>失联</div>
+        </aside>
+      </div>
+
+      <footer class="hub-foot">
+        <div class="hub-foot-left"><span class="hub-foot-dot" aria-hidden="true"></span>福仁商场 · 三层珠宝柜台 · 夜班 21:47</div>
+        <div class="hub-foot-right"><span>点击 / Tab 聚焦</span><i aria-hidden="true"></i><span>Enter 确认</span><i aria-hidden="true"></i><span>建议戴耳机</span></div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 副本选择 · 独立案件卷宗页 -->
+  <div id="cases" class="overlay hidden" aria-label="副本选择">
+    <div class="cases-wrap">
+      <header class="subpage-head">
+        <button id="case-back" class="page-back" type="button">返回主页</button>
+        <div class="subpage-heading">
+          <div class="subpage-kicker">总部第七处 · 灵异事件处置</div>
+          <h2 class="subpage-title">副本选择</h2>
+        </div>
+        <div class="subpage-head-side">
+          <div id="cases-profile" class="cases-profile"></div>
+          <span id="case-count" class="case-count">6 宗待办</span>
+          <button id="case-refresh" class="case-refresh" type="button">刷新副本</button>
+        </div>
+      </header>
+
+      <div class="cases-body">
+        <section class="cases-list-pane" aria-label="案件列表">
+          <div class="cases-list-bar">
+            <span class="cases-list-title">待办卷宗</span>
+            <span class="cases-list-note">挑一宗 · 看清酬劳再出发</span>
+          </div>
+          <div id="case-list" class="case-list">
+            <button type="button" class="case-card sel" data-i="0">
+              <span class="case-grade g-A">A</span>
+              <span class="case-code">卷宗 044 · 珠宝柜台 · 夜</span>
+              <span class="case-title">夜班失联 · 关押单</span>
+              <span class="case-tags"><span class="case-tag">关押</span><span class="case-tag">夜班</span><span class="case-tag">珠宝柜台</span></span>
+              <span class="case-reward">酬劳：功勋 40 · 红鬼烛×1 · 替死娃娃×1 · 鬼镜×1</span>
+              <span class="case-stamp">机密</span>
+            </button>
+            <button type="button" class="case-card" data-i="1">
+              <span class="case-grade g-C">C</span>
+              <span class="case-code">卷宗 045 · 仓库 · 夜</span>
+              <span class="case-title">仓库 · 守夜单</span>
+              <span class="case-tags"><span class="case-tag">守夜</span><span class="case-tag">夜里</span><span class="case-tag">仓库</span></span>
+              <span class="case-reward">酬劳：功勋 10 · 红鬼烛×1</span>
+              <span class="case-stamp">机密</span>
+            </button>
+            <button type="button" class="case-card" data-i="2">
+              <span class="case-grade g-B">B</span>
+              <span class="case-code">卷宗 046 · 成品仓库 · 白天</span>
+              <span class="case-title">成品仓库 · 回收单</span>
+              <span class="case-tags"><span class="case-tag">回收</span><span class="case-tag">白天</span><span class="case-tag">成品仓库</span></span>
+              <span class="case-reward">酬劳：功勋 16 · 红鬼烛×1 · 棺材钉×1 · 铜钱×1</span>
+              <span class="case-stamp">机密</span>
+            </button>
+            <button type="button" class="case-card" data-i="3">
+              <span class="case-grade g-B">B</span>
+              <span class="case-code">卷宗 047 · 配电间 · 夜</span>
+              <span class="case-title">配电间 · 关押单</span>
+              <span class="case-tags"><span class="case-tag">关押</span><span class="case-tag">夜班</span><span class="case-tag">配电间</span></span>
+              <span class="case-reward">酬劳：功勋 28 · 红鬼烛×1 · 棺材钉×1 · 铜钱×1</span>
+              <span class="case-stamp">机密</span>
+            </button>
+            <button type="button" class="case-card" data-i="4">
+              <span class="case-grade g-A">A</span>
+              <span class="case-code">卷宗 048 · 员工休息室 · 夜</span>
+              <span class="case-title">员工休息室 · 带人单</span>
+              <span class="case-tags"><span class="case-tag">带人</span><span class="case-tag">夜班</span><span class="case-tag">员工休息室</span></span>
+              <span class="case-reward">酬劳：功勋 24 · 红鬼烛×1 · 替死娃娃×1 · 鬼镜×1</span>
+              <span class="case-stamp">机密</span>
+            </button>
+            <button type="button" class="case-card" data-i="5">
+              <span class="case-grade g-S">S</span>
+              <span class="case-code">卷宗 049 · 服装区 · 夜</span>
+              <span class="case-title">服装区 · 关押单</span>
+              <span class="case-tags"><span class="case-tag">关押</span><span class="case-tag">夜班</span><span class="case-tag">服装区</span></span>
+              <span class="case-reward">酬劳：功勋 70 · 黄金盒×1 · 血衣×1 · 人皮纸×1 · 八音盒×1</span>
+              <span class="case-stamp">绝密</span>
+            </button>
+          </div>
+        </section>
+
+        <aside class="cases-detail-pane" aria-label="案件详情">
+          <div id="case-detail" class="case-detail">
+            <div class="detail-kicker">卷宗 044 · 第七处 · 绝密</div>
+            <h3 class="detail-title">夜班失联 · 关押单</h3>
+            <div class="detail-code">福仁商场 · 珠宝柜台 · 夜班 · 单鬼</div>
+            <div class="detail-tags"><span class="detail-tag">A 级</span><span class="detail-tag">关押</span><span class="detail-tag">夜班</span><span class="detail-tag">珠宝柜台</span></div>
+            <p class="detail-desc">「夜班的人说，三楼试衣间的灯自己亮了。十一点以后，卷帘门落下了，可走廊里还有人在走动。」总部最后一次收到信号，是 21:47 的求救电话。</p>
+            <div class="detail-grid">
+              <div class="detail-row"><span class="detail-label">任务</span><span class="detail-value">把它封住，带回来。</span></div>
+              <div class="detail-row"><span class="detail-label">现场</span><span class="detail-value">珠宝柜台 · 夜班 · 三层</span></div>
+              <div class="detail-row"><span class="detail-label">凶险</span><span class="detail-value">A 级 · 鬼域收拢快，鬼眼三档以下压不住。</span></div>
+            </div>
+            <div class="detail-reward">
+              <div class="detail-kicker">办成这单，总部给</div>
+              <div class="detail-reward-item"><b>功勋 40</b><span>红鬼烛 ×1</span><span>替死娃娃 ×1</span><span>鬼镜 ×1</span><span>镇魂符 ×1</span><span>白鬼烛 ×1</span><span>鬼瓷 ×1</span></div>
+            </div>
+            <p class="detail-note">接单即出勤。仓库里的东西会全部带上，没花完的退回。</p>
+          </div>
+          <div class="cases-detail-foot">
+            <div class="cases-detail-hint">选定卷宗后接单 · 接单即出勤，进入后无法更换装备</div>
+            <button id="case-go" class="case-go" type="button">接单出发</button>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="subpage-foot">
+        <span>总部第七处 · 夜间出勤档案 · 卷宗 NO. 044</span>
+        <span>点击卷宗查看详情 · 刷新可换一批待办</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 个人物品 · 独立库存页 -->
+  <div id="itemspage" class="overlay hidden" aria-label="个人物品">
+    <div class="inv-wrap">
+      <header class="subpage-head">
+        <button id="items-back" class="page-back" type="button">返回主页</button>
+        <div class="subpage-heading">
+          <div class="subpage-kicker">驭鬼者 · 出勤装备库</div>
+          <h2 class="subpage-title">个人物品</h2>
+        </div>
+        <div class="subpage-head-side">
+          <div class="inv-head-note">仓库存货 · 出勤全带 · 未用退回</div>
+        </div>
+      </header>
+
+      <div id="items-body" class="items-body">
+        <section class="inv-section">
+          <div class="inv-sec-head"><h3 class="inv-sec-title">随身常备</h3><span class="inv-sec-note">不占仓库 · 每次出勤默认携带</span></div>
+          <div class="inv-grid">
+            <div class="inv-item ready">
+              <div class="inv-name">红鬼烛</div><div class="inv-count">×1</div>
+              <div class="inv-desc">点燃护身。无鬼时阴绿细火慢燃，鬼靠近火暴涨狂燃；再按吹灭留着续点。</div>
+            </div>
+            <div class="inv-item ready">
+              <div class="inv-name">棺材钉</div><div class="inv-count">×1</div>
+              <div class="inv-desc">按住 Q 叠鬼眼（一只只叠上去），贴近后钉住它。没看懂它的规矩，钉不进。</div>
+            </div>
+            <div class="inv-item ready">
+              <div class="inv-name">黄金盒</div><div class="inv-count">×1</div>
+              <div class="inv-desc">钉住后贴近扣下；它被定死、被镇得发僵时，也能直接扣盒。</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="inv-section">
+          <div class="inv-sec-head"><h3 class="inv-sec-title">仓库库存</h3><span class="inv-sec-note">出勤全部带上 · 没用完的退回</span></div>
+          <div class="inv-grid">
+            <div class="inv-item ready">
+              <div class="inv-name">红鬼烛</div><div class="inv-count">×2</div>
+              <div class="inv-desc">点燃护身。鬼靠近时火暴涨狂燃，能替你挡下一次。</div>
+            </div>
+            <div class="inv-item ready">
+              <div class="inv-name">铜钱</div><div class="inv-count">×2</div>
+              <div class="inv-desc">朝面前扔出 150px，它会过去看 6 秒。</div>
+            </div>
+            <div class="inv-item ready">
+              <div class="inv-name">鬼镜</div><div class="inv-count">×1</div>
+              <div class="inv-desc">照一下，看清它、看懂它的规矩；它被照愣 1.5 秒，这时贴近能直接扣盒。</div>
+            </div>
+            <div class="inv-item zero">
+              <div class="inv-name">替死娃娃</div><div class="inv-count">×0</div>
+              <div class="inv-desc">要死的时候替你死一次（侵蚀拉回 55，它被弹开）。</div>
+            </div>
+            <div class="inv-item zero">
+              <div class="inv-name">血衣</div><div class="inv-count">×0</div>
+              <div class="inv-desc">披上 9 秒——它闻不到也看不见你，原地打转。</div>
+            </div>
+            <div class="inv-item zero">
+              <div class="inv-name">人皮纸</div><div class="inv-count">×0</div>
+              <div class="inv-desc">读一行字，直接看懂它的规矩；它愣 2 秒、鬼域散、侵蚀 −12。</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="inv-section inv-section-shop">
+          <div class="inv-sec-head"><h3 class="inv-sec-title">总部兑换</h3><span class="inv-sec-note">功勋换来的东西</span></div>
+          <div class="inv-grid">
+            <div class="inv-item ready inv-item-shop">
+              <div class="inv-name">鬼眼 · 死机</div><div class="inv-count">300 功勋</div>
+              <div class="inv-desc">让鬼眼永久死机：睁眼侵蚀减半，能开到八层（5 停时 / 6 送走 / 7 回溯自身 / 8 大回溯）。</div>
+              <div class="inv-shop"><button id="buy-deadlock" class="inv-buy" type="button" disabled>兑换 · 300 功勋</button></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="subpage-foot">
+        <span>总部第七处 · 出勤装备库 · 卷宗 NO. 044</span>
+        <span>第一人称：点画面锁鼠标转头 · WASD 走 · 按住 Q 叠鬼眼 · E 交互 · 滚轮换道具 · 空格用 · Tab 档案</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 任务板 -->
+  <div id="tasks" class="overlay hidden">
+    <div class="panel wide">
+      <div class="p-title">任务板 · 灵异事件处置</div>
+      <div class="p-body" id="tasks-body"></div>
+      <div class="p-foot">按 Esc / Enter 返回主菜单</div>
+    </div>
+  </div>
+
+  <!-- 个人档案 -->
+  <div id="profilepage" class="overlay hidden" aria-label="个人资料">
+    <div class="profile-wrap">
+      <header class="subpage-head profile-head">
+        <button id="profile-back" class="page-back" type="button">返回主页</button>
+        <div class="subpage-heading">
+          <div class="subpage-kicker">总部第七处 · 驭鬼者档案</div>
+          <h2 class="subpage-title">个人资料</h2>
+        </div>
+        <div class="subpage-head-side">
+          <div class="profile-head-note">档案 044 · 在册驭鬼者 杨间</div>
+        </div>
+      </header>
+      <div class="panel wide profile-panel">
+        <div class="p-title">个人档案 · 驭鬼者 杨间</div>
+        <div class="p-body" id="profile-body">
+          <div class="a-sec">驭鬼者 杨间</div>
+          <div class="clue"><p>功勋 0　·　出勤 0 次　·　关押 0　·　没回来 0　·　逃生 0</p></div>
+          <div class="a-sec">仓库（下次出勤全部带上，没用完的带回来）</div>
+          <div class="clue"><p>空</p></div>
+          <div class="a-sec">鬼眼</div>
+          <div class="clue"><p>未死机：最多三层。融合第二只鬼，或在任务列表按 E 花 300 功勋兑换「死机」→ 侵蚀减半 + 能开到八层。</p></div>
+          <div class="a-sec">灵异残物图鉴（0/7）</div>
+          <div class="clue"><p>？？？　·　？？？　·　？？？　·　？？？　·　？？？　·　？？？　·　？？？</p></div>
+          <div class="a-sec">鬼怪图鉴（0/11）</div>
+          <div class="clue"><p>？？？　·　？？？　·　？？？　·　？？？　·　？？？　·　？？？　·　？？？　·　？？？　·　？？？　·　？？？　·　？？？</p></div>
+          <div class="a-sec">结局收录（0/5）</div>
+          <div class="clue unknown">？？？</div>
+          <div class="clue unknown">？？？</div>
+          <div class="clue unknown">？？？</div>
+          <div class="clue unknown">？？？</div>
+          <div class="clue unknown">？？？</div>
+        </div>
+        <div class="p-foot">点击左上角「返回主页」离开档案 · 档案随出勤自动更新</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 出发前简报 -->
+  <div id="briefing" class="overlay hidden">
+    <div class="panel">
+      <div class="p-title" id="br-title"></div>
+      <div class="p-body" id="br-body"></div>
+      <div class="p-foot" id="br-foot">按 Enter 出发 · Esc 返回重选等级</div>
+    </div>
+  </div>
+
+  <!-- 结局 -->
+  <div id="ending" class="overlay hidden">
+    <div class="panel">
+      <div class="e-kind" id="e-kind"></div>
+      <div class="e-title" id="e-title"></div>
+      <div class="p-body" id="e-body"></div>
+      <div class="e-reward" id="e-reward"></div>
+      <div class="p-foot" id="e-foot"></div>
+    </div>
+  </div>
+</div>
+
+<script>window.MR_SCENE_LOCK = "mall";</script>
+<script src="js/sprites.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/world.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ghostart.js"></script>
+<script src="lib/three.min.js"></script>
+  <script src="js/fp.js"></script>
+  <script src="js/fp3dtex.js"></script>
+  <script src="js/fp3dpost.js"></script>
+  <script src="js/fp3d.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

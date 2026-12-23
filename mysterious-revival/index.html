@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>神秘复苏 · 第七中学：鬼敲门</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="540"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="hud-top">
+      <div id="clock">21:30:00</div>
+      <div id="objective">在 21:45 之前活下去</div>
+    </div>
+    <div id="bars">
+      <div class="bar-row"><span class="bar-label">理智</span><div class="bar"><i id="bar-sanity"></i></div><span class="bar-val" id="val-sanity">100</span></div>
+      <div class="bar-row"><span class="bar-label">鬼眼复苏</span><div class="bar"><i id="bar-eye" class="eye"></i></div><span class="bar-val" id="val-eye">0</span></div>
+    </div>
+    <div id="status">
+      <span id="st-flash">手电 ●</span>
+      <span id="st-eye">鬼眼 ○</span>
+      <span id="st-inv">持有：无</span>
+      <span id="st-arch">档案 0/8</span>
+    </div>
+    <div id="prompt"></div>
+    <div id="hints">WASD / 方向键 移动 · E 交互 · F 手电 · G 鬼眼 · Tab 档案 · 空格 应声（危险） · R 重开 · M 静音</div>
+    <div id="banner"><div class="b-main"></div><div class="b-sub"></div></div>
+    <div id="toast"></div>
+  </div>
+
+  <!-- 对话 / 线索 -->
+  <div id="modal" class="overlay hidden">
+    <div class="panel">
+      <div class="p-title" id="m-title"></div>
+      <div class="p-body" id="m-body"></div>
+      <div class="p-foot" id="m-foot">按 E / Enter 关闭（时间已暂停）</div>
+    </div>
+  </div>
+
+  <!-- 档案 -->
+  <div id="archive" class="overlay hidden">
+    <div class="panel wide">
+      <div class="p-title">档案 · 线索与规则推断</div>
+      <div class="p-body" id="a-body"></div>
+      <div class="p-foot">按 Tab / Esc 关闭（时间已暂停）</div>
+    </div>
+  </div>
+
+  <!-- 标题 -->
+  <div id="title" class="overlay">
+    <div class="title-inner">
+      <div class="t-kicker">规则怪谈 · 生存探索</div>
+      <h1>神秘复苏</h1>
+      <div class="t-sub">第七中学 · 鬼敲门</div>
+      <p class="t-blurb">21:30，晚自习结束。教学楼三层只剩下你、张伟和周晓。<br>楼梯间的铁门被锁上了。三层尽头有一扇没有编号的门——今晚 21:40，它会响。</p>
+      <div class="t-keys">
+        <span><b>WASD / 方向键</b> 移动</span>
+        <span><b>E</b> 交互 / 调查</span>
+        <span><b>F</b> 手电</span>
+        <span><b>G</b> 鬼眼（左眼，有代价）</span>
+        <span><b>Tab</b> 档案</span>
+        <span><b>空格</b> 应声（想清楚再按）</span>
+      </div>
+      <div class="t-foot"><span id="t-progress">已收录结局 0/9</span> · 按 <b>Enter</b> 或点击开始 · 建议戴耳机</div>
+    </div>
+  </div>
+
+  <!-- 结局 -->
+  <div id="ending" class="overlay hidden">
+    <div class="panel">
+      <div class="e-kind" id="e-kind"></div>
+      <div class="e-title" id="e-title"></div>
+      <div class="p-body" id="e-body"></div>
+      <div class="e-reward" id="e-reward"></div>
+      <div class="p-foot" id="e-foot"></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/sprites.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/world.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
