@@ -9,7 +9,7 @@
 window.MR = window.MR || {};
 MR.FP3D = (function () {
   'use strict';
-  var T = 32, WS = 1.45, TP = T / WS, EYE = 0.95, VW = 960, VH = 540, WALL_H = 2.25;   // WS：每格世界尺寸 1.45 单位；TP = T / WS，使 pixel / TP === (pixel / T) * WS 与网格严格对齐
+  var T = 32, WS = 1.62, TP = T / WS, EYE = 0.96, VW = 960, VH = 540, WALL_H = 2.35;   // WS：每格 1.62 单位配合 84×48 大网格，整体空间扩大至约 2.2 倍！
 
   var available = false;
   try {
@@ -723,8 +723,8 @@ MR.FP3D = (function () {
     }
     if (hasOutdoor) {
       var moonCol = curSceneId === 'gujie' ? 0xd9483b : 0xd6d2be;
-      var moonM = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 12), new THREE.MeshBasicMaterial({ color: moonCol, fog: false }));
-      moonM.position.set(32 * WS, 28, -14);
+      var moonM = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), new THREE.MeshBasicMaterial({ color: moonCol, fog: false }));
+      moonM.position.set((W * 0.5) * WS, 34, -18);
       geomGroup.add(moonM);
     }
     // 顶棚（室内格封顶；露天格抬头直见夜空与残月）
@@ -1040,18 +1040,18 @@ MR.FP3D = (function () {
       amb = new THREE.AmbientLight(0xffffff, 1); scene.add(amb);
       hemi = new THREE.HemisphereLight(0x39424d, 0x1a1612, 0.3); scene.add(hemi);
       dayLight = new THREE.DirectionalLight(0xdfe8dc, 0); scene.add(dayLight); scene.add(dayLight.target);
-      spot = new THREE.SpotLight(0xfff0d4, 2.2, 18, 0.6, 0.62, 1.2);
+      spot = new THREE.SpotLight(0xfff0d4, 2.3, 24, 0.62, 0.62, 1.15);
       spot.position.set(0.12, -0.14, 0.02);
       spot.target.position.set(0, 0, -1);
       camera.add(spot); camera.add(spot.target);
       if (renderer.shadowMap.enabled) {
         spot.castShadow = true;
         spot.shadow.mapSize.set(1024, 1024);
-        spot.shadow.camera.near = 0.25; spot.shadow.camera.far = 14;
+        spot.shadow.camera.near = 0.25; spot.shadow.camera.far = 19;
         spot.shadow.bias = -0.0022;
       }
       // 手电的补光（大而弱的一圈，别让光斑边缘太硬）
-      spotFill = new THREE.SpotLight(0xffe6c2, 0.3, 12, 1.05, 0.9, 1.4);
+      spotFill = new THREE.SpotLight(0xffe6c2, 0.34, 16, 1.05, 0.9, 1.35);
       spotFill.position.set(0.05, -0.08, 0.02);
       spotFill.target.position.set(0, -0.04, -1);
       camera.add(spotFill); camera.add(spotFill.target);
@@ -1127,7 +1127,7 @@ MR.FP3D = (function () {
         scene.add(dustPts);
       } catch (e) { dustPts = null; }
       candleLight = new THREE.PointLight(0x5aff9c, 0, 6.2, 1.5); scene.add(candleLight);
-      for (var i = 0; i < 7; i++) { var pl = new THREE.PointLight(0xffd9a0, 0, 8.2, 1.7); scene.add(pl); lampPool.push(pl); }
+      for (var i = 0; i < 9; i++) { var pl = new THREE.PointLight(0xffd9a0, 0, 9.6, 1.65); scene.add(pl); lampPool.push(pl); }
       // ---------- 第一人称手部（右：手电 / 柴刀；左：红鬼烛）----------
       try {
         vmGrp = new THREE.Group();
@@ -1428,7 +1428,7 @@ MR.FP3D = (function () {
       ambI = 0.40; ambC = sthD.dAmb; fogC = sthD.dFog; fogD = 0.038; hemiI = 0.62; hemiC = sthD.dAmb; hemiG = 0x3a3630; dayI = 0.55;
     } else {
       var sthN = sceneTheme();
-      ambI = 0.12; ambC = sthN.nAmb; fogC = sthN.nFog; fogD = sthN.openSky ? 0.052 : 0.062; hemiI = 0.32; hemiC = sthN.nAmb; hemiG = 0x1a1612;
+      ambI = 0.13; ambC = sthN.nAmb; fogC = sthN.nFog; fogD = sthN.openSky ? 0.042 : 0.050; hemiI = 0.34; hemiC = sthN.nAmb; hemiG = 0x1a1612;
     }
     amb.intensity = ambI; amb.color.setHex(ambC);
     if (hemi) { hemi.intensity = hemiI; hemi.color.setHex(hemiC); hemi.groundColor.setHex(hemiG); }
@@ -1842,7 +1842,9 @@ MR.FP3D = (function () {
       if (vmCandle) {
         vmCandle.visible = candle;
         if (candle) {
-          var waxK = 0.22 + 0.78 * candleFuel;
+          // 1:1 物理等长燃烧：蜡烛实体从 100% 一路烧短至 6% 残蒂，与左下竖式进度条严丝合缝同步！
+          var fuel01 = Math.max(0, Math.min(1, v.candleFuel == null ? 1 : v.candleFuel));
+          var waxK = 0.06 + 0.94 * fuel01;
           var waxTopY = -0.05 + 0.17 * waxK;
           if (vmWax) { vmWax.scale.y = waxK; vmWax.position.y = -0.05 + 0.085 * waxK; }
           if (vmWick) vmWick.position.y = waxTopY + 0.006;
@@ -2051,6 +2053,66 @@ MR.FP3D = (function () {
       hpg.addColorStop(0, 'rgba(0,0,0,0)');
       hpg.addColorStop(1, 'rgba(160,12,18,' + (hpK * (0.22 + 0.24 * beat)) + ')');
       vctx.fillStyle = hpg; vctx.fillRect(0, 0, w, h);
+      vctx.restore();
+    }
+    // 红鬼烛实体等长竖式进度条（点燃或选中红鬼烛时在左下显眼呈现，红蜡柱高度与左手 3D 蜡烛 1:1 严格同步）
+    if (st && !st.ended && (candle || (v.itemSel === 1 && ((st.candleFuel || 0) > 0 || (st.items && st.items.candle > 0))))) {
+      var cf0 = Math.max(0, Math.min(1, st.candleFuel || 0));
+      var resC = (st.items && st.items.candle) || 0;
+      var cx0 = 26, cBaseY = h - 68, cW = 16, cH = 126;
+      var fillH = Math.max(cf0 > 0 ? 4 : 0, Math.round(cH * cf0));
+      var topY = cBaseY - fillH;
+      var hot = candle ? candleHot : 0;
+      vctx.save();
+      // 外壳底槽 + 刻度线（100% / 50% / 25%）
+      vctx.fillStyle = 'rgba(10,12,11,0.78)';
+      vctx.fillRect(cx0 - 6, cBaseY - cH - 22, cW + 78, cH + 46);
+      vctx.strokeStyle = hot > 0.25 ? 'rgba(98,255,166,0.82)' : 'rgba(214,174,104,0.42)';
+      vctx.lineWidth = 1;
+      vctx.strokeRect(cx0 - 6, cBaseY - cH - 22, cW + 78, cH + 46);
+      vctx.fillStyle = 'rgba(22,16,16,0.92)';
+      vctx.fillRect(cx0, cBaseY - cH, cW, cH);
+      // 刻度线
+      vctx.fillStyle = 'rgba(214,174,104,0.35)';
+      vctx.fillRect(cx0 + cW + 1, cBaseY - Math.round(cH * 0.5), 5, 1);
+      vctx.fillRect(cx0 + cW + 1, cBaseY - Math.round(cH * 0.25), 5, 1);
+      vctx.fillRect(cx0 + cW + 1, cBaseY - Math.round(cH * 0.75), 5, 1);
+      // 红蜡柱（与 3D 左手蜡烛等比例缩短）
+      if (fillH > 0) {
+        var wg = vctx.createLinearGradient(cx0, topY, cx0 + cW, topY);
+        wg.addColorStop(0, '#781414');
+        wg.addColorStop(0.45, '#cc2824');
+        wg.addColorStop(1, '#580d0e');
+        vctx.fillStyle = wg;
+        vctx.fillRect(cx0 + 1, topY, cW - 2, fillH);
+        // 顶部熔蜡亮面
+        vctx.fillStyle = 'rgba(255,140,120,0.42)';
+        vctx.fillRect(cx0 + 1, topY, cW - 2, 2);
+      }
+      // 顶端阴绿鬼火（随鬼靠近暴涨跳动）
+      if (candle && cf0 > 0) {
+        var flS = 1 + hot * 0.95 + 0.16 * Math.sin(v.time * (18 + hot * 24));
+        var flX = cx0 + cW / 2 + Math.sin(v.time * (14 + hot * 18)) * (1.2 + hot * 2.5);
+        var flR = 8 * flS;
+        var fg = vctx.createRadialGradient(flX, topY - 6 * flS, 1, flX, topY - 7 * flS, flR * 1.9);
+        fg.addColorStop(0, 'rgba(235,255,244,0.98)');
+        fg.addColorStop(0.35, 'rgba(84,255,156,0.88)');
+        fg.addColorStop(1, 'rgba(20,180,92,0)');
+        vctx.fillStyle = fg;
+        vctx.beginPath(); vctx.ellipse(flX, topY - 8 * flS, flR * 0.85, flR * 1.45, 0, 0, Math.PI * 2); vctx.fill();
+      }
+      // 右侧文字读数：清晰百分比 + 备用支数 + 剧烈燃烧预警
+      vctx.font = 'bold 13px "Songti SC","SimSun",serif'; vctx.textAlign = 'left';
+      vctx.fillStyle = candle ? (hot > 0.25 ? '#98ffc4' : '#f2e4c2') : '#b8ad94';
+      vctx.fillText('红鬼烛', cx0 + cW + 10, cBaseY - cH + 14);
+      vctx.font = 'bold 16px Georgia, serif';
+      vctx.fillStyle = cf0 <= 0.22 ? '#ff7c72' : (candle ? '#a4ffd0' : '#dfd2b2');
+      vctx.fillText(Math.round(cf0 * 100) + '%', cx0 + cW + 10, cBaseY - cH + 38);
+      vctx.font = '11px "Songti SC","SimSun",serif';
+      vctx.fillStyle = 'rgba(218,204,174,0.82)';
+      vctx.fillText(candle ? (hot > 0.28 ? '▲ 剧烈燃烧!' : '● 燃烧护身') : '○ 未点燃', cx0 + cW + 10, cBaseY - cH + 62);
+      vctx.fillStyle = 'rgba(186,174,148,0.78)';
+      vctx.fillText('备用 ×' + resC, cx0 + cW + 10, cBaseY - 8);
       vctx.restore();
     }
     // 六~八层静止鬼域实时倒计时 / 重启快捷提示条（让玩家清晰掌握剩余暂停时间）

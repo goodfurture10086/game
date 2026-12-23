@@ -1285,12 +1285,14 @@ MR.ENGINE = (function () {
     g.watchedT = 0; g.stuckAcc = 0; g.stuckCheck = 0; g.vanishTarget = -1; g.vanishFrom = -1;
   }
 
+  function worldMaxX() { return (MR.WORLD ? MR.WORLD.W * MR.WORLD.T : 2688) - 40; }
+  function worldMaxY() { return (MR.WORLD ? MR.WORLD.H * MR.WORLD.T : 1536) - 40; }
   // 鬼是穿墙的：不撞墙、不走门，直接穿过去（只在世界边界内）
   function moveGhost(g, mx, my, ctx) {
     // 被柴刀肢解过的媒介撑不住 —— 它整个都慢下来（每肢解一处约慢 16%，最多三处）
     var slow = Math.max(0.52, 1 - 0.16 * ((g && g.severed) || 0));
-    g.x = Math.max(40, Math.min(2008, g.x + mx * slow));
-    g.y = Math.max(40, Math.min(1112, g.y + my * slow));
+    g.x = Math.max(40, Math.min(worldMaxX(), g.x + mx * slow));
+    g.y = Math.max(40, Math.min(worldMaxY(), g.y + my * slow));
   }
 
   // 记录一次“它真的碰到你了”：给 game 层做鬼种专属袭击演出/音效，不参与规则判定。
@@ -2778,8 +2780,8 @@ MR.ENGINE = (function () {
             // 它被铃声叫走了：朝远处铃响的方向挪一会儿
             var p0 = ctx.player;
             var ang = Math.atan2(gg.y - p0.y, gg.x - p0.x) || 0.7;
-            state.decoyX = Math.max(60, Math.min(1988, p0.x + Math.cos(ang) * 300));
-            state.decoyY = Math.max(60, Math.min(1092, p0.y + Math.sin(ang) * 300));
+            state.decoyX = Math.max(60, Math.min(worldMaxX() - 20, p0.x + Math.cos(ang) * 300));
+            state.decoyY = Math.max(60, Math.min(worldMaxY() - 20, p0.y + Math.sin(ang) * 300));
             state.decoyT = 2.4;
           }
         }
@@ -3129,8 +3131,8 @@ MR.ENGINE = (function () {
       if (state.items.incense <= 0) return;
       state.items.incense--;
       state.decoyT = 14;
-      state.decoyX = Math.max(40, Math.min(2008, p.x + Math.cos(state.aim) * 110));
-      state.decoyY = Math.max(40, Math.min(1112, p.y + Math.sin(state.aim) * 110));
+      state.decoyX = Math.max(40, Math.min(worldMaxX(), p.x + Math.cos(state.aim) * 110));
+      state.decoyY = Math.max(40, Math.min(worldMaxY(), p.y + Math.sin(state.aim) * 110));
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       ui.sfx('item_incense'); ui.flash('gold');
       if (ui.toast) ui.toast('引魂香燃起青烟，厉鬼被吸引至前方（14 秒）。');

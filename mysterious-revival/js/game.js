@@ -986,7 +986,7 @@
     for (var gi = 0; gi < ghostKinds.length; gi++) {
       var gk = ghostKinds[gi], info = E.OMEN_INFO[gk];
       if (!info) continue;
-      var cnt = gi === 0 ? 2 : 1;
+      var cnt = gi === 0 ? 3 : 1;
       for (var oi = 0; oi < cnt; oi++) {
         var chosen = null, chosenRoom = -1;
         for (var tries = 0; tries < 80 && !chosen; tries++) {
@@ -1481,11 +1481,18 @@
     if (elSlots[11]) elSlots[11].classList.toggle('equipped', !!state.knifeEquipped);
     if (passiveEl) {
       var pz = [];
-      if (state.candleOn) pz.push({ main: true, txt: '红鬼烛燃 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%' });
-      if (state.knifeEquipped) pz.push({ main: true, txt: '柴刀已握（左键挥砍媒介）' });
+      var curKey2 = SLOT_KEY[itemSel] || 'candle';
+      var curCnt2 = itemCountOf(itemSel) || 0;
+      var curStat = itemSel === 1 && state.candleOn
+        ? ('燃 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%')
+        : (itemSel === 11 && state.knifeEquipped ? '已握' : ('×' + curCnt2));
+      pz.push({ main: true, txt: '当前：' + (ITEM_NAMES[curKey2] || '') + ' ' + curStat + ' · [Tab] 轮盘 · 左键用' });
+      if (state.knifeEquipped && itemSel !== 11) pz.push({ txt: '柴刀已握' });
       if (state.cloakT > 0) pz.push({ txt: '血衣 ' + Math.ceil(state.cloakT) + 's' });
       if (state.musicT > 0) pz.push({ txt: '八音盒 ' + Math.ceil(state.musicT) + 's' });
       if (state.whiteFxT > 0) pz.push({ txt: '白鬼烛 ' + Math.ceil(state.whiteFxT) + 's' });
+      if ((state.items.doll || 0) > 0) pz.push({ txt: '替死娃娃 ×' + state.items.doll });
+      if ((state.items.porcelain || 0) > 0) pz.push({ txt: '鬼瓷 ×' + state.items.porcelain });
       var ph = '';
       for (var pzi = 0; pzi < pz.length; pzi++) {
         var it2 = pz[pzi];
@@ -1723,7 +1730,7 @@
     var dx = bx - ax, dy = by - ay;
     var d = Math.sqrt(dx * dx + dy * dy);
     if (d < 1) return true;
-    if (d > 560) return false;
+    if (d > 720) return false;
     var steps = Math.ceil(d / 12);
     for (var i = 1; i < steps; i++) {
       var x = ax + dx * i / steps, y = ay + dy * i / steps;
@@ -2196,15 +2203,15 @@
         });
       }
       applyGSettings();
-      // 界面：显示底部所有已携带的灵异物品栏（空槽自动隐藏），上方仅显示燃烧/生效中的计时标签
+      // 界面：进副本保持简洁，不铺底部整排物品栏——统一用长按 Tab 轮盘 / 滚轮 / 数字键切换，左下保留极简当前道具与状态标签
       if (!document.getElementById('hud-v53-style')) {
         var st5 = document.createElement('style'); st5.id = 'hud-v53-style';
-        st5.textContent = '#item-cur { position: absolute; left: 50%; bottom: 4.4em; transform: translateX(-50%); font: 11px "Songti SC","SimSun",serif; letter-spacing: .08em; color: rgba(232,220,190,.78); text-shadow: 0 1px 3px #000; pointer-events: none; white-space: nowrap; }';
+        st5.textContent = '#items, #item-cur { display: none !important; }';
         document.head.appendChild(st5);
       }
       if (!passiveEl) {
         passiveEl = document.createElement('div'); passiveEl.id = 'passivebar';
-        passiveEl.style.cssText = 'position:absolute;left:26px;bottom:96px;z-index:20;display:none;gap:6px;font-family:"Songti SC","SimSun",serif;font-size:11px;letter-spacing:.08em;color:#cfc4a4;pointer-events:none';
+        passiveEl.style.cssText = 'position:absolute;left:22px;bottom:22px;z-index:20;display:none;gap:6px;flex-wrap:wrap;max-width:74%;font-family:"Songti SC","SimSun",serif;font-size:11px;letter-spacing:.08em;color:#cfc4a4;pointer-events:none';
         (document.getElementById('hud') || document.body).appendChild(passiveEl);
       }
     })();

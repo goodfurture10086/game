@@ -66,7 +66,7 @@ function losTest(ax, ay, bx, by) {
   }
   return true;
 }
-ok('格子尺寸', grid.length === W.H && grid[0].length === W.W);
+ok('格子尺寸 84×48 大地图', W.W === 84 && W.H === 48 && grid.length === W.H && grid[0].length === W.W);
 ok('出生点可站立', !blockedTest(world.SPAWN.x, world.SPAWN.y, 7));
 ok('出口在出生点交互范围内', (() => {
   const ex = world.ents.find(e => e.kind === 'exit');
@@ -74,7 +74,7 @@ ok('出口在出生点交互范围内', (() => {
   const dy = Math.max(ex.y - ex.h / 2 - world.SPAWN.y, 0, world.SPAWN.y - (ex.y + ex.h / 2));
   return Math.hypot(dx, dy) <= ex.range;
 })());
-ok('假人 12~18 具', world.mannequins.length >= 12 && world.mannequins.length <= 18, world.mannequins.length);
+ok('假人 18~24 具', world.mannequins.length >= 18 && world.mannequins.length <= 24, world.mannequins.length);
 ok('无头假人 >= 6 具', world.mannequins.filter(m => m.headless).length >= 6, world.mannequins.filter(m => m.headless).length);
 ok('所有假人都站在地板上', world.mannequins.every(m => !blockedTest(m.x, m.y, 6)));
 
@@ -1980,8 +1980,8 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   };
   const m = checkTpl('mall'), h = checkTpl('hospital');
   ok('商场模板（福仁商场）：随机商场 4~9 间，整张图 100% 连通、有走廊、出口走得到', m.w.rooms.length >= 4 && m.w.rooms.length <= 9 && m.bad === 0 && m.corridor > 200 && m.exitOk && m.spawnFloor && m.themeOk, JSON.stringify({ rooms: m.w.rooms.length, bad: m.bad, corridor: m.corridor }));
-  ok('医院模板：中央宽敞护士大厅 + 东西长病区廊 + 大尺度病房/手术室/太平间（7 大功能区），全连通、有走廊', h.w.rooms.length === 7 && h.bad === 0 && h.corridor > 200 && h.exitOk && h.spawnFloor && h.themeOk, JSON.stringify({ rooms: h.w.rooms.length, bad: h.bad, corridor: h.corridor }));
-  ok('商场模板里有一间宏大中庭广场，医院模板里有中央护士大厅', (() => { const a = m.w.rooms.find(r => r.theme === 'hall'); const b = h.w.rooms.find(r => r.theme === 'hall' && r.x0 <= 30 && r.x1 >= 32); return !!a && !!b; })());
+  ok('医院模板：中央宽敞护士大厅 + 东西长病区廊 + 大尺度病房/手术室/太平间（8 大功能区），全连通、有走廊', h.w.rooms.length === 8 && h.bad === 0 && h.corridor > 200 && h.exitOk && h.spawnFloor && h.themeOk, JSON.stringify({ rooms: h.w.rooms.length, bad: h.bad, corridor: h.corridor }));
+  ok('商场模板里有一间宏大中庭广场，医院模板里有中央护士大厅', (() => { const a = m.w.rooms.find(r => r.theme === 'hall'); const b = h.w.rooms.find(r => r.theme === 'hall' && r.x0 <= 41 && r.x1 >= 42); return !!a && !!b; })());
   ok('模板地图的家具 / 笔记 / NPC / 回收物 / 假人都落在地板上且能走到', (() => {
     for (const cc of [m, h]) {
       for (const e of cc.w.ents) {

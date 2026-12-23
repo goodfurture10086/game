@@ -319,87 +319,115 @@ MR.Audio = (function () {
     nz.stop(t + dur + 0.04);
   }
 
-  // 一记完整报时：高频气声“嗒” + 薄金属拨片 + 非谐泛音 + 表壳低频 + 擒纵回弹的第二下。
-  // tick / tock 共用同一副“机芯”，只换音高与配重；最后两秒再叠紧张层。
-  function clockStrike(when, o) {
-    var p = o.pitch, lo = o.low, v = o.vol;
-    var ring = o.ring == null ? 0.085 : o.ring;
-    var body = o.body == null ? 0.16 : o.body;
-    var snap = o.snap == null ? v * 0.9 : o.snap;
-    var thump = o.thump == null ? v * 0.8 : o.thump;
-    var echoAt = o.echoAt == null ? 0.032 : o.echoAt;
-    // 极短高频气声：抢在金属声之前的一下“嗒”
-    clockNoise(0.02, snap, 'bandpass', p * 2.05, p * 1.72, 1.3, when, 0.0012);
-    clockNoise(0.05, snap * 0.4, 'highpass', 3200, 2600, 0.85, when + 0.0005, 0.001);
-    // 薄金属拨片 + 两条非谐泛音（不是乐音音阶，只作金属质感）
-    clockTone('triangle', p, p * 0.72, ring, v, when, 0.0016);
-    clockTone('sine', p * 1.52, p * 1.46, ring * 1.45, v * 0.32, when + 0.0008, 0.0016);
-    clockTone('sine', p * 2.34, p * 2.26, ring * 1.02, v * 0.15, when, 0.0012);
-    // 机芯/表壳的木质与铜壳低频
-    clockTone('sine', lo, lo * 0.64, body, thump, when + 0.002, 0.0025);
-    clockNoise(body * 0.6, thump * 0.55, 'lowpass', lo * 4.4, lo * 2.2, 0.9, when + 0.001, 0.0022);
-    clockTone('sine', lo * 3.2, lo * 2.7, 0.3, v * 0.16, when + 0.006, 0.008);
-    // 擒纵回弹的轻第二下
-    if (o.echo !== false) {
-      clockNoise(0.013, snap * 0.34, 'bandpass', p * 1.56, p * 1.38, 1.7, when + echoAt, 0.0012);
-      clockTone('triangle', p * 0.8, p * 0.68, ring * 0.62, v * 0.28, when + echoAt, 0.0015);
-    }
+  // 时停瞬间短时压低底噪与背景乐，制造 JOJO 停时「重低音砸落 → 万物陷入真空死寂」的听觉反差
+  function duckForStop(durSec) {
+    if (!ctx) return;
+    var t = now(), d = durSec || 1.2;
+    try {
+      if (droneGain) {
+        droneGain.gain.cancelScheduledValues(t);
+        droneGain.gain.setValueAtTime(droneGain.gain.value, t);
+        droneGain.gain.linearRampToValueAtTime(0.004, t + 0.14);
+        droneGain.gain.linearRampToValueAtTime(0.05, t + d);
+      }
+      if (ambGain) {
+        ambGain.gain.cancelScheduledValues(t);
+        ambGain.gain.setValueAtTime(ambGain.gain.value, t);
+        ambGain.gain.linearRampToValueAtTime(0.002, t + 0.12);
+        ambGain.gain.linearRampToValueAtTime(0.025, t + d);
+      }
+    } catch (e) {}
   }
 
-  // 进入停时：低频重击 + 金属余响 + 上弦 + 突然加速的擒纵。
-  function clockStart(t) {
-    // 1) 压在耳膜上的低频冲击：74→32Hz 主 sub + 更低的对拍 sub + 低通噪声“咚”。
-    clockTone('sine', 74, 32, 0.64, 0.42, t, 0.004, 0.035);
-    clockTone('sine', 57, 28, 0.72, 0.15, t + 0.006, 0.012, 0.04);
-    clockTone('triangle', 134, 48, 0.36, 0.19, t, 0.004, 0.018, 520, 110, 0.9);
-    clockNoise(0.24, 0.21, 'lowpass', 520, 78, 0.9, t + 0.002, 0.003);
-    clockNoise(0.05, 0.16, 'highpass', 2600, 1300, 0.8, t, 0.001);
-    // 2) 黄铜钟 / 旧表壳的金属余响：非谐泛音簇，带轻微拍频与下滑，让金属“嗡”起来。
-    var mtl = [174, 263, 431, 589, 842, 1237, 1683, 2310, 3070];
-    var mamp = [0.105, 0.085, 0.068, 0.055, 0.045, 0.036, 0.026, 0.017, 0.01];
-    var mdur = [1.06, 0.98, 0.86, 0.76, 0.64, 0.52, 0.42, 0.32, 0.24];
-    for (var i = 0; i < mtl.length; i++) {
-      clockTone(i < 3 ? 'triangle' : 'sine', mtl[i], mtl[i] * 0.985, mdur[i], mamp[i], t + 0.012 + i * 0.005, 0.007);
+  // 带大厅混响送出的钟表输出（让每一声座钟秒针在静止空间里带出冰冷空旷回声）
+  function sendClockReverb(node, amt) {
+    if (!revIn || !ctx) return;
+    try {
+      var rg = ctx.createGain(); rg.gain.value = amt == null ? 0.52 : amt;
+      node.connect(rg); rg.connect(revIn);
+    } catch (e) {}
+  }
+
+  // 一记完整巨钟/座钟报时（JOJO 风格：清脆金属擒纵 + 沉重座钟木腔共鸣 + 空旷大厅回声）
+  function clockStrike(when, o) {
+    var p = o.pitch, lo = o.low, v = o.vol * 1.24;
+    var ring = o.ring == null ? 0.095 : o.ring;
+    var body = o.body == null ? 0.22 : o.body;
+    var snap = (o.snap == null ? v * 0.92 : o.snap * 1.18);
+    var thump = (o.thump == null ? v * 0.88 : o.thump * 1.22);
+    var echoAt = o.echoAt == null ? 0.032 : o.echoAt;
+    // 路由一个局部总线，顺带送一份给大厅混响
+    var bus = ctx.createGain(); bus.gain.value = 1; bus.connect(clockOut());
+    sendClockReverb(bus, o.rev == null ? 0.58 : o.rev);
+    var prevOut = outNode; outNode = bus;
+    // 极短高频金属咔哒：座钟棘轮落齿瞬间
+    clockNoise(0.022, snap, 'bandpass', p * 2.1, p * 1.7, 1.4, when, 0.001);
+    clockNoise(0.055, snap * 0.45, 'highpass', 3300, 2500, 0.85, when + 0.0005, 0.001);
+    // 黄铜钟锤 + 非谐金属泛音
+    clockTone('triangle', p, p * 0.72, ring, v, when, 0.0015);
+    clockTone('sine', p * 1.50, p * 1.44, ring * 1.65, v * 0.36, when + 0.0008, 0.0015);
+    clockTone('sine', p * 2.38, p * 2.28, ring * 1.15, v * 0.18, when, 0.0012);
+    // 巨型老式座钟低频箱体轰鸣（压迫感核心）
+    clockTone('sine', lo, lo * 0.58, body, thump, when + 0.002, 0.0022);
+    clockTone('sine', lo * 0.52, lo * 0.38, body * 1.35, thump * 0.55, when + 0.003, 0.004);
+    clockNoise(body * 0.65, thump * 0.5, 'lowpass', lo * 4.2, lo * 1.8, 0.9, when + 0.001, 0.002);
+    // 擒纵回弹轻第二拍
+    if (o.echo !== false) {
+      clockNoise(0.014, snap * 0.36, 'bandpass', p * 1.56, p * 1.38, 1.7, when + echoAt, 0.0012);
+      clockTone('triangle', p * 0.8, p * 0.68, ring * 0.65, v * 0.30, when + echoAt, 0.0015);
     }
-    clockTone('sine', 593, 589, 0.74, 0.034, t + 0.034, 0.02);
-    clockTone('sine', 846, 841, 0.6, 0.026, t + 0.046, 0.02);
-    clockNoise(0.52, 0.045, 'bandpass', 2100, 900, 4.5, t + 0.03, 0.012);
-    // 3) 上弦：一段向上收紧的摩擦声
-    clockNoise(0.3, 0.075, 'bandpass', 420, 2500, 3.0, t + 0.035, 0.07, 0.05);
-    clockTone('triangle', 106, 392, 0.34, 0.085, t + 0.03, 0.07, 0.045, 1700, 620, 0.9);
-    // 4) 擒纵突然加速：13 记由疏到密、由弱到强、音高上挑的小擒纵。
-    var at = t + 0.08, n = 13;
+    outNode = prevOut;
+    setTimeout(function () { try { bus.disconnect(); } catch (e) {} }, 2200);
+  }
+
+  // 进入六层静止鬼域（JOJO「时间暂停」风格：锯齿共振重低音坠落 + 扭曲频潜 + 钟楼巨鸣 + 真空死寂）
+  function clockStart(t) {
+    duckForStop(1.8);
+    var bus = ctx.createGain(); bus.gain.value = 1; bus.connect(clockOut());
+    sendClockReverb(bus, 0.68);
+    var prevOut = outNode; outNode = bus;
+    // 1) 标志性 JOJO 时停重低音坠落（共振低通扫频 + 双层 sub-bass 压耳重力波）
+    clockTone('sawtooth', 165, 29, 0.92, 0.34, t, 0.004, 0.06, 2600, 62, 5.2);
+    clockTone('square', 92, 24, 0.86, 0.22, t + 0.004, 0.006, 0.05, 1100, 48, 3.8);
+    clockTone('sine', 112, 26, 1.05, 0.56, t, 0.004, 0.08);
+    clockTone('sine', 64, 22, 1.12, 0.28, t + 0.01, 0.01, 0.08);
+    clockNoise(0.45, 0.28, 'bandpass', 1800, 85, 2.2, t + 0.002, 0.004);
+    clockNoise(0.07, 0.24, 'highpass', 2800, 1200, 0.8, t, 0.001);
+    // 2) 巨型古董座钟锁死金属巨鸣（非谐铜钟泛音簇）
+    var mtl = [152, 236, 388, 542, 796, 1188, 1690, 2420];
+    var mamp = [0.13, 0.10, 0.082, 0.064, 0.05, 0.038, 0.026, 0.016];
+    var mdur = [1.32, 1.18, 1.02, 0.88, 0.72, 0.58, 0.44, 0.32];
+    for (var i = 0; i < mtl.length; i++) {
+      clockTone(i < 3 ? 'triangle' : 'sine', mtl[i], mtl[i] * 0.94, mdur[i], mamp[i], t + 0.014 + i * 0.005, 0.006);
+    }
+    // 3) 急速收束的钟表擒纵锁止（像秒针戛然而止）
+    var at = t + 0.10, n = 10;
     for (var k = 0; k < n; k++) {
       var u = k / (n - 1);
-      var v = 0.095 + 0.105 * u;
-      var p = (k % 2 ? 1300 : 1510) + 260 * u;
-      var lo = (k % 2 ? 130 : 150) + 44 * u;
-      clockNoise(0.015, v * 1.08, 'bandpass', p * 2.0, p * 1.72, 1.45, at, 0.0012);
-      clockTone('triangle', p, p * 0.7, 0.05, v, at, 0.0016);
-      clockTone('sine', lo, lo * 0.66, 0.078, v * 0.82, at + 0.002, 0.002);
-      clockNoise(0.045, v * 0.3, 'lowpass', 600, 330, 0.9, at + 0.001, 0.002);
-      at += 0.068 * (1 - 0.62 * u);
+      var v = 0.11 + 0.10 * u;
+      var p = (k % 2 ? 1260 : 1520) - 240 * u;
+      clockNoise(0.014, v * 1.1, 'bandpass', p * 2.0, p * 1.6, 1.6, at, 0.001);
+      clockTone('triangle', p, p * 0.68, 0.045, v, at, 0.0014);
+      at += 0.055 * (1 - 0.55 * u);
     }
+    outNode = prevOut;
+    setTimeout(function () { try { bus.disconnect(); } catch (e) {} }, 2800);
   }
 
-  // 最后两秒：更亮更硬的报时 + 心口低脉冲 + 一声紧过一声的补拍 + 高频细丝。
+  // 最后两秒：急促三连沉重座钟警鸣 + 心口低频搏动 + 紧绷金属高频弦颤
   function clockTickFinal(t) {
-    clockStrike(t, { pitch: 2060, low: 158, vol: 0.31, snap: 0.33, thump: 0.22, body: 0.14, ring: 0.075, echoAt: 0.026 });
-    clockTone('sine', 84, 44, 0.3, 0.27, t, 0.004, 0.022);
-    clockTone('triangle', 164, 78, 0.2, 0.11, t, 0.004, 0.012, 380, 130);
-    clockTone('sawtooth', 196, 262, 0.24, 0.045, t + 0.005, 0.03, 0.04, 1300, 700, 0.9);
-    // 两声补拍：音高更高、间隔收紧（0.118s → 0.098s），把“最后两秒”顶起来
-    var ft = t + 0.118;
-    clockNoise(0.016, 0.15, 'bandpass', 4400, 3600, 1.4, ft, 0.0012);
-    clockTone('triangle', 2280, 1720, 0.055, 0.16, ft, 0.0016);
-    clockTone('sine', 186, 130, 0.07, 0.075, ft + 0.002, 0.002);
-    ft = t + 0.216;
-    clockNoise(0.014, 0.1, 'bandpass', 5000, 4200, 1.6, ft, 0.0012);
-    clockTone('triangle', 2480, 1940, 0.05, 0.105, ft, 0.0016);
-    clockTone('sine', 204, 148, 0.06, 0.05, ft + 0.002, 0.002);
-    // 紧张细丝（互相差几赫兹的拍频）
-    clockTone('sine', 3160, 3040, 0.34, 0.032, t + 0.01, 0.02, 0.08);
-    clockTone('sine', 3340, 3180, 0.3, 0.022, t + 0.02, 0.03, 0.06);
+    clockStrike(t, { pitch: 2120, low: 146, vol: 0.34, snap: 0.35, thump: 0.28, body: 0.18, ring: 0.09, echoAt: 0.024, rev: 0.65 });
+    clockTone('sine', 88, 38, 0.36, 0.34, t, 0.004, 0.025);
+    clockTone('sawtooth', 190, 275, 0.28, 0.06, t + 0.005, 0.03, 0.04, 1500, 680, 1.4);
+    var ft = t + 0.12;
+    clockNoise(0.016, 0.18, 'bandpass', 4400, 3600, 1.4, ft, 0.0012);
+    clockTone('triangle', 2320, 1740, 0.055, 0.19, ft, 0.0016);
+    clockTone('sine', 168, 110, 0.08, 0.10, ft + 0.002, 0.002);
+    ft = t + 0.22;
+    clockNoise(0.014, 0.13, 'bandpass', 5100, 4200, 1.6, ft, 0.0012);
+    clockTone('triangle', 2540, 1980, 0.05, 0.13, ft, 0.0016);
+    clockTone('sine', 188, 128, 0.07, 0.07, ft + 0.002, 0.002);
+    clockTone('sine', 3180, 3040, 0.36, 0.036, t + 0.01, 0.02, 0.08);
   }
 
   // 时间恢复：松闸“嗒” + 柔和黄铜余韵 + 越来越慢的擒纵回落 + 合盖“笃”。
@@ -438,77 +466,77 @@ MR.Audio = (function () {
     clockTone('sine', 396, 388, 0.42, 0.055, ct + 0.008, 0.012);
   }
 
-  // 回溯自身（约 1.45 秒）：下行回卷带 + 由疏到密的倒拨擒纵（音高一路走低）+ 落锁。
+  // 七层回溯自身（JOJO 倒转时钟风格：倒放磁带抽吸上升 + 30 记狂转倒拨座钟齿轮 + 重锤落锁）
   function clockRewindSelf(t) {
-    clockNoise(0.03, 0.17, 'bandpass', 2600, 1500, 1.3, t, 0.0015);
-    clockTone('triangle', 980, 520, 0.11, 0.2, t, 0.002);
-    clockTone('sine', 170, 78, 0.32, 0.23, t + 0.004, 0.004, 0.02);
-    var dur = 1.14;
-    clockTone('sawtooth', 430, 66, dur, 0.15, t + 0.02, 0.05, dur * 0.25, 1250, 165, 0.9);
-    clockTone('triangle', 228, 46, dur, 0.21, t + 0.02, 0.04, dur * 0.2);
-    clockNoise(dur, 0.145, 'bandpass', 3000, 220, 1.5, t + 0.03, 0.06, dur * 0.22);
-    var at = t + 0.04, n = 26;
+    duckForStop(1.5);
+    var bus = ctx.createGain(); bus.gain.value = 1; bus.connect(clockOut());
+    sendClockReverb(bus, 0.65);
+    var prevOut = outNode; outNode = bus;
+    var dur = 1.18;
+    // 倒放磁带抽吸感（由弱急剧爬升至顶峰后瞬间截断）
+    clockTone('sawtooth', 72, 680, dur, 0.22, t + 0.01, dur * 0.82, 0.04, 240, 2600, 3.2);
+    clockTone('triangle', 54, 320, dur, 0.24, t + 0.01, dur * 0.80, 0.04);
+    clockNoise(dur, 0.22, 'bandpass', 220, 3400, 2.0, t + 0.02, dur * 0.84, 0.04);
+    // 30 记加速倒拨钟表齿轮（叮嗒频率越转越密）
+    var at = t + 0.03, n = 30;
     for (var i = 0; i < n; i++) {
       var u = i / (n - 1);
-      var p = (1740 - 1020 * u) * (i % 2 ? 0.78 : 1);
-      var lo = 168 - 78 * u;
-      var v = 0.105 + 0.11 * u;
-      clockNoise(0.015, v * 1.08, 'bandpass', p * 2.0, p * 1.72, 1.5, at, 0.0012);
-      clockTone('triangle', p, p * 0.66, 0.055, v, at, 0.0015);
-      clockTone('sine', lo, lo * 0.65, 0.08, v * 0.85, at + 0.002, 0.002);
-      at += 0.06 + (0.02 - 0.06) * u;
+      var p = (840 + 1380 * u) * (i % 2 ? 0.78 : 1);
+      var lo = 96 + 98 * u;
+      var v = 0.095 + 0.16 * u;
+      clockNoise(0.014, v * 1.15, 'bandpass', p * 2.0, p * 1.7, 1.5, at, 0.001);
+      clockTone('triangle', p, p * 0.68, 0.048, v, at, 0.0014);
+      clockTone('sine', lo, lo * 0.65, 0.07, v * 0.85, at + 0.002, 0.002);
+      at += 0.062 * (1 - 0.68 * u);
     }
-    var lt = t + 1.18;
-    clockNoise(0.026, 0.16, 'bandpass', 1500, 900, 1.3, lt, 0.0015);
-    clockTone('triangle', 760, 420, 0.14, 0.16, lt, 0.002);
-    clockTone('sine', 132, 60, 0.32, 0.22, lt + 0.004, 0.004, 0.015);
-    clockNoise(0.16, 0.085, 'lowpass', 420, 160, 0.85, lt + 0.004, 0.004);
+    // 瞬间真空截断 → 重铜钟落锁一击
+    var lt = t + 1.22;
+    clockNoise(0.03, 0.24, 'bandpass', 1800, 800, 1.2, lt, 0.0012);
+    clockTone('triangle', 840, 320, 0.18, 0.24, lt, 0.0015);
+    clockTone('sine', 130, 36, 0.48, 0.42, lt + 0.003, 0.004, 0.03);
+    outNode = prevOut;
+    setTimeout(function () { try { bus.disconnect(); } catch (e) {} }, 2600);
   }
 
-  // 大回溯（约 2 秒）：齿轮重“咔”+ 低 boom，随后是更深更长的下行回卷与 40 记倒拨擒纵。
+  // 八层大范围重启（约 2 秒：巨型钟楼重力坍缩 + 强倒放吸卷 + 44 记大棘轮狂转 + 宏大钟鸣重锁）
   function clockRewindBig(t) {
-    clockTone('sine', 78, 32, 0.74, 0.36, t, 0.005, 0.04);
-    clockTone('sine', 58, 28, 0.82, 0.14, t + 0.008, 0.014, 0.05);
-    clockTone('triangle', 148, 44, 0.42, 0.19, t, 0.004, 0.02, 520, 100, 0.9);
-    clockNoise(0.3, 0.2, 'lowpass', 620, 76, 0.9, t + 0.002, 0.003);
-    clockNoise(0.055, 0.18, 'highpass', 2400, 1100, 0.8, t, 0.001);
-    // 厚重齿轮 / 座钟壳体的金属 clank（非谐泛音）
-    var clank = [148, 233, 362, 527, 761, 1120, 1690];
-    var camp = [0.105, 0.09, 0.07, 0.055, 0.04, 0.028, 0.018];
-    var cdur = [0.95, 0.84, 0.72, 0.58, 0.46, 0.36, 0.26];
-    for (var c = 0; c < clank.length; c++) {
-      clockTone(c < 4 ? 'triangle' : 'sine', clank[c], clank[c] * 0.984, cdur[c], camp[c], t + 0.012 + c * 0.006, 0.007);
-    }
-    clockNoise(0.5, 0.06, 'bandpass', 1600, 500, 3.5, t + 0.03, 0.015);
-    // 下行回卷主带（1.66 秒）
-    var dur = 1.66;
-    clockTone('sawtooth', 380, 42, dur, 0.17, t + 0.025, 0.06, dur * 0.25, 1050, 150, 0.9);
-    clockTone('triangle', 192, 30, dur, 0.24, t + 0.025, 0.05, dur * 0.22);
-    clockNoise(dur, 0.165, 'bandpass', 3800, 155, 1.35, t + 0.035, 0.08, dur * 0.28);
-    clockNoise(dur, 0.13, 'lowpass', 150, 65, 0.8, t + 0.02, 0.1, dur * 0.3);
-    // 40 记倒拨擒纵：越转越快、越转越低，每 4 记补一记齿响，像大座钟的棘轮在倒卷。
-    var at = t + 0.07, n = 40;
+    duckForStop(2.2);
+    var bus = ctx.createGain(); bus.gain.value = 1; bus.connect(clockOut());
+    sendClockReverb(bus, 0.78);
+    var prevOut = outNode; outNode = bus;
+    // 开场大钟重力砸落
+    clockTone('sine', 96, 26, 0.82, 0.48, t, 0.004, 0.06);
+    clockTone('sawtooth', 148, 34, 0.56, 0.24, t, 0.004, 0.03, 1800, 75, 4.0);
+    clockNoise(0.32, 0.24, 'lowpass', 720, 72, 0.9, t + 0.002, 0.003);
+    // 强力倒放回卷抽吸（1.68 秒从低频深渊一路拉升到尖锐顶点）
+    var dur = 1.68;
+    clockTone('sawtooth', 52, 740, dur, 0.24, t + 0.05, dur * 0.84, 0.05, 180, 3200, 3.8);
+    clockTone('triangle', 42, 360, dur, 0.28, t + 0.05, dur * 0.82, 0.05);
+    clockNoise(dur, 0.24, 'bandpass', 180, 4200, 1.8, t + 0.06, dur * 0.85, 0.05);
+    // 44 记大座钟狂暴倒卷擒纵
+    var at = t + 0.06, n = 44;
     for (var i = 0; i < n; i++) {
       var u = i / (n - 1);
-      var p = (1920 - 1300 * u) * (i % 2 ? 0.77 : 1);
-      var lo = 176 - 96 * u;
-      var v = 0.11 + 0.13 * u;
-      clockNoise(0.014, v * 1.1, 'bandpass', p * 2.0, p * 1.7, 1.5, at, 0.0012);
-      clockTone('triangle', p, p * 0.64, 0.052, v, at, 0.0015);
-      clockTone('sine', lo, lo * 0.64, 0.078, v * 0.85, at + 0.002, 0.002);
-      if (i % 4 === 2) clockNoise(0.018, v * 0.45, 'bandpass', 900, 500, 2.2, at + 0.011, 0.0015);
-      at += 0.06 + (0.02 - 0.06) * u;
+      var p = (680 + 1620 * u) * (i % 2 ? 0.77 : 1);
+      var lo = 88 + 112 * u;
+      var v = 0.10 + 0.17 * u;
+      clockNoise(0.013, v * 1.15, 'bandpass', p * 2.0, p * 1.7, 1.5, at, 0.001);
+      clockTone('triangle', p, p * 0.65, 0.048, v, at, 0.0014);
+      clockTone('sine', lo, lo * 0.64, 0.072, v * 0.88, at + 0.002, 0.002);
+      if (i % 4 === 2) clockNoise(0.018, v * 0.5, 'bandpass', 1100, 520, 2.2, at + 0.01, 0.0014);
+      at += 0.058 * (1 - 0.68 * u);
     }
-    // 落锁：重“咔”+ 低沉合拢 + 一点金属余震 + 最后一记轻齿
-    var lt = t + 1.8;
-    clockNoise(0.032, 0.19, 'bandpass', 1500, 800, 1.25, lt, 0.0015);
-    clockTone('triangle', 680, 340, 0.18, 0.18, lt, 0.002);
-    clockTone('sine', 138, 48, 0.44, 0.26, lt + 0.004, 0.005, 0.02);
-    clockNoise(0.24, 0.11, 'lowpass', 460, 150, 0.85, lt + 0.004, 0.005);
-    clockTone('sine', 173, 146, 0.36, 0.075, lt + 0.02, 0.02);
-    clockTone('sine', 287, 250, 0.3, 0.045, lt + 0.03, 0.02);
-    clockNoise(0.022, 0.11, 'bandpass', 2200, 1400, 1.5, t + 1.985, 0.0015);
-    clockTone('triangle', 1040, 760, 0.065, 0.1, t + 1.985, 0.0016);
+    // 宏大钟楼重锁归位
+    var lt = t + 1.76;
+    clockNoise(0.035, 0.28, 'bandpass', 1600, 720, 1.2, lt, 0.0012);
+    clockTone('triangle', 740, 280, 0.24, 0.26, lt, 0.0016);
+    clockTone('sine', 124, 32, 0.62, 0.52, lt + 0.003, 0.004, 0.04);
+    var gong = [138, 224, 348, 512, 742];
+    for (var gi = 0; gi < gong.length; gi++) {
+      clockTone('sine', gong[gi], gong[gi] * 0.985, 1.1 - gi * 0.15, 0.12 - gi * 0.018, lt + 0.008 + gi * 0.005, 0.006);
+    }
+    outNode = prevOut;
+    setTimeout(function () { try { bus.disconnect(); } catch (e) {} }, 3400);
   }
 
   // =========================================================================
@@ -2115,20 +2143,32 @@ MR.Audio = (function () {
       case 'ui_tick':    tone('sine', 900, 760, 0.045, 0.032, t); noise(0.018, 0.03, 'highpass', 3600, 0.8, t); break;
       case 'click':     noise(0.035, 0.2, 'highpass', 2400, 0.8, t); break;
       case 'eye_on':
-        noise(0.4, 0.13, 'bandpass', 240, 1.6, t, 1500);
-        tone('sine', 170, 720, 0.4, 0.09, t);
+        // 鬼眼睁开：阴冷心跳闷震 + 潮湿渗骨低频颤鸣 + 尖细耳鸣
+        tone('sine', 78, 42, 0.38, 0.34, t);
+        noise(0.42, 0.16, 'bandpass', 320, 2.4, t, 1180);
+        tone('triangle', 196, 184, 0.46, 0.07, t + 0.02);
+        tone('sine', 1840, 1790, 0.38, 0.025, t + 0.04);
+        break;
+      case 'eye_up':
+        // 鬼眼叠加：多睁一只眼——更沉的血肉搏动 + 不协和三全音阴寒共鸣
+        tone('sine', 96, 36, 0.34, 0.40, t);
+        tone('sawtooth', 146.8, 138.6, 0.38, 0.09, t + 0.01);
+        tone('sine', 207.6, 198, 0.42, 0.075, t + 0.02);
+        noise(0.32, 0.18, 'bandpass', 580, 2.8, t, 1850);
         break;
       case 'eye_off':
-        noise(0.28, 0.08, 'bandpass', 1100, 1.6, t, 200);
-        tone('sine', 480, 140, 0.28, 0.07, t);
+        noise(0.30, 0.10, 'bandpass', 960, 1.8, t, 160);
+        tone('sine', 260, 74, 0.32, 0.12, t);
         break;
       case 'heartbeat':
         tone('sine', 62, 40, 0.16, 0.55, t);
         tone('sine', 56, 36, 0.18, 0.4, t + 0.24);
         break;
       case 'whisper':
-        noise(0.85, 0.085, 'bandpass', 520, 3.5, t, 1500);
-        noise(0.6, 0.05, 'bandpass', 1800, 4, t + 0.1, 700);
+        // 贴耳阴冷低语：双层带通气声 + 冰冷耳鸣底音
+        noise(0.95, 0.11, 'bandpass', 560, 4.2, t, 1480);
+        noise(0.75, 0.075, 'bandpass', 1920, 4.8, t + 0.12, 680);
+        tone('sine', 2480, 2360, 0.68, 0.018, t + 0.06);
         break;
       case 'vanish':
         noise(0.5, 0.08, 'bandpass', 900, 2.2, t, 220);
@@ -2228,12 +2268,12 @@ MR.Audio = (function () {
         tone('sine', 587, 587, 1.1, 0.05, t + 0.12);
         break;
       case 'ignite':
-        // 划火柴（嚓）+ 火苗窜起（呼）+ 一点暖音
-        noise(0.09, 0.55, 'highpass', 2600, 0.8, t);
-        noise(0.28, 0.32, 'bandpass', 320, 1.4, t + 0.06, 1500);
-        noise(0.9, 0.10, 'bandpass', 820, 0.9, t + 0.15, 520);
-        tone('sine', 392, 392, 0.7, 0.10, t + 0.08);
-        tone('sine', 784, 784, 0.9, 0.06, t + 0.18);
+        // 红鬼烛点燃：火柴擦燃（嚓）+ 幽绿阴火骤然窜起（呼）+ 阴森小二度低鸣（去掉欢快大三和弦感）
+        noise(0.08, 0.52, 'highpass', 2800, 0.8, t);
+        noise(0.32, 0.36, 'bandpass', 280, 1.5, t + 0.05, 1420);
+        noise(0.95, 0.13, 'bandpass', 740, 1.1, t + 0.14, 420);
+        tone('sine', 146.8, 138.6, 0.72, 0.11, t + 0.07);
+        tone('triangle', 311.1, 293.7, 0.65, 0.045, t + 0.14);
         break;
       case 'candle_out':
         // 吹灭：一口气 + 余烟
