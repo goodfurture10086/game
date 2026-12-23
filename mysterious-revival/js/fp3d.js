@@ -1151,59 +1151,100 @@ MR.FP3D = (function () {
         var metalM = vmMat(0x1c2126, 0.38, 0.72, 0x0a0d10, 0.16);
         var steelM = vmMat(0x5a636a, 0.46, 0.78, 0x242a2e, 0.18);
         function vmMesh(geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.frustumCulled = false; return m; }
-        // 写实关节手部（小臂风衣袖 + 卷边袖口 + 手腕 + 手掌 + 拇指 + 四根弯曲握持指节）
-        function addArticulatedHand(parent, side) {
+        // 写实关节手部（修正 Three.js 右手系：rotX=+PI/2 时 top=+Z 靠肩、bottom=-Z 靠腕，小臂从屏幕下角自然斜伸向前）
+        // mode: 'vert' 竖握（柴刀/红鬼烛/白鬼烛/鬼镜/符/香） | 'horiz' 水平前指（手电/棺材钉） | 'palm' 托举（黄金盒/八音盒/人皮纸/铜钱/血衣）
+        function addArticulatedHand(parent, side, mode) {
           var s = side || 1; // 1 = 右手, -1 = 左手
-          parent.add(vmMesh(new THREE.CylinderGeometry(0.036, 0.046, 0.33, 10), sleeveM, s * 0.018, -0.072, 0.195)).rotation.x = Math.PI / 2 - 0.12;
-          parent.add(vmMesh(new THREE.CylinderGeometry(0.039, 0.039, 0.038, 10), cuffM, s * 0.010, -0.052, 0.045)).rotation.x = Math.PI / 2 - 0.10;
-          parent.add(vmMesh(new THREE.BoxGeometry(0.064, 0.054, 0.088), skinM, 0, -0.028, -0.008)); // 手掌
-          // 拇指（斜向扣住器身）
-          var th = vmMesh(new THREE.CylinderGeometry(0.011, 0.013, 0.052, 7), skinM, -s * 0.032, -0.004, -0.028);
-          th.rotation.set(0.45, 0, s * 0.62); parent.add(th);
-          // 四根微曲握持手指
-          for (var fi = 0; fi < 4; fi++) {
-            var fz = -0.046 + fi * 0.016;
-            var fn = vmMesh(new THREE.CylinderGeometry(0.0085, 0.0095, 0.052, 7), skinM, s * 0.026, -0.022 + (fi === 0 ? 0.004 : 0), fz);
-            fn.rotation.z = s * 0.58;
-            parent.add(fn);
+          var m = mode || 'horiz';
+          // 小臂风衣袖（宽端 top=+Z 靠肘、窄端 bottom=-Z 靠腕，rotX=+PI/2+0.26、rotY=+s*0.22 让肘部自然落向屏幕底角、腕端无缝接掌）
+          var arm = vmMesh(new THREE.CylinderGeometry(0.048, 0.034, 0.36, 12), sleeveM, s * 0.052, -0.102, 0.19);
+          arm.rotation.set(Math.PI / 2 + 0.26, s * 0.22, 0);
+          parent.add(arm);
+          // 卷边袖口（紧贴手腕）
+          var cuff = vmMesh(new THREE.CylinderGeometry(0.038, 0.035, 0.042, 12), cuffM, s * 0.016, -0.054, 0.032);
+          cuff.rotation.set(Math.PI / 2 + 0.22, s * 0.18, 0);
+          parent.add(cuff);
+          if (m === 'vert') {
+            // 竖握拳头：手掌立在器身外侧，四根手指水平横扣在器身正面，拇指从内侧顶住
+            parent.add(vmMesh(new THREE.BoxGeometry(0.044, 0.072, 0.068), skinM, s * 0.022, -0.022, -0.008));
+            for (var fi = 0; fi < 4; fi++) {
+              var fy = 0.008 - fi * 0.0175;
+              var fn = vmMesh(new THREE.CylinderGeometry(0.0085, 0.008, 0.054, 8), skinM, 0, fy, -0.034);
+              fn.rotation.z = Math.PI / 2;
+              parent.add(fn);
+            }
+            var thV = vmMesh(new THREE.CylinderGeometry(0.0095, 0.011, 0.048, 8), skinM, -s * 0.024, 0.016, -0.014);
+            thV.rotation.set(-0.35, 0, -s * 0.42);
+            parent.add(thV);
+          } else if (m === 'palm') {
+            // 托举手掌：掌心朝上托在器物底部
+            parent.add(vmMesh(new THREE.BoxGeometry(0.078, 0.032, 0.086), skinM, 0, -0.042, -0.038));
+            for (var pi = 0; pi < 4; pi++) {
+              var px2 = -0.024 + pi * 0.016;
+              var pf = vmMesh(new THREE.CylinderGeometry(0.0075, 0.0085, 0.048, 7), skinM, px2, -0.034, -0.095);
+              pf.rotation.x = Math.PI / 2 - 0.25;
+              parent.add(pf);
+            }
+            var thP = vmMesh(new THREE.CylinderGeometry(0.009, 0.010, 0.046, 7), skinM, -s * 0.042, -0.026, -0.042);
+            thP.rotation.set(Math.PI / 2 - 0.2, 0, -s * 0.45);
+            parent.add(thP);
+          } else {
+            // 水平握持（手电/棺材钉）：手掌托住筒身，四指绕侧向上扣紧
+            parent.add(vmMesh(new THREE.BoxGeometry(0.062, 0.048, 0.084), skinM, s * 0.006, -0.032, -0.012));
+            for (var hi = 0; hi < 4; hi++) {
+              var hz = -0.046 + hi * 0.017;
+              var hf = vmMesh(new THREE.CylinderGeometry(0.0082, 0.009, 0.050, 7), skinM, -s * 0.022, -0.014, hz);
+              hf.rotation.z = -s * 0.42;
+              parent.add(hf);
+            }
+            var thH = vmMesh(new THREE.CylinderGeometry(0.0095, 0.011, 0.050, 7), skinM, s * 0.028, 0.002, -0.022);
+            thH.rotation.set(Math.PI / 2 - 0.35, 0, s * 0.38);
+            parent.add(thH);
           }
         }
-        // —— 右手：战术手电（防滑滚花筒身 + 倒角灯头 + 暖光反光碗）——
+        // —— 右手：战术手电（防滑筒身 + 朝前扩口灯头 + 暖光反光碗）——
         vmTorch = new THREE.Group();
-        vmTorch.position.set(0.27, -0.245, -0.44); vmTorch.rotation.set(0.05, -0.22, -0.08); vmTorch.scale.set(0.84, 0.84, 0.84);
+        vmTorch.position.set(0.27, -0.245, -0.44); vmTorch.rotation.set(0.04, -0.18, -0.04); vmTorch.scale.set(0.84, 0.84, 0.84);
         vmArmR = new THREE.Group();
-        addArticulatedHand(vmArmR, 1);
-        var torchBody = vmMesh(new THREE.CylinderGeometry(0.024, 0.028, 0.17, 14), metalM, 0.0, -0.005, -0.085); torchBody.rotation.x = Math.PI / 2; vmArmR.add(torchBody);
-        var torchHead = vmMesh(new THREE.CylinderGeometry(0.035, 0.026, 0.042, 14), steelM, 0.0, -0.005, -0.175); torchHead.rotation.x = Math.PI / 2; vmArmR.add(torchHead);
-        var torchGrip = vmMesh(new THREE.CylinderGeometry(0.0265, 0.0265, 0.068, 12), cuffM, 0.0, -0.005, -0.065); torchGrip.rotation.x = Math.PI / 2; vmArmR.add(torchGrip);
-        vmTorchLens = vmMesh(new THREE.CircleGeometry(0.030, 14), new THREE.MeshBasicMaterial({ color: 0xb09e76 }), 0.0, -0.005, -0.197);
+        addArticulatedHand(vmArmR, 1, 'horiz');
+        var torchBody = vmMesh(new THREE.CylinderGeometry(0.023, 0.026, 0.17, 14), metalM, 0.0, -0.002, -0.075); torchBody.rotation.x = Math.PI / 2; vmArmR.add(torchBody);
+        // top=+Z(靠筒身窄 0.025), bottom=-Z(朝前灯口宽 0.036)
+        var torchHead = vmMesh(new THREE.CylinderGeometry(0.025, 0.036, 0.046, 14), steelM, 0.0, -0.002, -0.178); torchHead.rotation.x = Math.PI / 2; vmArmR.add(torchHead);
+        var torchGrip = vmMesh(new THREE.CylinderGeometry(0.0265, 0.0265, 0.068, 12), cuffM, 0.0, -0.002, -0.055); torchGrip.rotation.x = Math.PI / 2; vmArmR.add(torchGrip);
+        vmTorchLens = vmMesh(new THREE.CircleGeometry(0.031, 14), new THREE.MeshBasicMaterial({ color: 0xb09e76 }), 0.0, -0.002, -0.202);
         vmArmR.add(vmTorchLens);
         vmTorch.add(vmArmR);
         vmGrp.add(vmTorch);
-        // —— 右手：老旧柴刀（锻打锈背 + 缺口血刃 + 缠布圆木柄 + 铁护手 + 尾环）——
+        // —— 右手：老旧柴刀（标准竖握持刀姿势：木柄竖握于拳心、厚重刀身向上前探、锋刃朝前(-Z)、锈背朝己(+Z)、侧面微微内偏显露宽阔血刃！）——
         vmKnife = new THREE.Group();
-        vmKnife.position.set(0.25, -0.22, -0.42); vmKnife.rotation.set(0.1, -0.14, -0.1); vmKnife.scale.set(0.88, 0.88, 0.88);
+        vmKnife.position.set(0.26, -0.22, -0.44); vmKnife.rotation.set(-0.22, 0.26, 0.10); vmKnife.scale.set(0.90, 0.90, 0.90);
         var kArm = new THREE.Group();
-        addArticulatedHand(kArm, 1);
-        var kWoodM = vmMat(0x4a3322, 0.88, 0.04, 0x1e130c, 0.22);
-        var kClothM = vmMat(0x6c5e4e, 0.94, 0.02, 0x2a231c, 0.24);
-        var kRustM = vmMat(0x5e3022, 0.82, 0.36, 0x26100a, 0.22);
-        var kEdgeM = vmMat(0xa6b0b8, 0.26, 0.88, 0x48525a, 0.24);
-        var kBloodM = vmMat(0x7c1216, 0.42, 0.14, 0x4a080a, 0.34);
-        var kGrip = vmMesh(new THREE.CylinderGeometry(0.018, 0.021, 0.15, 10), kWoodM, 0, -0.01, -0.08); kGrip.rotation.x = Math.PI / 2; kArm.add(kGrip);
+        addArticulatedHand(kArm, 1, 'vert');
+        var kWoodM = vmMat(0x4e3522, 0.88, 0.04, 0x20140c, 0.24);
+        var kClothM = vmMat(0x746554, 0.94, 0.02, 0x2d261e, 0.24);
+        var kRustM = vmMat(0x643222, 0.80, 0.38, 0x2a120a, 0.24);
+        var kEdgeM = vmMat(0xb8c2ca, 0.22, 0.90, 0x525d66, 0.26);
+        var kBloodM = vmMat(0x881418, 0.38, 0.14, 0x52090b, 0.36);
+        // 竖直圆木刀柄（握于右手拳中，下方挂铁尾环）
+        kArm.add(vmMesh(new THREE.CylinderGeometry(0.017, 0.020, 0.155, 10), kWoodM, 0, -0.010, -0.012));
         for (var kbi = 0; kbi < 3; kbi++) {
-          var kb = vmMesh(new THREE.CylinderGeometry(0.0215, 0.0215, 0.018, 10), kClothM, 0, -0.01, -0.045 - kbi * 0.032);
-          kb.rotation.set(Math.PI / 2, 0, 0.18 * (kbi % 2 ? 1 : -1)); kArm.add(kb);
+          var kb = vmMesh(new THREE.CylinderGeometry(0.0205, 0.0205, 0.017, 10), kClothM, 0, -0.052 + kbi * 0.032, -0.012);
+          kb.rotation.z = 0.16 * (kbi % 2 ? 1 : -1);
+          kArm.add(kb);
         }
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.028, 0.056, 0.016), kRustM, 0, 0.004, -0.155)); // 铁护手
-        kArm.add(vmMesh(new THREE.TorusGeometry(0.020, 0.0055, 8, 14), kRustM, 0, -0.01, -0.002)); // 尾环
-        // 厚重刀身 + 锻打锈背 + 寒光锋刃 + 暗红血斑 + 上翘柴刀勾尖
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.012, 0.096, 0.31), steelM, 0, 0.032, -0.31));
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.018, 0.022, 0.32), kRustM, 0, 0.078, -0.31));
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.006, 0.016, 0.30), kEdgeM, 0, -0.015, -0.31));
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.014, 0.036, 0.10), kBloodM, 0, 0.010, -0.35));
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.014, 0.024, 0.07), kBloodM, 0, 0.026, -0.24));
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.015, 0.054, 0.095), kRustM, 0, 0.080, -0.42));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.026, 0.016, 0.058), kRustM, 0, 0.068, -0.016)); // 铁护手
+        var kRing = vmMesh(new THREE.TorusGeometry(0.018, 0.0048, 8, 14), kRustM, 0, -0.098, -0.012); kRing.rotation.y = Math.PI / 2; kArm.add(kRing);
+        // 竖立宽阔柴刀身：高 0.31 (+Y)、宽 0.098 (沿 Z：刀背在 +Z，寒光锋刃朝前 -Z！)、厚 0.010 (沿 X)
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.010, 0.30, 0.096), steelM, 0, 0.222, -0.036));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.016, 0.31, 0.020), kRustM, 0, 0.222, 0.012));   // 厚实锻打锈刀背（朝向玩家 +Z）
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.005, 0.295, 0.018), kEdgeM, 0, 0.222, -0.084)); // 寒光开锋刀刃（正朝前方 -Z）
+        // 柴刀顶部标志性厚重前探勾头
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.012, 0.052, 0.118), kRustM, 0, 0.362, -0.046));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.006, 0.044, 0.022), kEdgeM, 0, 0.360, -0.104));
+        // 刀身两侧干涸血斑与锈迹
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.012, 0.105, 0.038), kBloodM, 0, 0.275, -0.062));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.012, 0.072, 0.028), kBloodM, 0, 0.155, -0.056));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.013, 0.064, 0.026), kRustM, 0, 0.195, -0.012));
         vmKnife.add(kArm);
         vmKnife.visible = false;
         vmGrp.add(vmKnife);
@@ -1219,25 +1260,28 @@ MR.FP3D = (function () {
           vmSlash = new THREE.Sprite(vmSlashMat); vmSlash.visible = false; vmSlash.scale.set(0.66, 0.3, 1);
           vmGrp.add(vmSlash);
         } catch (e) { vmSlash = null; }
-        // —— 左手：红鬼烛（立体红蜡柱 + 熔蜡凹沿 + 挂泪蜡滴 + 阴绿幽火 + 绿光映手）——
+        // —— 左手：红鬼烛（端正竖直举烛姿势：左手拳心紧握烛底、红蜡垂直向上、残烛永不沉入手心、阴绿幽火稳立烛芯正上方）——
         vmCandle = new THREE.Group();
-        vmCandle.position.set(-0.255, -0.255, -0.42); vmCandle.rotation.set(-0.10, 0.22, 0.10); vmCandle.scale.set(0.88, 0.88, 0.88);
+        vmCandle.position.set(-0.245, -0.235, -0.43); vmCandle.rotation.set(0.02, -0.08, -0.03); vmCandle.scale.set(0.90, 0.90, 0.90);
         vmArmL = new THREE.Group();
-        addArticulatedHand(vmArmL, -1);
-        var waxM = vmMat(0x9e1b1a, 0.44, 0.06, 0x4e0b0a, 0.34);
-        var dripM = vmMat(0xc42824, 0.32, 0.08, 0x621010, 0.36);
-        var waxRimM = vmMat(0xdc4438, 0.28, 0.06, 0x52b878, 0.25);
-        vmWax = new THREE.Group(); vmWax.position.set(0, 0.035, -0.01);
-        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.020, 0.024, 0.17, 16), waxM, 0, 0, 0));
+        addArticulatedHand(vmArmL, -1, 'vert');
+        var waxM = vmMat(0xa61d1c, 0.42, 0.06, 0x560c0b, 0.36);
+        var dripM = vmMat(0xcc2c26, 0.30, 0.08, 0x6c1210, 0.38);
+        var waxRimM = vmMat(0xe24a3c, 0.26, 0.06, 0x58c480, 0.28);
+        // 拳心内的固定底座蜡蒂（保证即便烧到 6% 残烛也不会缩进手掌里）
+        vmArmL.add(vmMesh(new THREE.CylinderGeometry(0.022, 0.024, 0.065, 14), waxM, 0, -0.022, -0.012));
+        // 可变高度红蜡柱（底部固定在拳头上沿 y=+0.010，随燃料 1:1 垂直缩短！）
+        vmWax = new THREE.Group(); vmWax.position.set(0, 0.095, -0.012);
+        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.019, 0.022, 0.17, 16), waxM, 0, 0, 0));
         // 顶部熔蜡环沿 + 多层挂泪蜡滴
-        var rim = vmMesh(new THREE.TorusGeometry(0.017, 0.0045, 8, 16), waxRimM, 0, 0.084, 0); rim.rotation.x = Math.PI / 2; vmWax.add(rim);
-        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.005, 0.0035, 0.075, 8), dripM, 0.019, 0.038, 0.006));
-        vmWax.add(vmMesh(new THREE.SphereGeometry(0.0052, 8, 8), dripM, 0.019, 0.001, 0.006));
-        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.0042, 0.003, 0.10, 8), dripM, -0.017, 0.024, 0.011));
-        vmWax.add(vmMesh(new THREE.SphereGeometry(0.0046, 8, 8), dripM, -0.017, -0.026, 0.011));
-        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.0048, 0.0034, 0.06, 8), dripM, 0.007, 0.048, -0.019));
+        var rim = vmMesh(new THREE.TorusGeometry(0.0165, 0.0042, 8, 16), waxRimM, 0, 0.084, 0); rim.rotation.x = Math.PI / 2; vmWax.add(rim);
+        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.0048, 0.0032, 0.075, 8), dripM, 0.018, 0.038, 0.006));
+        vmWax.add(vmMesh(new THREE.SphereGeometry(0.0050, 8, 8), dripM, 0.018, 0.001, 0.006));
+        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.0042, 0.0030, 0.10, 8), dripM, -0.016, 0.024, 0.011));
+        vmWax.add(vmMesh(new THREE.SphereGeometry(0.0044, 8, 8), dripM, -0.016, -0.026, 0.011));
+        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.0046, 0.0032, 0.06, 8), dripM, 0.006, 0.048, -0.018));
         vmArmL.add(vmWax);
-        vmWick = vmMesh(new THREE.CylinderGeometry(0.0035, 0.0045, 0.026, 8), new THREE.MeshBasicMaterial({ color: 0x8effb8 }), 0, 0.128, -0.01);
+        vmWick = vmMesh(new THREE.CylinderGeometry(0.0032, 0.0042, 0.024, 8), new THREE.MeshBasicMaterial({ color: 0x8effb8 }), 0, 0.188, -0.012);
         vmArmL.add(vmWick);
         vmCandle.add(vmArmL);
         var greenFlameTex = texHi((function () {
@@ -1255,79 +1299,80 @@ MR.FP3D = (function () {
           color: 0x8cffbe, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.96, fog: false
         });
         vmFlame = new THREE.Sprite(vmFlameMat);
-        vmFlame.position.set(0, 0.18, -0.01); vmFlame.scale.set(0.095, 0.155, 1);
+        vmFlame.position.set(0, 0.24, -0.012); vmFlame.scale.set(0.095, 0.155, 1);
         vmCandle.add(vmFlame);
         vmFlameHaloMat = new THREE.SpriteMaterial({
           map: greenFlameTex,
           color: 0x3eff8a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.35, fog: false
         });
         vmFlameHalo = new THREE.Sprite(vmFlameHaloMat);
-        vmFlameHalo.position.set(0, 0.19, -0.01); vmFlameHalo.scale.set(0.22, 0.28, 1);
+        vmFlameHalo.position.set(0, 0.25, -0.012); vmFlameHalo.scale.set(0.22, 0.28, 1);
         vmCandle.add(vmFlameHalo);
         vmCandle.visible = false;
         vmGrp.add(vmCandle);
-        // —— 其他灵异物品右手第一人称 3D 模型（棺材钉 / 黄金盒 / 八音盒 / 镇魂符 / 鬼镜 / 白鬼烛 / 血衣 / 人皮纸 / 铜钱 / 引魂香）——
-        function mkHandBase() {
+        // —— 其他灵异物品右手第一人称 3D 模型（按各自真实持握姿态：水平前指 / 竖握 / 托举）——
+        function mkHandBase(mode) {
           var g0 = new THREE.Group();
-          g0.position.set(0.26, -0.24, -0.43); g0.rotation.set(0.06, -0.14, -0.06); g0.scale.set(0.88, 0.88, 0.88);
-          addArticulatedHand(g0, 1);
+          g0.position.set(0.26, -0.24, -0.43); g0.rotation.set(0.04, -0.14, -0.04); g0.scale.set(0.88, 0.88, 0.88);
+          addArticulatedHand(g0, 1, mode || 'palm');
           g0.visible = false;
           vmGrp.add(g0);
           return g0;
         }
-        vmNail = mkHandBase();
-        var rustM = vmMat(0x5e3c30, 0.72, 0.56, 0x26130e, 0.24);
-        var rustDkM = vmMat(0x3a221a, 0.78, 0.64, 0x180b08, 0.24);
-        var nailRod = vmMesh(new THREE.CylinderGeometry(0.004, 0.018, 0.38, 4), rustM, 0, 0.044, -0.20); nailRod.rotation.set(Math.PI / 2 - 0.14, Math.PI / 4, 0); vmNail.add(nailRod);
-        var nailBand = vmMesh(new THREE.CylinderGeometry(0.017, 0.019, 0.055, 6), rustDkM, 0, 0.026, -0.095); nailBand.rotation.x = Math.PI / 2 - 0.14; vmNail.add(nailBand);
-        vmNail.add(vmMesh(new THREE.BoxGeometry(0.052, 0.052, 0.020), rustDkM, 0, 0.014, -0.008));
-        vmNail.add(vmMesh(new THREE.BoxGeometry(0.036, 0.036, 0.008), vmMat(0x7c201a, 0.5, 0.3, 0x5c1210, 0.45), 0, 0.014, 0.004));
+        // 棺材钉：水平前指！top(+Z)=粗尾 0.018，bottom(-Z)=尖锐钉尖 0.003（修复此前尖头朝向自己的倒置问题）
+        vmNail = mkHandBase('horiz');
+        var rustM = vmMat(0x623f32, 0.70, 0.58, 0x28140e, 0.26);
+        var rustDkM = vmMat(0x3e241b, 0.76, 0.66, 0x1a0c08, 0.24);
+        var nailRod = vmMesh(new THREE.CylinderGeometry(0.018, 0.003, 0.38, 4), rustM, 0, 0.018, -0.19); nailRod.rotation.set(Math.PI / 2 - 0.06, Math.PI / 4, 0); vmNail.add(nailRod);
+        var nailBand = vmMesh(new THREE.CylinderGeometry(0.019, 0.016, 0.055, 6), rustDkM, 0, 0.012, -0.085); nailBand.rotation.x = Math.PI / 2 - 0.06; vmNail.add(nailBand);
+        vmNail.add(vmMesh(new THREE.BoxGeometry(0.050, 0.050, 0.020), rustDkM, 0, 0.006, 0.002));
+        vmNail.add(vmMesh(new THREE.BoxGeometry(0.034, 0.034, 0.008), vmMat(0x88221c, 0.48, 0.3, 0x621210, 0.45), 0, 0.006, 0.014));
 
-        vmBox = mkHandBase();
+        vmBox = mkHandBase('palm');
         var goldM = vmMat(0xd4a842, 0.28, 0.86, 0x5c4412, 0.26);
         var goldDarkM = vmMat(0x7e5c1a, 0.42, 0.78, 0x322208, 0.22);
         var goldBrightM = vmMat(0xf4d678, 0.22, 0.92, 0x765a1c, 0.28);
         var velvetM = vmMat(0x280c10, 0.94, 0.02, 0x120406, 0.2);
-        vmBox.add(vmMesh(new THREE.BoxGeometry(0.165, 0.096, 0.145), goldM, -0.01, 0.015, -0.12));
-        vmBox.add(vmMesh(new THREE.BoxGeometry(0.145, 0.012, 0.125), velvetM, -0.01, 0.060, -0.12)); // 内衬丝绒
-        vmBox.add(vmMesh(new THREE.BoxGeometry(0.172, 0.014, 0.152), goldDarkM, -0.01, 0.056, -0.12));
-        vmBox.add(vmMesh(new THREE.BoxGeometry(0.172, 0.014, 0.152), goldDarkM, -0.01, -0.028, -0.12));
-        vmBox.add(vmMesh(new THREE.BoxGeometry(0.036, 0.042, 0.014), goldBrightM, -0.01, 0.034, -0.045)); // 锁扣
-        vmBoxLid = new THREE.Group(); vmBoxLid.position.set(-0.01, 0.064, -0.192);
+        vmBox.add(vmMesh(new THREE.BoxGeometry(0.165, 0.096, 0.145), goldM, -0.01, 0.022, -0.085));
+        vmBox.add(vmMesh(new THREE.BoxGeometry(0.145, 0.012, 0.125), velvetM, -0.01, 0.067, -0.085));
+        vmBox.add(vmMesh(new THREE.BoxGeometry(0.172, 0.014, 0.152), goldDarkM, -0.01, 0.063, -0.085));
+        vmBox.add(vmMesh(new THREE.BoxGeometry(0.172, 0.014, 0.152), goldDarkM, -0.01, -0.021, -0.085));
+        vmBox.add(vmMesh(new THREE.BoxGeometry(0.036, 0.042, 0.014), goldBrightM, -0.01, 0.041, -0.010));
+        vmBoxLid = new THREE.Group(); vmBoxLid.position.set(-0.01, 0.071, -0.157);
         vmBoxLid.add(vmMesh(new THREE.BoxGeometry(0.168, 0.024, 0.148), goldBrightM, 0, 0.012, 0.074));
         vmBoxLid.add(vmMesh(new THREE.BoxGeometry(0.174, 0.010, 0.014), goldDarkM, 0, 0.024, 0.074));
         vmBox.add(vmBoxLid);
 
-        vmMusicBox = mkHandBase();
+        vmMusicBox = mkHandBase('palm');
         var woodMbM = vmMat(0x582c20, 0.62, 0.12, 0x26100c, 0.26);
         var brassMbM = vmMat(0xe8c064, 0.26, 0.88, 0x624a18, 0.28);
         var mbInnerM = vmMat(0x2e0e14, 0.88, 0.04, 0x160508, 0.24);
-        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.140, 0.088, 0.118), woodMbM, -0.01, 0.02, -0.11));
-        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.146, 0.010, 0.124), brassMbM, -0.01, -0.022, -0.11));
-        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.120, 0.012, 0.100), mbInnerM, -0.01, 0.062, -0.11));
-        var mbLid = vmMesh(new THREE.BoxGeometry(0.140, 0.014, 0.118), woodMbM, -0.01, 0.098, -0.164); mbLid.rotation.x = -0.85; vmMusicBox.add(mbLid);
-        vmMbCyl = vmMesh(new THREE.CylinderGeometry(0.017, 0.017, 0.078, 12), brassMbM, -0.01, 0.070, -0.11); vmMbCyl.rotation.z = Math.PI / 2; vmMusicBox.add(vmMbCyl);
-        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.078, 0.005, 0.026), steelM, -0.01, 0.068, -0.082)); // 音梳齿排
-        vmMbKey = vmMesh(new THREE.BoxGeometry(0.052, 0.018, 0.008), brassMbM, 0.072, 0.02, -0.11); vmMusicBox.add(vmMbKey);
+        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.140, 0.088, 0.118), woodMbM, -0.01, 0.024, -0.08));
+        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.146, 0.010, 0.124), brassMbM, -0.01, -0.018, -0.08));
+        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.120, 0.012, 0.100), mbInnerM, -0.01, 0.066, -0.08));
+        var mbLid = vmMesh(new THREE.BoxGeometry(0.140, 0.014, 0.118), woodMbM, -0.01, 0.102, -0.134); mbLid.rotation.x = -0.85; vmMusicBox.add(mbLid);
+        vmMbCyl = vmMesh(new THREE.CylinderGeometry(0.017, 0.017, 0.078, 12), brassMbM, -0.01, 0.074, -0.08); vmMbCyl.rotation.z = Math.PI / 2; vmMusicBox.add(vmMbCyl);
+        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.078, 0.005, 0.026), steelM, -0.01, 0.072, -0.052));
+        vmMbKey = vmMesh(new THREE.BoxGeometry(0.052, 0.018, 0.008), brassMbM, 0.072, 0.024, -0.08); vmMusicBox.add(vmMbKey);
 
-        vmCharm = mkHandBase();
-        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.074, 0.20, 0.005), vmMat(0xe2bc52, 0.86, 0.02, 0x6c541a, 0.34), 0, 0.068, -0.09));
+        vmCharm = mkHandBase('vert');
+        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.074, 0.20, 0.005), vmMat(0xe2bc52, 0.86, 0.02, 0x6c541a, 0.34), 0, 0.105, -0.022));
         var inkRedM = vmMat(0xb01e18, 0.72, 0.04, 0x72120e, 0.42);
-        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.038, 0.022, 0.008), inkRedM, 0, 0.125, -0.092));
-        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.016, 0.128, 0.008), inkRedM, 0, 0.058, -0.092));
-        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.050, 0.014, 0.008), inkRedM, 0, 0.048, -0.092));
-        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.042, 0.012, 0.008), inkRedM, 0, 0.088, -0.092));
+        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.038, 0.022, 0.008), inkRedM, 0, 0.162, -0.024));
+        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.016, 0.128, 0.008), inkRedM, 0, 0.095, -0.024));
+        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.050, 0.014, 0.008), inkRedM, 0, 0.085, -0.024));
+        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.042, 0.012, 0.008), inkRedM, 0, 0.125, -0.024));
 
-        vmMirror = mkHandBase();
+        vmMirror = mkHandBase('vert');
         var mFrameM = vmMat(0x765e3a, 0.36, 0.78, 0x2e2314, 0.24);
-        vmMirror.add(vmMesh(new THREE.CylinderGeometry(0.015, 0.019, 0.11, 10), mFrameM, 0, -0.01, -0.09));
-        var mRim = vmMesh(new THREE.TorusGeometry(0.084, 0.013, 10, 22), mFrameM, 0, 0.082, -0.095); vmMirror.add(mRim);
-        vmMirrorGlass = vmMesh(new THREE.CircleGeometry(0.075, 22), vmMat(0xb6d2dc, 0.14, 0.92, 0x4a6872, 0.32), 0, 0.082, -0.092); vmMirror.add(vmMirrorGlass);
+        vmMirror.add(vmMesh(new THREE.CylinderGeometry(0.015, 0.019, 0.12, 10), mFrameM, 0, -0.005, -0.016));
+        var mRim = vmMesh(new THREE.TorusGeometry(0.084, 0.013, 10, 22), mFrameM, 0, 0.125, -0.018); vmMirror.add(mRim);
+        vmMirrorGlass = vmMesh(new THREE.CircleGeometry(0.075, 22), vmMat(0xb6d2dc, 0.14, 0.92, 0x4a6872, 0.32), 0, 0.125, -0.015); vmMirror.add(vmMirrorGlass);
 
-        vmWhiteCandle = mkHandBase();
+        vmWhiteCandle = mkHandBase('vert');
         var ivM = vmMat(0xe6e2d6, 0.48, 0.04, 0x5c5850, 0.28);
-        vmWhiteCandle.add(vmMesh(new THREE.CylinderGeometry(0.019, 0.023, 0.17, 14), ivM, 0, 0.035, -0.08));
-        vmWhiteCandle.add(vmMesh(new THREE.CylinderGeometry(0.0045, 0.0032, 0.065, 8), ivM, 0.017, 0.06, -0.072));
+        vmWhiteCandle.add(vmMesh(new THREE.CylinderGeometry(0.019, 0.023, 0.19, 14), ivM, 0, 0.075, -0.014));
+        vmWhiteCandle.add(vmMesh(new THREE.CylinderGeometry(0.0045, 0.0032, 0.065, 8), ivM, 0.017, 0.10, -0.008));
         var darkFlameTex = texHi((function () {
           var c = mk(64, 96), x = c.getContext('2d');
           var g = x.createRadialGradient(32, 58, 3, 32, 52, 30);
@@ -1339,37 +1384,37 @@ MR.FP3D = (function () {
           return c;
         })(), 1);
         vmWhiteFlame = new THREE.Sprite(new THREE.SpriteMaterial({ map: darkFlameTex, transparent: true, depthWrite: false, fog: false }));
-        vmWhiteFlame.position.set(0, 0.165, -0.08); vmWhiteFlame.scale.set(0.11, 0.17, 1);
+        vmWhiteFlame.position.set(0, 0.215, -0.014); vmWhiteFlame.scale.set(0.11, 0.17, 1);
         vmWhiteCandle.add(vmWhiteFlame);
 
-        // 血衣（5）：暗红渗血破旧布褶（补齐第一人称 3D 手持模型）
-        vmCloak = mkHandBase();
+        // 血衣（5）：暗红渗血破旧布褶
+        vmCloak = mkHandBase('palm');
         var cloakM = vmMat(0x7c1218, 0.88, 0.04, 0x42080a, 0.34);
         var cloakDkM = vmMat(0x4a090d, 0.92, 0.04, 0x240406, 0.30);
-        var cFold1 = vmMesh(new THREE.BoxGeometry(0.13, 0.18, 0.035), cloakM, -0.01, 0.02, -0.10); cFold1.rotation.set(0.22, 0.16, 0.12); vmCloak.add(cFold1);
-        var cFold2 = vmMesh(new THREE.BoxGeometry(0.10, 0.16, 0.028), cloakDkM, 0.02, -0.02, -0.115); cFold2.rotation.set(0.32, -0.14, -0.18); vmCloak.add(cFold2);
-        var cFold3 = vmMesh(new THREE.BoxGeometry(0.08, 0.14, 0.022), cloakM, -0.04, -0.03, -0.095); cFold3.rotation.set(0.18, 0.25, 0.24); vmCloak.add(cFold3);
+        var cFold1 = vmMesh(new THREE.BoxGeometry(0.13, 0.17, 0.035), cloakM, -0.01, 0.035, -0.075); cFold1.rotation.set(0.22, 0.16, 0.12); vmCloak.add(cFold1);
+        var cFold2 = vmMesh(new THREE.BoxGeometry(0.10, 0.15, 0.028), cloakDkM, 0.02, 0.005, -0.090); cFold2.rotation.set(0.32, -0.14, -0.18); vmCloak.add(cFold2);
+        var cFold3 = vmMesh(new THREE.BoxGeometry(0.08, 0.13, 0.022), cloakM, -0.04, -0.005, -0.070); cFold3.rotation.set(0.18, 0.25, 0.24); vmCloak.add(cFold3);
 
         // 人皮纸（7）/ 铜钱（6）/ 引魂香（9）手持 3D 模型
-        vmSkin = mkHandBase();
-        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.145, 0.185, 0.005), vmMat(0xb69668, 0.88, 0.02, 0x4c3c24, 0.28), -0.01, 0.06, -0.10));
+        vmSkin = mkHandBase('vert');
+        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.145, 0.185, 0.005), vmMat(0xb69668, 0.88, 0.02, 0x4c3c24, 0.28), -0.01, 0.10, -0.022));
         var skInk = vmMat(0x3a1410, 0.8, 0.02, 0x220806, 0.35);
-        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.095, 0.008, 0.007), skInk, -0.01, 0.095, -0.096));
-        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.082, 0.008, 0.007), skInk, -0.01, 0.062, -0.096));
-        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.072, 0.008, 0.007), skInk, -0.01, 0.030, -0.096));
+        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.095, 0.008, 0.007), skInk, -0.01, 0.135, -0.018));
+        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.082, 0.008, 0.007), skInk, -0.01, 0.102, -0.018));
+        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.072, 0.008, 0.007), skInk, -0.01, 0.070, -0.018));
 
-        vmCoin = mkHandBase();
+        vmCoin = mkHandBase('palm');
         var coinM = vmMat(0xc49c46, 0.34, 0.84, 0x4c3a14, 0.28);
-        vmCoin.add(vmMesh(new THREE.TorusGeometry(0.040, 0.012, 10, 20), coinM, 0, 0.052, -0.09));
-        vmCoin.add(vmMesh(new THREE.BoxGeometry(0.024, 0.024, 0.008), vmMat(0x281e0c, 0.8, 0.2, 0x0a0804, 0.2), 0, 0.052, -0.09));
+        vmCoin.add(vmMesh(new THREE.TorusGeometry(0.040, 0.012, 10, 20), coinM, 0, 0.028, -0.065));
+        vmCoin.add(vmMesh(new THREE.BoxGeometry(0.024, 0.024, 0.008), vmMat(0x281e0c, 0.8, 0.2, 0x0a0804, 0.2), 0, 0.028, -0.065));
 
-        vmIncense = mkHandBase();
+        vmIncense = mkHandBase('vert');
         var incM = vmMat(0x6c5638, 0.86, 0.04, 0x261c10, 0.24);
         var embM = new THREE.MeshBasicMaterial({ color: 0xff622e });
-        vmIncense.add(vmMesh(new THREE.CylinderGeometry(0.022, 0.022, 0.016, 10), vmMat(0x9a1e1a, 0.8, 0.04, 0x4c0c0a, 0.3), 0, 0.002, -0.09));
+        vmIncense.add(vmMesh(new THREE.CylinderGeometry(0.022, 0.022, 0.016, 10), vmMat(0x9a1e1a, 0.8, 0.04, 0x4c0c0a, 0.3), 0, 0.018, -0.016));
         for (var ii = -1; ii <= 1; ii++) {
-          vmIncense.add(vmMesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.23, 8), incM, ii * 0.014, 0.072, -0.09));
-          vmIncense.add(vmMesh(new THREE.SphereGeometry(0.0065, 8, 8), embM, ii * 0.014, 0.188, -0.09));
+          vmIncense.add(vmMesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.23, 8), incM, ii * 0.014, 0.115, -0.016));
+          vmIncense.add(vmMesh(new THREE.SphereGeometry(0.0065, 8, 8), embM, ii * 0.014, 0.232, -0.016));
         }
       } catch (e) { vmGrp = null; }
       // 柴刀媒介脚印地面贴花（持刀时显现厉鬼留下的灵异媒介）
@@ -1877,54 +1922,68 @@ MR.FP3D = (function () {
       if (vmKnife) {
         vmKnife.visible = knifeOn;
         if (knifeOn) {
-          // 0→1：0~0.24 抬刀蓄力 · 0.24~0.56 斜劈 · 0.56~1 收刀
+          // 竖握柴刀挥砍（右手系：正 rotX 向后蓄力抬刀，负 rotX 向前猛力斜劈斩下！）
           var swP = 0;
           if (st.knifeSwingT > 0 && st.knifeSwingDur > 0) swP = 1 - Math.max(0, st.knifeSwingT / st.knifeSwingDur);
-          var kAng = 0, kAngZ = 0, kOffX = 0, kOffY = 0, kOffZ = 0, slK = 0;
+          var kAng = 0, kAngY = 0, kAngZ = 0, kOffX = 0, kOffY = 0, kOffZ = 0, slK = 0;
           if (swP > 0) {
             var e2;
-            if (swP < 0.24) { e2 = swP / 0.24; e2 = e2 * e2 * (3 - 2 * e2); kAng = -0.62 * e2; kAngZ = 0.42 * e2; kOffY = 0.055 * e2; kOffZ = 0.03 * e2; }
-            else if (swP < 0.56) { e2 = (swP - 0.24) / 0.32; e2 = e2 * e2 * (3 - 2 * e2); kAng = -0.62 + 2.25 * e2; kAngZ = 0.42 - 1.45 * e2; kOffX = -0.13 * e2; kOffY = 0.055 - 0.19 * e2; kOffZ = 0.03 - 0.12 * e2; slK = Math.sin(e2 * Math.PI); }
-            else { e2 = (swP - 0.56) / 0.44; e2 = e2 * e2 * (3 - 2 * e2); kAng = 1.63 * (1 - e2); kAngZ = -1.03 * (1 - e2); kOffX = -0.13 * (1 - e2); kOffY = -0.135 * (1 - e2); kOffZ = -0.09 * (1 - e2); }
+            if (swP < 0.24) {
+              // 蓄力后举
+              e2 = swP / 0.24; e2 = e2 * e2 * (3 - 2 * e2);
+              kAng = 0.55 * e2; kAngZ = -0.22 * e2; kOffX = 0.04 * e2; kOffY = 0.07 * e2; kOffZ = 0.04 * e2;
+            } else if (swP < 0.56) {
+              // 自右上向左下猛烈前劈（负 rotX 刀尖向前下方劈出！）
+              e2 = (swP - 0.24) / 0.32; e2 = e2 * e2 * (3 - 2 * e2);
+              kAng = 0.55 - 1.95 * e2; kAngY = 0.45 * e2; kAngZ = -0.22 + 0.95 * e2;
+              kOffX = 0.04 - 0.20 * e2; kOffY = 0.07 - 0.15 * e2; kOffZ = 0.04 - 0.12 * e2;
+              slK = Math.sin(e2 * Math.PI);
+            } else {
+              // 回刀归位
+              e2 = (swP - 0.56) / 0.44; e2 = e2 * e2 * (3 - 2 * e2);
+              kAng = -1.40 * (1 - e2); kAngY = 0.45 * (1 - e2); kAngZ = 0.73 * (1 - e2);
+              kOffX = -0.16 * (1 - e2); kOffY = -0.08 * (1 - e2); kOffZ = -0.08 * (1 - e2);
+            }
           }
-          vmKnife.rotation.set(0.1 + kAng, -0.14 + kAng * 0.22, -0.1 + kAngZ);
-          vmKnife.position.set(0.25 + kOffX, -0.22 + kOffY, -0.42 + kOffZ);
+          vmKnife.rotation.set(-0.22 + kAng, 0.26 + kAngY, 0.10 + kAngZ);
+          vmKnife.position.set(0.26 + kOffX, -0.22 + kOffY, -0.44 + kOffZ);
           if (vmSlash) {
             vmSlash.visible = slK > 0.04;
             if (slK > 0.04) {
               vmSlash.material.opacity = 0.9 * slK;
               vmSlash.material.rotation = -1.05 + (swP - 0.24) * 3.4;
               vmSlash.scale.set(0.72 * (0.75 + slK * 0.4), 0.34 * (0.75 + slK * 0.4), 1);
-              vmSlash.position.set(-0.12 - (swP - 0.24) * 0.42, 0.06 - (swP - 0.24) * 0.3, -0.3);
+              vmSlash.position.set(-0.08 - (swP - 0.24) * 0.42, 0.06 - (swP - 0.24) * 0.3, -0.32);
             }
           }
         } else {
-          vmKnife.rotation.set(0.1, -0.14, -0.1); vmKnife.position.set(0.25, -0.22, -0.42);
+          vmKnife.rotation.set(-0.22, 0.26, 0.10); vmKnife.position.set(0.26, -0.22, -0.44);
           if (vmSlash) vmSlash.visible = false;
         }
       }
       if (vmCandle) {
         vmCandle.visible = candle;
         if (candle) {
-          // 1:1 物理等长燃烧：蜡烛实体从 100% 一路烧短至 6% 残蒂，与左下竖式进度条严丝合缝同步！
+          // 1:1 物理等长燃烧：底端稳坐拳头上沿 y=+0.010，随燃料垂直烧短至 6% 残蒂（火苗永不沉入手心），与左下竖式仪表严格同步！
           var fuel01 = Math.max(0, Math.min(1, v.candleFuel == null ? 1 : v.candleFuel));
           var waxK = 0.06 + 0.94 * fuel01;
-          var waxTopY = -0.05 + 0.17 * waxK;
-          if (vmWax) { vmWax.scale.y = waxK; vmWax.position.y = -0.05 + 0.085 * waxK; }
-          if (vmWick) vmWick.position.y = waxTopY + 0.006;
+          var waxBaseY = 0.010;
+          var waxTopY = waxBaseY + 0.17 * waxK;
+          if (vmWax) { vmWax.scale.y = waxK; vmWax.position.y = waxBaseY + 0.085 * waxK; }
+          if (vmWick) vmWick.position.y = waxTopY + 0.008;
           var hotF = 1 + candleHot * 1.45;
           var fl = 1 + (0.14 + 0.22 * candleHot) * Math.sin(fxTime * (21 + 26 * candleHot)) + (0.08 + 0.14 * candleHot) * Math.sin(fxTime * (39 + 33 * candleHot) + 1.3);
-          var swayX = Math.sin(fxTime * (15 + 24 * candleHot)) * (0.004 + 0.016 * candleHot);
-          vmCandle.position.y = -0.255 + bobY * 1.3;
+          var swayX = Math.sin(fxTime * (15 + 24 * candleHot)) * (0.003 + 0.014 * candleHot);
+          vmCandle.position.y = -0.235 + bobY * 1.2;
           if (vmFlame) {
             var fh3 = (0.145 * hotF) * fl;
-            vmFlame.position.set(swayX, waxTopY + 0.025 + fh3 * 0.38, -0.01);
+            vmFlame.position.set(swayX, waxTopY + 0.022 + fh3 * 0.36, -0.012);
             vmFlame.scale.set((0.095 + 0.06 * candleHot) * fl, fh3, 1);
             vmFlame.material.opacity = Math.min(1, 0.82 + 0.16 * Math.sin(fxTime * 17) + candleHot * 0.18);
             vmFlame.material.color.setRGB(0.54 + 0.44 * candleHot, 1.0, 0.74 + 0.22 * candleHot);
           }
           if (vmFlameHalo) {
-            vmFlameHalo.position.set(swayX * 0.7, waxTopY + 0.05 + 0.08 * candleHot, -0.01);
+            vmFlameHalo.position.set(swayX * 0.7, waxTopY + 0.045 + 0.07 * candleHot, -0.012);
             vmFlameHalo.scale.set((0.20 + 0.28 * candleHot) * fl, (0.26 + 0.38 * candleHot) * fl, 1);
             vmFlameHalo.material.opacity = Math.min(0.85, (0.26 + 0.48 * candleHot) * flick);
           }
