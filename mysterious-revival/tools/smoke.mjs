@@ -1388,10 +1388,10 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   s6.ghost.x = 1024; s6.ghost.y = 640; s6.ghost.mode = 'stalk'; s6.ghost.mannequin = -1; s6.ghost.staggerT = 0; s6.ghost.hitCool = 9;
   s6.candleOn = true; s6.candleFuel = 1; s6.items.nail = 1; s6.items.box = 1; s6.understood = true; s6.erosion = 10; s6.flags.sentTry = true;
   E.openEyeAt(s6, 6, ui);
-  ok('启开六层静止鬼域：立刻扣启层侵蚀 +10%（无免费盾）', s6.eyeLevel === 6 && s6.ctrlT === 0 && Math.abs(s6.erosion - 20) < 0.05, s6.eyeLevel + '/' + s6.erosion.toFixed(1));
+  ok('启开六层静止鬼域：立刻扣启层侵蚀 +4%（无免费盾，操作窗口充裕）', s6.eyeLevel === 6 && s6.ctrlT === 0 && Math.abs(s6.erosion - 14) < 0.05, s6.eyeLevel + '/' + s6.erosion.toFixed(1));
   const g6x = s6.ghost.x, g6y = s6.ghost.y, f6 = s6.candleFuel, e6 = s6.erosion;
   run(s6, ui, ctx, 0.5);
-  ok('六层静止（B 级）：鬼一动不动、红鬼烛不烧、但侵蚀持续飙升（26×0.5=13/s）', Math.abs(s6.ghost.x - g6x) < 0.01 && Math.abs(s6.ghost.y - g6y) < 0.01 && Math.abs(s6.candleFuel - f6) < 1e-9 && Math.abs((s6.erosion - e6) - 6.5) < 0.25, 'dE=' + (s6.erosion - e6).toFixed(2));
+  ok('六层静止（B 级）：鬼一动不动、红鬼烛不烧、侵蚀按八层熟练度平滑消耗（≈4.68/s）', Math.abs(s6.ghost.x - g6x) < 0.01 && Math.abs(s6.ghost.y - g6y) < 0.01 && Math.abs(s6.candleFuel - f6) < 1e-9 && Math.abs((s6.erosion - e6) - E.eyeDrain(s6, 6) * 0.5) < 0.2, 'dE=' + (s6.erosion - e6).toFixed(2));
   E.useItem(s6, 2, ctx, ui);
   ok('六层静止鬼域内可钉入棺材钉并贴近扣盒', s6.ghost.mode === 'pinned' && s6.items.nail === 0, s6.ghost.mode);
   const s6a = newStateRaw('sheng', seedPlan, { daylight: false, domain: false }, 'A', null, { eyeMax: 8, fused: true }); calm(s6a);
@@ -1399,9 +1399,11 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   E.openEyeAt(s6a, 6, ui);
   run(s6a, ui, ctx, 0.5);
   ok('六层静止对 A 级无法完全冻死：仍以 0.18× 速度缓缓逼近', s6a.ghost.y > 505 && s6a.flags.staticBroke === false, 'y=' + s6a.ghost.y.toFixed(1));
-  run(s6a, ui, ctx, 1.6);
-  ok('A 级在六层静止鬼域满 2 秒强行破域：staticBroke=true 并触发追杀与侵蚀反噬', s6a.flags.staticBroke === true && (s6a.ghost.mode === 'hunt' || s6a.ghost.mode === 'attack'), s6a.flags.staticBroke + '/' + s6a.ghost.mode);
-  // 七层「重启自身」：按 R 只复原自身伤势/位置，不动鬼与时间、不返还已用道具、递增侵蚀代价（16/28/42%，每局至多 3 次）
+  run(s6a, ui, ctx, 2.0);
+  ok('A 级在六层静止鬼域 2.5 秒时仍处于压制中（足够钉死/装盒或按 R 重启）', s6a.flags.staticBroke === false, String(s6a.staticT));
+  run(s6a, ui, ctx, 3.2);
+  ok('A 级在六层静止鬼域满 5.5 秒后强行破域：staticBroke=true 并触发追杀与侵蚀反噬', s6a.flags.staticBroke === true && (s6a.ghost.mode === 'hunt' || s6a.ghost.mode === 'attack'), s6a.flags.staticBroke + '/' + s6a.ghost.mode);
+  // 七层「重启自身」：按 R 复原自身伤势/位置并清掉叠层累积侵蚀，精准归位至 16% / 28% / 42%（每局至多 3 次，不动鬼与时间、不返还已用道具）
   const s7 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s7);
   s7.ghost.x = 600; s7.ghost.y = 300; s7.ghost.mode = 'pinned'; s7.ghost.pinT = 9999; s7.ghost.staggerT = 0; s7.ghost.hitCool = 9;
   s7.items.white = 1; s7.items.incense = 1; s7.erosion = 12;
@@ -1413,28 +1415,28 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   E.openEyeAt(s7, 7, ui);
   ok('七层以下按 R 无效', E.tryRewind(Object.assign({}, s7, { eyeLevel: 6 }), ctx, ui) === false);
   E.useItem(s7, 10, ctx, ui); E.useItem(s7, 9, ctx, ui);
-  p.x = homeX7; p.y = homeY7; s7.hp = 36;
-  const e7Before = s7.erosion, gx7 = s7.ghost.x, gy7 = s7.ghost.y, t7 = s7.t;
+  p.x = homeX7; p.y = homeY7; s7.hp = 36; s7.erosion = 72;
+  const gx7 = s7.ghost.x, gy7 = s7.ghost.y, t7 = s7.t;
   const did7 = E.tryRewind(s7, ctx, ui);
-  ok('七层按 R「重启自身」：位置/血量回到睁眼前（36→100），但侵蚀反向增加 +16%', did7 === true && s7.flags.selfRewindCount === 1 && Math.abs(p.x - openX7) < 2 && Math.abs(p.y - openY7) < 2 && s7.hp === 100 && Math.abs((s7.erosion - e7Before) - 16) < 0.2, did7 + ' hp=' + s7.hp + ' dE=' + (s7.erosion - e7Before).toFixed(1));
+  ok('七层按 R「重启自身」：即便叠层烧到 72%，重启后满血倒回且侵蚀精准归位 16%（不再飙到 70%+）', did7 === true && s7.flags.selfRewindCount === 1 && Math.abs(p.x - openX7) < 2 && Math.abs(p.y - openY7) < 2 && s7.hp === 100 && Math.abs(s7.erosion - 16) < 0.05, did7 + ' hp=' + s7.hp + ' e=' + s7.erosion.toFixed(1));
   ok('七层「重启自身」反赖皮：已消耗的白鬼烛 / 引魂香绝不返还，鬼与世界时间不动', s7.items.white === 0 && s7.items.incense === 0 && s7.ghost.x === gx7 && s7.ghost.y === gy7 && s7.ghost.mode === 'pinned' && Math.abs(s7.t - t7) < 1e-9, s7.items.white + '/' + s7.items.incense + '/' + s7.ghost.mode);
-  ok('七层重启后鬼眼闭上并进入 10 秒回气冷却', s7.eyeLevel === 0 && s7.eyeHeld === false && s7.eyeLockT === E.EYE_LOCK7 && E.EYE_LOCK7 === 10, s7.eyeLevel + '/' + s7.eyeLockT);
+  ok('七层重启后鬼眼闭上并进入 8 秒回气冷却', s7.eyeLevel === 0 && s7.eyeHeld === false && s7.eyeLockT === E.EYE_LOCK7 && E.EYE_LOCK7 === 8, s7.eyeLevel + '/' + s7.eyeLockT);
   E.setEyeHold(s7, true, ui);
   ok('回气期间想立刻再睁：睁不开', s7.eyeHeld === false && s7.eyeLevel === 0);
-  run(s7, ui, ctx, 10.3);
+  run(s7, ui, ctx, 8.3);
   E.setEyeHold(s7, true, ui);
-  ok('闭满 10 秒后可以再睁眼', s7.eyeHeld === true && s7.eyeLevel >= 1, s7.eyeLevel + '/' + s7.eyeLockT);
-  // 递增代价与每局 3 次上限：第 2 次 +28%，第 3 次 +42%，第 4 次拒绝
-  s7.eyeLockT = 0; s7.eyeLevel = 7; s7.erosion = 10;
+  ok('闭满 8 秒后可以再睁眼', s7.eyeHeld === true && s7.eyeLevel >= 1, s7.eyeLevel + '/' + s7.eyeLockT);
+  // 递增归位与每局 3 次上限：第 2 次归位 28%，第 3 次归位 42%，第 4 次拒绝
+  s7.eyeLockT = 0; s7.eyeLevel = 7; s7.erosion = 68;
   const did7_2 = E.tryRewind(s7, ctx, ui);
-  ok('七层第 2 次重启自身：侵蚀递增 +28%', did7_2 === true && s7.flags.selfRewindCount === 2 && Math.abs(s7.erosion - 38) < 0.2, s7.erosion.toFixed(1));
-  s7.eyeLockT = 0; s7.eyeLevel = 7; s7.erosion = 10;
+  ok('七层第 2 次重启自身：侵蚀归位 28%', did7_2 === true && s7.flags.selfRewindCount === 2 && Math.abs(s7.erosion - 28) < 0.05, s7.erosion.toFixed(1));
+  s7.eyeLockT = 0; s7.eyeLevel = 7; s7.erosion = 74;
   const did7_3 = E.tryRewind(s7, ctx, ui);
-  ok('七层第 3 次重启自身：侵蚀递增 +42%', did7_3 === true && s7.flags.selfRewindCount === 3 && Math.abs(s7.erosion - 52) < 0.2, s7.erosion.toFixed(1));
+  ok('七层第 3 次重启自身：侵蚀归位 42%', did7_3 === true && s7.flags.selfRewindCount === 3 && Math.abs(s7.erosion - 42) < 0.05, s7.erosion.toFixed(1));
   s7.eyeLockT = 0; s7.eyeLevel = 7; s7.erosion = 10;
   ok('七层第 4 次重启自身被拒绝（每局上限 3 次）', E.tryRewind(s7, ctx, ui) === false);
   p.x = homeX7; p.y = homeY7;
-  // 八层「大范围重启」：整片区域退回 60 秒前（含活人/残物/厉鬼位置与肢解，因果对称）；不返还消耗品；附加 +24% 侵蚀；闭眼 18 秒；S 级抗性暴怒追杀
+  // 八层「大范围重启」：整片区域退回 60 秒前（含活人/残物/厉鬼位置与肢解，因果对称）；不返还消耗品；侵蚀归位 24%；闭眼 15 秒；S 级抗性暴怒追杀
   const p8 = { x: 1024, y: 700 };
   const ctx8 = makeCtx(p8);
   ctx8.npcs = [{ who: 'a', x: 300, y: 500, dead: false, follow: false, _t: 0, ghostKilled: false, inspected: false }, { who: 'b', x: 700, y: 620, dead: false, follow: false, _t: 0, ghostKilled: false, inspected: false }];
@@ -1444,15 +1446,15 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   run(s8, ui, ctx8, 61);             // 攒够 60 秒前的快照（快照时玩家在 1024,700；活人 a 300,500 / b 700,620）
   const snapRef8 = s8.hist[s8.hist.length - 1];
   const npcSnapA = { x: snapRef8.npcs[0].x, y: snapRef8.npcs[0].y }, npcSnapB = { x: snapRef8.npcs[1].x, y: snapRef8.npcs[1].y };
-  // 60 秒后世界变了：鬼换位、玩家远离、血降、侵蚀40、活人一个被挪走一个死了、残物被捡走、铜钱已花掉、鬼也被肢解过
-  s8.ghost.x = 1500; s8.ghost.y = 900; s8.ghost.pinT = 9999; s8.ghost.severed = 2; s8.escal = 2; s8.erosion = 40; s8.t = 121; s8.items.coin = 0;
+  // 60 秒后世界变了：鬼换位、玩家远离、血降、侵蚀飙到 78、活人一个被挪走一个死了、残物被捡走、铜钱已花掉、鬼也被肢解过
+  s8.ghost.x = 1500; s8.ghost.y = 900; s8.ghost.pinT = 9999; s8.ghost.severed = 2; s8.escal = 2; s8.erosion = 78; s8.t = 121; s8.items.coin = 0;
   s8.hp = 38; p8.x = 1700; p8.y = 900; p8.aim = 1.2;
   ctx8.npcs[0].x = 1200; ctx8.npcs[0].y = 800; ctx8.npcs[1].x = 1600; ctx8.npcs[1].y = 900; ctx8.npcs[1].dead = true; ctx8.npcs[1].ghostKilled = true;
   ctx8.ents[0].taken = true; ctx8.ents[1].taken = true; s8.relics = ['半截鬼烛', '无名物'];
   s8.flags.selfRewindCount = E.SELF_REWIND_MAX;
   s8.eyeHeld = true; s8.eyeHoldT = E.LEVEL8_T + 0.05; s8.eyeLevel = 8; s8.eyeLockT = 0;
   const did8 = E.tryRewind(s8, ctx8, ui);
-  ok('八层按 R「大重启」：整片区域因果对称退回 60 秒前——时间、厉鬼位置与肢解、血量与鬼域收拢全还原，但侵蚀反增 +24%、消耗品不返还', did8 === true && s8.flags.used8 === true && s8.escal === 0 && Math.abs(s8.ghost.x - 400) < 2 && Math.abs(s8.ghost.y - 300) < 2 && s8.ghost.severed === 0 && Math.abs(s8.erosion - 64) < 0.2 && s8.items.coin === 0 && s8.hp === 100 && s8.ghost.mode === 'idle', did8 + ' escal=' + s8.escal + ' ghost=' + s8.ghost.x.toFixed(0) + ',' + s8.ghost.y.toFixed(0) + ' sev=' + s8.ghost.severed + ' hp=' + s8.hp + ' e=' + s8.erosion.toFixed(1));
+  ok('八层按 R「大重启」：整片区域因果对称退回 60 秒前——时间、厉鬼位置与肢解、满血全还原，自身侵蚀归位 24%（不再爆到 90%+）、消耗品不返还', did8 === true && s8.flags.used8 === true && s8.escal === 0 && Math.abs(s8.ghost.x - 400) < 2 && Math.abs(s8.ghost.y - 300) < 2 && s8.ghost.severed === 0 && Math.abs(s8.erosion - 24) < 0.05 && s8.items.coin === 0 && s8.hp === 100 && s8.ghost.mode === 'idle', did8 + ' escal=' + s8.escal + ' ghost=' + s8.ghost.x.toFixed(0) + ',' + s8.ghost.y.toFixed(0) + ' sev=' + s8.ghost.severed + ' hp=' + s8.hp + ' e=' + s8.erosion.toFixed(1));
   ok('八层「大范围」：连你站的位置/朝向、整层活人（挪走的回来、死掉的活过来）都退回去', Math.abs(p8.x - 1024) < 2 && Math.abs(p8.y - 700) < 2 && Math.abs(ctx8.npcs[0].x - npcSnapA.x) < 1 && Math.abs(ctx8.npcs[0].y - npcSnapA.y) < 1 && Math.abs(ctx8.npcs[1].x - npcSnapB.x) < 1 && Math.abs(ctx8.npcs[1].y - npcSnapB.y) < 1 && ctx8.npcs[1].dead === false, p8.x.toFixed(0) + ',' + p8.y.toFixed(0) + ' / ' + JSON.stringify(ctx8.npcs.map(n => [n.who, n.x, n.y, n.dead])));
   ok('八层「大范围」：刚捡走的灵异残物连东西带账回到地上（taken 撤销、图鉴退回、物品不重复留下）', ctx8.ents[0].taken === false && ctx8.ents[1].taken === false && s8.relics.length === 0, JSON.stringify(ctx8.ents.map(e => e.taken)) + '/' + s8.relics.join(','));
   ok('八层：鬼眼闭上 + 要闭 18 秒', s8.eyeLevel === 0 && s8.eyeLockT === E.EYE_LOCK8, s8.eyeLevel + '/' + s8.eyeLockT);
@@ -2284,7 +2286,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   calm(s7);
   E.openEyeAt(s7, 6, ui);
   run(s7, ui, ctx, 0.5);
-  ok('死机后可直接选六层静止：启层 +10% 并实时按 26×0.5/秒扣侵蚀（无免费控制盾）', s7.eyeLevel === 6 && s7.ctrlT === 0 && Math.abs(s7.erosion - (12 + 10 + 6.5)) < 0.3, s7.eyeLevel + '/' + s7.ctrlT + '/' + s7.erosion.toFixed(2));
+  ok('死机后可直接选六层静止：启层 +4% 并实时按熟练度扣侵蚀（无免费控制盾，时间暂停可充裕操作）', s7.eyeLevel === 6 && s7.ctrlT === 0 && Math.abs(s7.erosion - (12 + 4 + E.eyeDrain(s7, 6) * 0.5)) < 0.25, s7.eyeLevel + '/' + s7.ctrlT + '/' + s7.erosion.toFixed(2));
   const eroSame = s7.erosion;
   E.openEyeAt(s7, 6, ui);
   ok('轮盘再次确认同一个已开的 6 层不会重复扣启层侵蚀', Math.abs(s7.erosion - eroSame) < 0.01, String(s7.erosion));
@@ -2465,9 +2467,9 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     deltas.push(+(s.erosion - 12).toFixed(2));
   }
   ok('实测睁眼 1 秒：一档 +3.6 / 二档 +6.0 / 三档 +9.5——层数不同，涨得不一样', Math.abs(deltas[0] - expect[0]) < 0.08 && Math.abs(deltas[1] - expect[1]) < 0.1 && Math.abs(deltas[2] - expect[2]) < 0.14, deltas.join(' / '));
-  // 八层死机上限驭鬼者开低层鬼眼极省侵蚀（还原原著：1层≈0.25/秒，2层≈0.72/秒，高层仍保持重压）
+  // 八层死机上限驭鬼者开低层鬼眼极省侵蚀，且 6~8 层亦有充裕操作窗口（1层≈0.25/s < 3层≈2.0/s < 6层≈4.7/s < 8层≈11/s）
   const sF = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true });
-  ok('八层上限开低层极省侵蚀（1层≈0.25/秒 < 3层≈2.0/秒 < 8层 22/秒），符合原著熟练压制', E.eyeDrain(sF, 1) < 0.30 && E.eyeDrain(sF, 2) < 0.80 && E.eyeDrain(sF, 3) > E.eyeDrain(sF, 1) && E.eyeDrain(sF, 8) >= 20, E.eyeDrain(sF, 1).toFixed(2) + ' / ' + E.eyeDrain(sF, 3).toFixed(2) + ' / ' + E.eyeDrain(sF, 8).toFixed(2));
+  ok('八层上限全档侵蚀曲线平滑递增（1层≈0.25/s < 3层≈2.0/s < 6层≈4.7/s < 8层≈11/s），低层无负担、高层够操作', E.eyeDrain(sF, 1) < 0.30 && E.eyeDrain(sF, 2) < 0.80 && E.eyeDrain(sF, 3) > E.eyeDrain(sF, 1) && E.eyeDrain(sF, 6) < 6.0 && E.eyeDrain(sF, 8) > 9.0, E.eyeDrain(sF, 1).toFixed(2) + ' / ' + E.eyeDrain(sF, 3).toFixed(2) + ' / ' + E.eyeDrain(sF, 6).toFixed(2) + ' / ' + E.eyeDrain(sF, 8).toFixed(2));
   // 难度系数也乘进去
   const byDiff = ['C', 'B', 'A', 'S'].map(d => +E.eyeDrain(newStateRaw('ying', seedPlan, { daylight: false, domain: false }, d), 1).toFixed(2));
   ok('同一档在不同难度扣得不一样（C 3.06 / B 3.6 / A 4.14 / S 4.68）', byDiff.join(',') === '3.06,3.6,4.14,4.68', byDiff.join(','));
@@ -2480,7 +2482,7 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     s.erosion = 12;
     E.openEyeAt(s, 6, ui);
     for (let i = 0; i < 60; i++) E.tick(s, 1 / 60, ctx, ui);    // 睁眼 1 秒
-    ok('六层：无免费控制盾，启层 +10% 后实时每秒 +26 侵蚀', s.ctrlT === 0 && Math.abs((s.erosion - 12) - 36) < 0.8, '12 → ' + s.erosion.toFixed(2));
+    ok('六层：无免费控制盾，启层 +4% 后实时按熟练度扣侵蚀', s.ctrlT === 0 && Math.abs((s.erosion - 12) - (4 + E.eyeDrain(s, 6))) < 0.5, '12 → ' + s.erosion.toFixed(2));
   }
 }
 

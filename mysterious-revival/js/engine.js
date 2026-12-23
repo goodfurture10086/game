@@ -25,14 +25,15 @@ MR.ENGINE = (function () {
   var LEVEL6_T = 3.0;
   var LEVEL7_T = 3.6;
   var LEVEL8_T = 4.2;
-  var EYE_LOCK7 = 10;     // 用了七层「重启自身」之后：鬼眼要闭 10 秒才能再睁
+  var EYE_LOCK7 = 8;      // 用了七层「重启自身」之后：鬼眼要闭 8 秒才能再睁
   var EYE_LOCK5 = EYE_LOCK7; // 兼容别名
-  var EYE_LOCK8 = 18;     // 用了八层「大范围重启」之后：鬼眼要闭 18 秒才能再睁
-  var SELF_REWIND_COSTS = [16, 28, 42]; // 七层重启自身递增侵蚀代价（每局至多 3 次）
+  var EYE_LOCK8 = 15;     // 用了八层「大范围重启」之后：鬼眼要闭 15 秒才能再睁
+  var SELF_REWIND_COSTS = [16, 28, 42]; // 七层重启自身完成后自身侵蚀归位目标（16% / 28% / 42%，每局至多 3 次）
   var SELF_REWIND_MAX = SELF_REWIND_COSTS.length;
-  var BIG_REWIND_COST = 24;   // 八层大范围重启固定附加侵蚀代价
-  var STATIC_OPEN_COST = 10;  // 启开六层静止鬼域瞬间附加侵蚀代价
-  var STATIC_RESIST_T = 2.0;  // A/S 级厉鬼挣脱六层静止鬼域所需秒数
+  var BIG_REWIND_COST = 24;   // 八层大范围重启完成后自身侵蚀归位 24%
+  var STATIC_OPEN_COST = 4;   // 启开六层静止鬼域瞬间附加侵蚀代价（降为 4%，给玩家充裕时间操作与衔接七/八层）
+  var STATIC_RESIST_T = 5.5;  // A 级厉鬼挣脱六层静止鬼域所需秒数（S 级 4.5 秒，足够操作钉死/装盒或按 R 重启）
+  function staticResistLimit(state) { return (state && state.diff === 'S') ? 4.5 : STATIC_RESIST_T; }
 
   // ---------- 数值 ----------
   var REGEN = 0.45;
@@ -94,12 +95,12 @@ MR.ENGINE = (function () {
     if (!l) return 0;
     var maxLv = (state && state.eyeMax) || 3;
     var masteryK = 1;
-    if (maxLv >= 5 && a >= 1 && a <= 5) {
+    if (maxLv >= 5 && a >= 1 && a <= 8) {
       var M = {
-        5: [0, 0.52, 0.68, 0.85, 0.95, 1.0],
-        6: [0, 0.35, 0.50, 0.70, 0.85, 0.95],
-        7: [0, 0.22, 0.36, 0.55, 0.74, 0.88],
-        8: [0, 0.14, 0.24, 0.42, 0.62, 0.82]
+        5: [0, 0.52, 0.68, 0.85, 0.95, 1.0,  1.0,  1.0,  1.0],
+        6: [0, 0.35, 0.50, 0.70, 0.85, 0.95, 0.62, 1.0,  1.0],
+        7: [0, 0.22, 0.36, 0.55, 0.74, 0.85, 0.48, 0.58, 1.0],
+        8: [0, 0.14, 0.24, 0.42, 0.62, 0.76, 0.36, 0.44, 0.50]
       }[Math.min(8, maxLv)];
       if (M && M[a] != null) masteryK = M[a];
     }
@@ -1060,8 +1061,10 @@ MR.ENGINE = (function () {
         }
       }
       if (state.hist) for (var hh = 0; hh < state.hist.length; hh++) state.hist[hh].t -= 60;
+      state.hp = 100;
       state.musicT = 0; state.flags.rewound = true;     // 重启化解八音盒的必死诅咒
-      state.erosion = Math.min(100, state.erosion + BIG_REWIND_COST);
+      // 八层大范围重启把自身连同区域一起倒回：清除叠层期间累积的巨额侵蚀，归位至干净基准 24%（绝不残留 70~90%）
+      state.erosion = BIG_REWIND_COST;
       state.ctrlT = 0; state.ctrlLv = 0; state.staticT = 0; state.flags.staticBroke = false;
       state.eyeLockT = EYE_LOCK8;
       state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0;
@@ -1072,40 +1075,36 @@ MR.ENGINE = (function () {
       if (state.diff === 'S' && g && g.mode !== 'vanish') {
         g.calmT = 0;
         startHunt(state, ctx, ui, HUNT_TIME);
-        if (ui && ui.toast) ui.toast('S 级厉鬼抗住了大范围重启的抹除，直接锁定了你的位置！');
+        if (ui && ui.toast) ui.toast('S 级厉鬼抗住了大范围重启的抹除，直接锁定了你的位置！（自身侵蚀归位 ' + BIG_REWIND_COST + '%）');
       } else if (ui && ui.toast) {
-        ui.toast('八层鬼域·大范围重启：区域退回六十秒前，厉鬼与残物同步还原（侵蚀 +' + BIG_REWIND_COST + '%）。');
+        ui.toast('八层鬼域·大范围重启：区域退回六十秒前，自身侵蚀归位 ' + BIG_REWIND_COST + '%（厉鬼与残物同步还原，消耗品不返还）。');
       }
-      guardErosionDeath(state, 'revive', ui, {});
       return true;
     }
     var usedCnt = state.flags.selfRewindCount || 0;
     if (usedCnt < SELF_REWIND_MAX) {
-      var cost5 = SELF_REWIND_COSTS[usedCnt] || 42;
+      var targetEro = SELF_REWIND_COSTS[usedCnt] || 42;
       state.flags.selfRewindCount = usedCnt + 1;
       state.flags.used5 = state.flags.selfRewindCount >= SELF_REWIND_MAX;
       state.flags.used7 = state.flags.used5;
-      // 仅重启自身：位置与伤势回到「睁眼那一刻」（无记录则退 8 秒快照）
+      // 仅重启自身：位置回到「睁眼那一刻」（无记录则退 8 秒快照），伤势满血复原，且清掉爬到 7 层烧掉的侵蚀，精准归位至 16% / 28% / 42%
       var sn5 = state.flags.eyeStart || histAt(state, 8);
       if (sn5) {
-        if (sn5.hp) state.hp = Math.max(state.hp || 0, Math.min(100, sn5.hp));
         if (typeof sn5.x === 'number' && !ctx.blocked(sn5.x, sn5.y, 7)) { ctx.player.x = sn5.x; ctx.player.y = sn5.y; }
         if (typeof sn5.aim === 'number') state.aim = sn5.aim;
-      } else {
-        state.hp = Math.max(state.hp || 0, 100);
       }
+      state.hp = 100;
       // 清除加诸于自身的诅咒与点名/拍肩/直视锁定；绝不触碰鬼的位置、肢解/定身状态、世界时间、活人或已耗道具
       if (g) { g.patOn = false; g.callOn = false; g.watchT = 0; }
       state.musicT = 0; state.flags.rewound = true;
-      state.erosion = Math.min(100, state.erosion + cost5);
+      state.erosion = targetEro;
       state.ctrlT = 0; state.ctrlLv = 0; state.staticT = 0; state.flags.staticBroke = false;
       state.eyeLockT = EYE_LOCK7;
       state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0;
       if (ui && ui.sfx) ui.sfx('eye_off');
       if (ui && ui.flash) ui.flash('gold');
       ui.shake(3, 0.3);
-      if (ui && ui.toast) ui.toast('七层鬼域·重启自身（' + state.flags.selfRewindCount + '/' + SELF_REWIND_MAX + '）：伤势与位置已倒回，消耗品不返还（侵蚀 +' + cost5 + '%）。');
-      guardErosionDeath(state, 'revive', ui, {});
+      if (ui && ui.toast) ui.toast('七层鬼域·重启自身（' + state.flags.selfRewindCount + '/' + SELF_REWIND_MAX + '）：伤势与位置已倒回，自身侵蚀归位 ' + targetEro + '%（消耗品不返还）。');
       return true;
     }
     return false;
@@ -2639,12 +2638,12 @@ MR.ENGINE = (function () {
       state.erosion = Math.max(MIN_EROSION, state.erosion - REGEN * dt);
     }
     if (state.eyeLevel < 6) { state.staticT = 0; state.flags.staticBroke = false; }
-    // 六层起「静止鬼域」：C/B 级完全静止；A/S 级仅大幅迟滞（0.18×），满 2 秒强行破开静止并反噬追杀
+    // 六层起「静止鬼域」：C/B 级完全静止；A/S 级大幅迟滞（0.18×），A 级 5.5 秒 / S 级 4.5 秒后强行破开静止并反噬追杀
     var highDiff = cfgDiffLv(state.diff) >= 3;
     var eyeStatic = state.eyeLevel >= 6 && !state.flags.staticBroke;
     if (eyeStatic && highDiff) {
       state.staticT = (state.staticT || 0) + dt;
-      if (state.staticT >= STATIC_RESIST_T) {
+      if (state.staticT >= staticResistLimit(state)) {
         state.flags.staticBroke = true;
         eyeStatic = false;
         state.erosion = Math.min(100, state.erosion + 10);
@@ -3409,7 +3408,7 @@ MR.ENGINE = (function () {
     rewardFor: rewardFor, makeEnv: makeEnv, briefFor: briefFor,
     LEVEL4_T: LEVEL4_T, LEVEL5_T: LEVEL5_T, LEVEL6_T: LEVEL6_T, LEVEL7_T: LEVEL7_T, LEVEL8_T: LEVEL8_T,
     EYE_LOCK5: EYE_LOCK5, EYE_LOCK7: EYE_LOCK7, EYE_LOCK8: EYE_LOCK8, EYE_CTRL_T: EYE_CTRL_T,
-    SELF_REWIND_COSTS: SELF_REWIND_COSTS, SELF_REWIND_MAX: SELF_REWIND_MAX, BIG_REWIND_COST: BIG_REWIND_COST, STATIC_OPEN_COST: STATIC_OPEN_COST, STATIC_RESIST_T: STATIC_RESIST_T,
+    SELF_REWIND_COSTS: SELF_REWIND_COSTS, SELF_REWIND_MAX: SELF_REWIND_MAX, BIG_REWIND_COST: BIG_REWIND_COST, STATIC_OPEN_COST: STATIC_OPEN_COST, STATIC_RESIST_T: STATIC_RESIST_T, staticResistLimit: staticResistLimit,
     NAIL_RANGE: NAIL_RANGE, BOX_RANGE: BOX_RANGE, S_PIN_BREAK: S_PIN_BREAK,
     tryRewind: tryRewind,
     NPCS: NPCS, NPC_POOL: NPC_POOL, NPC_COUNT: NPC_COUNT, NPC_DEAD: NPC_DEAD, CORPSE_LINES: CORPSE_LINES, NPC_BARKS: NPC_BARKS, makeNpcPlan: makeNpcPlan,

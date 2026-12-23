@@ -104,7 +104,10 @@
   var menuOpen = false, menuIdx = 0, tasksOpen = false, profileOpen = false, briefOpen = false, casesOpen = false, itemsOpen = false;
   var taskIdx = 0, currentTask = null, hubIdx = 0;     // 任务列表：选中的单子 / 正在做的单子
   var shopMsg = '';
-  var runExtra = {};                        // 这一趟从仓库带进来的东西（没用完的按这个数退回仓库，总部白送的那份不进仓库）
+  var runExtra = {};                        // 这一趟从仓库带进来的东西（没用完的按消耗差额回写仓库；老旧柴刀永久不消耗）
+  var PERM_ITEMS = { knife: true };         // 永久灵异武器：不会消耗、不占副本消耗品携带上限
+  var GRADE_CARRY = { C: 6, B: 4, A: 3, S: 2 }; // 副本难度越高，允许带入的仓库消耗品上限越严
+  var runLoadout = null, runLoadoutGrade = '';
   var debugFreeze = false;
   var mcAcc = 0;
   var igniteT = -1, candleWas = false, ruleTimer = 0;
@@ -593,7 +596,86 @@
     if (elCasesProfile) elCasesProfile.innerHTML = '<span>杨间</span> · 功勋 <b>' + (profile.pts || 0) + '</b> · 出勤 ' + (profile.runs || 0) + ' 次 · 鬼眼' + eyeStateLabel();
     renderCaseDetail();
   }
+  function defaultLoadoutFor(grade) {
+    var cap = GRADE_CARRY[grade] || 4;
+    var inv = profile.inv || {};
+    var out = {}, used = 0;
+    if ((inv.knife || 0) > 0) out.knife = 1;
+    var specialOrder = ['music', 'porcelain', 'mirror', 'charm', 'doll', 'white', 'cloak', 'skin', 'coin', 'incense'];
+    for (var i = 0; i < specialOrder.length && used < cap; i++) {
+      var k = specialOrder[i];
+      if ((inv[k] || 0) > 0) { out[k] = 1; used++; }
+    }
+    var fillOrder = ['candle', 'nail', 'box', 'charm', 'mirror', 'porcelain', 'doll', 'music', 'white', 'cloak', 'coin', 'skin', 'incense'];
+    for (var j = 0; j < fillOrder.length && used < cap; j++) {
+      var fk = fillOrder[j];
+      var have = inv[fk] || 0, cur = out[fk] || 0;
+      if (have <= cur) continue;
+      var take = Math.min(have - cur, cap - used);
+      out[fk] = cur + take; used += take;
+    }
+    return out;
+  }
+  function loadoutConsumableCount(lo) {
+    var sum = 0;
+    for (var k in lo) if (!PERM_ITEMS[k] && lo[k] > 0) sum += lo[k];
+    return sum;
+  }
+  function ensureLoadoutFor(grade) {
+    var cap = GRADE_CARRY[grade] || 4;
+    var inv = profile.inv || {};
+    if (!runLoadout || runLoadoutGrade !== grade) {
+      runLoadout = defaultLoadoutFor(grade);
+      runLoadoutGrade = grade;
+      return runLoadout;
+    }
+    if (PERM_ITEMS.knife) runLoadout.knife = ((inv.knife || 0) > 0 && runLoadout.knife !== 0) ? 1 : 0;
+    var sum = 0;
+    for (var k in runLoadout) {
+      if (PERM_ITEMS[k]) continue;
+      var v = Math.max(0, Math.min(inv[k] || 0, runLoadout[k] | 0));
+      if (sum + v > cap) v = Math.max(0, cap - sum);
+      runLoadout[k] = v; sum += v;
+    }
+    return runLoadout;
+  }
+  function renderLoadoutHtml(grade) {
+    var cap = GRADE_CARRY[grade] || 4;
+    var inv = profile.inv || {};
+    var lo = ensureLoadoutFor(grade);
+    var used = loadoutConsumableCount(lo);
+    var h = '<div class="detail-loadout">';
+    h += '<div class="lo-head"><div><b>出勤配装</b> · 消耗品限带 <em class="' + (used >= cap ? 'full' : '') + '">' + used + '/' + cap + '</em> 件 <span>（难度限额：C6 / B4 / A3 / S2）</span></div>' +
+      '<div class="lo-acts"><button type="button" data-lo-auto="1">推荐</button><button type="button" data-lo-clear="1">清空</button></div></div>';
+    h += '<div class="lo-sub">总部默认配发：红鬼烛×1、棺材钉×1、黄金盒×1（不占限额）</div>';
+    var hasKnife = (inv.knife || 0) > 0;
+    h += '<div class="lo-perm">' +
+      '<span><b>老旧柴刀</b> <em>永久灵异武器 · 挥砍不消耗 · 不占消耗品名额</em></span>' +
+      (hasKnife
+        ? '<button type="button" class="' + (lo.knife ? 'on' : '') + '" data-lo-knife="1">' + (lo.knife ? '✓ 已随身携带' : '点击携带') + '</button>'
+        : '<span class="lo-none">未拥有（可于个人物品兑换）</span>') +
+      '</div>';
+    var rows = '';
+    for (var k in ITEM_NAMES) {
+      if (PERM_ITEMS[k]) continue;
+      var stock = inv[k] || 0;
+      if (stock <= 0) continue;
+      var cur = lo[k] || 0;
+      var canAdd = cur < stock && used < cap;
+      rows += '<div class="lo-item' + (cur > 0 ? ' active' : '') + '">' +
+        '<span class="lo-name">' + esc(ITEM_NAMES[k]) + ' <i>库×' + stock + '</i></span>' +
+        '<span class="lo-ctrl">' +
+          '<button type="button" data-lo-dec="' + esc(k) + '"' + (cur <= 0 ? ' disabled' : '') + '>−</button>' +
+          '<b>' + cur + '</b>' +
+          '<button type="button" data-lo-inc="' + esc(k) + '"' + (!canAdd ? ' disabled' : '') + '>+</button>' +
+        '</span></div>';
+    }
+    h += rows ? ('<div class="lo-grid">' + rows + '</div>') : '<div class="lo-empty">仓库暂无额外消耗品（可在主菜单「个人物品」用功勋兑换）。</div>';
+    h += '</div>';
+    return h;
+  }
   function renderCaseDetail() {
+    var prevScroll = elCaseDetail ? elCaseDetail.scrollTop : 0;
     var t = profile.tasks[taskIdx];
     if (!t) { elCaseDetail.innerHTML = '<div class="detail-empty">卷宗是空的。点右上角「刷新副本」重新下发。</div>'; if (elCaseGo) elCaseGo.disabled = true; return; }
     var ti = E.TASK_INFO[t.mission] || E.TASK_INFO.seal;
@@ -607,6 +689,7 @@
     html += '<div class="detail-head"><span class="detail-grade g-' + esc(t.grade) + '">' + esc(t.grade) + '</span><div><div class="detail-title">' + esc(ti.name) + '事件 · ' + esc(t.sceneName || '福仁商场') + '</div><div class="detail-code">' + esc(t.code) + '</div></div></div>';
     html += '<div class="detail-tags">' + caseTagsHtml(t) + '</div>';
     html += '<div class="detail-desc">' + esc(t.desc) + '</div>';
+    html += renderLoadoutHtml(t.grade);
     html += '<div class="detail-reward"><div class="detail-kicker">完成酬劳 · 总部结算</div><div class="detail-reward-item"><b>功勋 ' + t.reward.pts + '</b>' + (rewardItems || '<span>无额外物品</span>') + '</div>' +
       (t.reward.note ? '<div class="detail-note">' + esc(t.reward.note) + (t.grade === 'A' || t.grade === 'S' ? ' · 含高难悬赏加成' : '') + '</div>' : '') + '</div>';
     if (t.ghostCount > 1 || t.grade === 'A' || t.grade === 'S') html += '<div class="detail-warn">高风险：带够棺材钉与黄金盒。群鬼副本总部会额外配发关押耗材；每收押一只，下一只会立刻醒来。</div>';
@@ -619,6 +702,7 @@
       '</div>';
     html += '<div class="detail-note">现场散落着与厉鬼规矩相合的旧物：踩近、直视、弄出声响或伸手去碰，都可能立刻招来它。看清了再去碰。</div>';
     elCaseDetail.innerHTML = html;
+    elCaseDetail.scrollTop = prevScroll;
     if (elCaseGo) {
       elCaseGo.disabled = done;
       elCaseGo.textContent = done ? '这单已结案' : '接单出发 · 进入' + (t.sceneName || '封锁区');
@@ -627,6 +711,12 @@
   function tryBuyItem(k) {
     var cost = ITEM_SHOP_COST[k];
     if (!cost || !ITEM_NAMES[k]) return;
+    if (PERM_ITEMS[k] && profile.inv && (profile.inv[k] || 0) > 0) {
+      shopMsg = '【' + ITEM_NAMES[k] + '】为永久灵异武器，你已拥有，挥砍不消耗，无需重复申领。';
+      if (itemsOpen) renderItemsPage();
+      showToast('已永久拥有老旧柴刀，无需重复购买。');
+      return;
+    }
     if ((profile.pts || 0) < cost) {
       shopMsg = '功勋不够：兑换【' + ITEM_NAMES[k] + '】需 ' + cost + ' 功勋，当前 ' + (profile.pts || 0) + '。';
       if (itemsOpen) renderItemsPage();
@@ -656,17 +746,24 @@
     if (!elItemsBody) return;
     var prevScroll = elItemsBody.scrollTop, keepBuyFocus = !!(document.activeElement && document.activeElement.id === 'buy-deadlock');
     var baseGo = { candle: 1, nail: 1, box: 1 };
-    var html = '<div class="inv-section"><h3>出勤规则</h3><div class="inv-item ready" style="grid-column:1/-1"><div class="inv-desc">仓库里的东西出勤时全部带上，没用完的退回；<b>红鬼烛×1、棺材钉×1、黄金盒×1</b> 由总部默认配发，不占仓库。高难群鬼单还会额外配发备用关押耗材。</div></div></div>';
+    var html = '<div class="inv-section"><h3>出勤与配装规则</h3><div class="inv-item ready" style="grid-column:1/-1"><div class="inv-desc">出发前可在卷宗详情里自由勾选本局要带入的仓库道具；<b>副本难度越高，消耗品限带数量越严（C 级 6 件 / B 级 4 件 / A 级 3 件 / S 级 2 件）</b>，未用完的消耗品结算自动归还仓库。<br><b>老旧柴刀</b>为永久灵异武器，挥砍不消耗、不占消耗品携带名额；<b>红鬼烛×1、棺材钉×1、黄金盒×1</b> 由总部基础配发。</div></div></div>';
     html += '<div class="inv-section"><h3>仓库物品（' + (Object.keys(ITEM_NAMES).filter(function (k) { return (profile.inv && profile.inv[k]) > 0; }).length) + ' 种有库存）</h3><div class="inv-grid">';
     for (var k in ITEM_NAMES) {
       var n = (profile.inv && profile.inv[k]) || 0;
+      var isPerm = !!PERM_ITEMS[k];
       var total = n + (baseGo[k] || 0);
       var scost = ITEM_SHOP_COST[k] || 0;
+      var cntTxt = isPerm ? (n > 0 ? '永久持有 · 挥砍不消耗' : '未拥有') : ('仓库 ×' + n + (baseGo[k] ? '　·　出勤配发 ×' + baseGo[k] : ''));
+      var buyBtn = '';
+      if (scost) {
+        if (isPerm && n > 0) buyBtn = '<div class="inv-shop" style="margin-top:6px"><button type="button" class="disabled" disabled>已永久持有</button></div>';
+        else buyBtn = '<div class="inv-shop" style="margin-top:6px"><button type="button" data-buy="' + esc(k) + '">' + scost + ' 功勋 · 申领 ×1</button></div>';
+      }
       html += '<div class="inv-item ' + (total > 0 ? 'ready' : 'zero') + '">' +
         '<div class="inv-name">' + esc(ITEM_NAMES[k]) + '</div>' +
-        '<div class="inv-count">仓库 ×' + n + (baseGo[k] ? '　·　出勤配发 ×' + baseGo[k] : '') + '</div>' +
+        '<div class="inv-count">' + cntTxt + '</div>' +
         '<div class="inv-desc">' + esc(ITEM_DESC[k] || '') + '</div>' +
-        (scost ? '<div class="inv-shop" style="margin-top:6px"><button type="button" data-buy="' + esc(k) + '">' + scost + ' 功勋 · 申领 ×1</button></div>' : '') +
+        buyBtn +
         '</div>';
     }
     html += '</div></div>';
@@ -862,8 +959,11 @@
   function commitRunInventory(runState, carried) {
     if (!profile.inv) profile.inv = {};
     for (var bk in ITEM_NAMES) {
-      if (!carried || !(carried[bk] > 0)) continue;   // 这趟没带进去的（比如超出携带上限留在仓库的）原样不动
-      profile.inv[bk] = returnableCount(runState, carried, bk);
+      if (PERM_ITEMS[bk]) continue;                  // 老旧柴刀等永久武器永不消耗、不扣库存
+      if (!carried || !(carried[bk] > 0)) continue;  // 留在仓库未带入的库存原样不动
+      var ret = returnableCount(runState, carried, bk);
+      var used = Math.max(0, carried[bk] - ret);
+      profile.inv[bk] = Math.max(0, (profile.inv[bk] || 0) - used);
     }
   }
   function releaseRunInventory() {
@@ -953,33 +1053,16 @@
     resetWorldEnts();
     worldSeed = world.seed;
     staticC = null;
-    // 仓库带入：老旧柴刀作为永久可重复使用的灵异武器，只要仓库里有就必带（不占消耗品名额）；
-    // 其余道具优先各带 1 件不同种类的特殊灵异物品，再由红鬼烛/棺材钉/黄金盒补足剩余名额，避免备用蜡烛挤掉柴刀和八音盒！
-    var GRADE_CARRY = { C: 10, B: 8, A: 7, S: 6 };
-    var carryMax = GRADE_CARRY[diff] || 8;
-    var extra = {}, carryN = 0;
-    if (profile.inv && (profile.inv.knife || 0) > 0) extra.knife = 1;
-    var specialOrder = ['music', 'porcelain', 'mirror', 'charm', 'doll', 'white', 'cloak', 'skin', 'coin', 'incense'];
-    for (var sk0 = 0; sk0 < specialOrder.length && carryN < carryMax; sk0++) {
-      var sik0 = specialOrder[sk0];
-      if (((profile.inv && profile.inv[sik0]) || 0) > 0) {
-        extra[sik0] = 1; carryN++;
-      }
-    }
-    var baseOrder = ['candle', 'nail', 'box', 'charm', 'mirror', 'porcelain', 'doll', 'music', 'white', 'cloak', 'coin', 'skin', 'incense'];
-    for (var ck0 = 0; ck0 < baseOrder.length && carryN < carryMax; ck0++) {
-      var ik0 = baseOrder[ck0];
-      var have0 = (profile.inv && profile.inv[ik0]) || 0;
-      var already0 = extra[ik0] || 0;
-      if (have0 <= already0) continue;
-      var take0 = Math.min(have0 - already0, carryMax - carryN);
-      extra[ik0] = already0 + take0; carryN += take0;
-    }
+    // 读取玩家在出勤配装里勾选的携带方案（受当前副本难度消耗品限额约束：C 6 / B 4 / A 3 / S 2；老旧柴刀为永久武器不占消耗品名额）
+    var carryMax = GRADE_CARRY[diff] || 4;
+    var loSel = ensureLoadoutFor(diff);
+    var extra = {};
+    for (var lki in loSel) if (loSel[lki] > 0) extra[lki] = loSel[lki];
     runExtra = extra;
     state = E.newState(kind, plan, env, diff, extra, { eyeMax: eyeMaxNow(), fused: eyeMaxNow() >= 4, ghostKinds: ghostKinds });
     var ex = [];
-    for (var ek2 in extra) if (extra[ek2] > 0 && ITEM_NAMES[ek2]) ex.push(ITEM_NAMES[ek2] + '×' + extra[ek2]);
-    state.brief.push('「这单是 ' + diff + ' 级：除随身柴刀外最多从仓库带 ' + carryMax + ' 件消耗品。' + (ex.length ? '已携带：' + ex.join('、') + '。」' : '仓库里暂无额外携带。」'));
+    for (var ek2 in extra) if (extra[ek2] > 0 && ITEM_NAMES[ek2]) ex.push(ITEM_NAMES[ek2] + (PERM_ITEMS[ek2] ? '（永久）' : ('×' + extra[ek2])));
+    state.brief.push('「这单是 ' + diff + ' 级：消耗品限带 ' + carryMax + ' 件（C6 / B4 / A3 / S2，柴刀不占名额）。' + (ex.length ? '本局携带：' + ex.join('、') + '。」' : '未额外携带仓库消耗品。」'));
     fadeT = 1.1; prints.length = 0; bloods.length = 0; flyTexts.length = 0;
     ents = world.ents.map(function (e) { return Object.assign({}, e); });
     var runOmens = buildRunOmens(state.ghostKinds, world.seed);
@@ -1493,9 +1576,9 @@
     var calmGhost = (gg.mode === 'stalk' || gg.mode === 'idle' || gg.mode === 'attack' || gg.mode === 'hunt' || gg.mode === 'hidden');
     var selfUsedN = (state.flags && state.flags.selfRewindCount) || 0;
     if (state.eyeLevel >= 8 && !(state.flags && state.flags.used8)) {
-      gHint = 'R  大范围重启（整片区域退回 60 秒前 · 侵蚀 +' + E.BIG_REWIND_COST + '% · 厉鬼同步还原）';
+      gHint = 'R  大范围重启（整片区域退回 60 秒前 · 自身侵蚀归位 ' + E.BIG_REWIND_COST + '% · 厉鬼同步还原）';
     } else if (state.eyeLevel >= 7 && selfUsedN < E.SELF_REWIND_MAX) {
-      gHint = 'R  重启自身（仅复原自身伤势与位置 · 侵蚀 +' + (E.SELF_REWIND_COSTS[selfUsedN] || 42) + '% · 剩 ' + (E.SELF_REWIND_MAX - selfUsedN) + ' 次）';
+      gHint = 'R  重启自身（满血倒回位置 · 自身侵蚀归位 ' + (E.SELF_REWIND_COSTS[selfUsedN] || 42) + '% · 剩 ' + (E.SELF_REWIND_MAX - selfUsedN) + ' 次）';
     } else if (state.knifeEquipped) {
       var nearMed = false;
       if (state.ghostTrail && state.ghostTrail.length && player) {
@@ -2206,6 +2289,34 @@
     }
     if (elCaseRefresh) elCaseRefresh.addEventListener('click', refreshTasks);
     if (elCaseBack) elCaseBack.addEventListener('click', closeCases);
+    if (elCaseDetail) elCaseDetail.addEventListener('click', function (ev) {
+      var t = profile.tasks && profile.tasks[taskIdx]; if (!t) return;
+      var lo = ensureLoadoutFor(t.grade);
+      var cap = GRADE_CARRY[t.grade] || 4;
+      var inv = profile.inv || {};
+      var bAuto = ev.target && ev.target.closest ? ev.target.closest('[data-lo-auto]') : null;
+      if (bAuto) { runLoadout = defaultLoadoutFor(t.grade); runLoadoutGrade = t.grade; A.play('ui_tick'); renderCaseDetail(); return; }
+      var bClr = ev.target && ev.target.closest ? ev.target.closest('[data-lo-clear]') : null;
+      if (bClr) { runLoadout = { knife: lo.knife ? 1 : 0 }; runLoadoutGrade = t.grade; A.play('ui_tick'); renderCaseDetail(); return; }
+      var bKn = ev.target && ev.target.closest ? ev.target.closest('[data-lo-knife]') : null;
+      if (bKn && (inv.knife || 0) > 0) { lo.knife = lo.knife ? 0 : 1; A.play('ui_tick'); renderCaseDetail(); return; }
+      var bInc = ev.target && ev.target.closest ? ev.target.closest('[data-lo-inc]') : null;
+      if (bInc) {
+        var k1 = bInc.getAttribute('data-lo-inc');
+        if (k1 && !PERM_ITEMS[k1] && (lo[k1] || 0) < (inv[k1] || 0) && loadoutConsumableCount(lo) < cap) {
+          lo[k1] = (lo[k1] || 0) + 1; A.play('ui_tick'); renderCaseDetail();
+        }
+        return;
+      }
+      var bDec = ev.target && ev.target.closest ? ev.target.closest('[data-lo-dec]') : null;
+      if (bDec) {
+        var k2 = bDec.getAttribute('data-lo-dec');
+        if (k2 && !PERM_ITEMS[k2] && (lo[k2] || 0) > 0) {
+          lo[k2] = (lo[k2] || 0) - 1; A.play('ui_tick'); renderCaseDetail();
+        }
+        return;
+      }
+    });
     if (elCaseGo) elCaseGo.addEventListener('click', function () {
       if (elCaseGo.disabled) return;
       startTask(taskIdx);
@@ -2281,7 +2392,8 @@
     var active = !!(state && !state.ended && state.eyeLevel >= 6 && !(state.flags && state.flags.staticBroke));
     if (active) {
       var highD = state.diff === 'A' || state.diff === 'S';
-      var tickN = highD ? Math.ceil(Math.max(0.01, E.STATIC_RESIST_T - (state.staticT || 0))) : Math.floor(time);
+      var limR = E.staticResistLimit ? E.staticResistLimit(state) : (E.STATIC_RESIST_T || 5.5);
+      var tickN = highD ? Math.ceil(Math.max(0.01, limR - (state.staticT || 0))) : Math.floor(time);
       if (!clockWasCtrl) { A.play('clock_start'); clockLastTick = null; }
       if (clockLastTick !== tickN) {
         if (highD && tickN <= 1) A.play('clock_tick_final');

@@ -1534,6 +1534,54 @@ bar.hp.danger i { background: linear-gradient(90deg, #7a1f1f, #e0463a 60%, #ff9a
   line-height: 1.65; color: #e2a597; background: rgba(140, 36, 28, 0.18);
   border-left: 2px solid #b5483a;
 }
+#case-detail .detail-loadout {
+  margin: .52em 0 .72em; padding: .62em .74em;
+  background: rgba(16, 20, 18, 0.86); border: 1px solid rgba(214, 169, 92, 0.34);
+}
+#case-detail .lo-head {
+  display: flex; justify-content: space-between; align-items: center; gap: .5em; flex-wrap: wrap;
+  font-size: .78em; color: #e6d7b4; margin-bottom: .32em;
+}
+#case-detail .lo-head b { color: #f2cf82; letter-spacing: .08em; }
+#case-detail .lo-head em { font-style: normal; font-weight: 700; color: #e8c778; }
+#case-detail .lo-head em.full { color: #f08a7c; }
+#case-detail .lo-head span { font-size: .88em; color: #9c927a; }
+#case-detail .lo-acts { display: flex; gap: .38em; }
+#case-detail .lo-acts button {
+  padding: .18em .62em; font: inherit; font-size: .88em; cursor: pointer;
+  color: #e4d4ad; background: rgba(214, 169, 92, 0.12); border: 1px solid rgba(214, 169, 92, 0.38);
+}
+#case-detail .lo-acts button:hover { background: rgba(214, 169, 92, 0.28); }
+#case-detail .lo-sub { font-size: .68em; color: #9c927a; margin-bottom: .42em; }
+#case-detail .lo-perm {
+  display: flex; justify-content: space-between; align-items: center; gap: .5em;
+  padding: .34em .52em; margin-bottom: .45em; font-size: .74em;
+  background: rgba(110, 28, 24, 0.22); border: 1px solid rgba(214, 96, 84, 0.38);
+}
+#case-detail .lo-perm b { color: #f3c8be; }
+#case-detail .lo-perm em { font-style: normal; color: #b9a49c; margin-left: .35em; font-size: .92em; }
+#case-detail .lo-perm button {
+  padding: .2em .66em; font: inherit; font-size: .92em; cursor: pointer;
+  color: #d4cab4; background: rgba(255,255,255,0.06); border: 1px solid rgba(214,169,92,0.34);
+}
+#case-detail .lo-perm button.on { background: #8c2622; border-color: #d9645a; color: #fff0ec; }
+#case-detail .lo-perm .lo-none { color: #8c8270; font-size: .9em; }
+#case-detail .lo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .32em .52em; }
+#case-detail .lo-item {
+  display: flex; justify-content: space-between; align-items: center; gap: .3em;
+  padding: .24em .44em; font-size: .73em; color: #bdb39b;
+  background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(214, 169, 92, 0.16);
+}
+#case-detail .lo-item.active { border-color: rgba(214, 169, 92, 0.56); background: rgba(214, 169, 92, 0.11); color: #f2e4c2; }
+#case-detail .lo-name i { font-style: normal; color: #8b826d; font-size: .9em; }
+#case-detail .lo-ctrl { display: inline-flex; align-items: center; gap: .32em; }
+#case-detail .lo-ctrl b { min-width: 1.2em; text-align: center; color: #f0d38c; }
+#case-detail .lo-ctrl button {
+  width: 1.65em; height: 1.55em; padding: 0; font: 700 1em monospace; cursor: pointer;
+  color: #ebdcb6; background: rgba(214, 169, 92, 0.14); border: 1px solid rgba(214, 169, 92, 0.36);
+}
+#case-detail .lo-ctrl button:disabled { opacity: .32; cursor: not-allowed; }
+#case-detail .lo-empty { font-size: .7em; color: #8b826d; padding: .2em 0; }
 #case-detail .detail-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: .8em; min-height: 16em; padding: 1em; text-align: center;

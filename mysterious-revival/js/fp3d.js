@@ -2053,6 +2053,32 @@ MR.FP3D = (function () {
       vctx.fillStyle = hpg; vctx.fillRect(0, 0, w, h);
       vctx.restore();
     }
+    // 六~八层静止鬼域实时倒计时 / 重启快捷提示条（让玩家清晰掌握剩余暂停时间）
+    if (st && st.eyeLevel >= 6 && !st.ended) {
+      var stBroke = !!(st.flags && st.flags.staticBroke);
+      var isHighS = st.diff === 'A' || st.diff === 'S';
+      var limS = (MR.ENGINE && MR.ENGINE.staticResistLimit) ? MR.ENGINE.staticResistLimit(st) : 5.5;
+      var remS = Math.max(0, limS - (st.staticT || 0));
+      var sy0 = st.musicT > 0 ? 44 : 14;
+      var sbw = 276, sbx = w / 2 - sbw / 2;
+      vctx.save();
+      vctx.fillStyle = 'rgba(14,8,10,0.78)'; vctx.fillRect(sbx, sy0, sbw, 26);
+      vctx.strokeStyle = stBroke ? 'rgba(235,78,68,0.85)' : 'rgba(236,192,110,0.78)'; vctx.lineWidth = 1; vctx.strokeRect(sbx, sy0, sbw, 26);
+      if (!stBroke && isHighS) {
+        var sFrac = Math.max(0, Math.min(1, remS / limS));
+        vctx.fillStyle = remS < 1.5 ? 'rgba(232,76,68,0.86)' : 'rgba(224,186,104,0.82)';
+        vctx.fillRect(sbx + 2, sy0 + 20, (sbw - 4) * sFrac, 4);
+      }
+      vctx.font = 'bold 11.5px "Songti SC","SimSun",serif'; vctx.textAlign = 'center';
+      vctx.fillStyle = stBroke ? '#ff9e92' : '#f5e4be';
+      var sLabel = stBroke
+        ? '！高难厉鬼已破开静止鬼域'
+        : (isHighS ? ('⏸ 静止鬼域压制中 · 剩 ' + remS.toFixed(1) + 's') : '⏸ 静止鬼域生效中 · 万物凝滞');
+      if (st.eyeLevel >= 8 && !(st.flags && st.flags.used8)) sLabel += ' · [R 大重启]';
+      else if (st.eyeLevel >= 7 && ((st.flags && st.flags.selfRewindCount) || 0) < ((MR.ENGINE && MR.ENGINE.SELF_REWIND_MAX) || 3)) sLabel += ' · [R 重启自身]';
+      vctx.fillText(sLabel, w / 2, sy0 + 14.5);
+      vctx.restore();
+    }
     // 黄金盒 0.75 秒扣盖蓄力环（按住 3 / 左键 / 右键时在准星中央实时走满）
     if (st && st.boxCharge > 0) {
       var bTot = (MR.ENGINE && MR.ENGINE.BOX_HOLD) || 0.75;
