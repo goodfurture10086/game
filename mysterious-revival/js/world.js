@@ -520,7 +520,7 @@ MR.WORLD = (function () {
         tplRoom(51, 5, 58, 13, 'fitting'); tplDoorV(59, 8);
         tplRoom(51, 22, 58, 30, 'warehouse'); tplDoorV(59, 25);
       } else if (tplId === 'subway') {
-        // 地铁：站厅（整条）+ 换乘通道 + 站台 + 隧道 + 四间站内小屋（上下两侧各开门）
+        // 地铁：站厅（整条）+ 换乘通道 + 站台 + 隧道 + 四间站内小屋 + 中央进站主通道
         tplRoom(2, 2, 61, 8, 'hall');                                        // 站厅
         carveR(2, 10, 61, 11);                                               // 换乘通道
         tplDoorH(9, 8); tplDoorH(9, 22); tplDoorH(9, 40); tplDoorH(9, 52);
@@ -528,27 +528,33 @@ MR.WORLD = (function () {
         tplDoorH(12, 8); tplDoorH(12, 22); tplDoorH(12, 40); tplDoorH(12, 52);
         tplRoom(2, 19, 61, 22, 'loom');                                      // 隧道
         tplDoorH(18, 8); tplDoorH(18, 22); tplDoorH(18, 40); tplDoorH(18, 52);
+        carveR(30, 23, 32, 31);                                              // 进站中通道（开局直望站台与隧道）
         tplRoom(5, 24, 16, 30, 'security'); tplDoorH(23, 10); tplDoorH(31, 10);
         tplRoom(18, 24, 28, 30, 'warehouse'); tplDoorH(23, 22);
         tplRoom(34, 24, 45, 30, 'jewel'); tplDoorH(23, 38);
         tplRoom(47, 24, 58, 30, 'electronics'); tplDoorH(23, 52); tplDoorH(31, 52);
       } else if (tplId === 'hotel') {
-        // 酒店：中央长走廊 + 两侧各 5 间客房（暗红地毯）
+        // 酒店：中央长走廊 + 南门大堂通道 + 两侧客房（暗红地毯）
         carveR(2, 16, 61, 18);
-        var hCols = [[5, 14, 9], [16, 25, 20], [27, 36, 31], [38, 47, 42], [49, 58, 53]];
-        for (var ht = 0; ht < hCols.length; ht++) {
-          tplRoom(hCols[ht][0], 5, hCols[ht][1], 14, 'shelf'); tplDoorH(15, hCols[ht][2]);
-          tplRoom(hCols[ht][0], 20, hCols[ht][1], 30, 'shelf'); tplDoorH(19, hCols[ht][2]);
+        carveR(30, 19, 32, 31);                                              // 酒店前厅主廊
+        var hColsTop = [[5, 14, 9], [16, 25, 20], [27, 36, 31], [38, 47, 42], [49, 58, 53]];
+        for (var ht = 0; ht < hColsTop.length; ht++) {
+          tplRoom(hColsTop[ht][0], 5, hColsTop[ht][1], 14, 'shelf'); tplDoorH(15, hColsTop[ht][2]);
+        }
+        var hColsBot = [[5, 14, 9], [16, 28, 22], [34, 46, 40], [49, 58, 53]];
+        for (var hb = 0; hb < hColsBot.length; hb++) {
+          tplRoom(hColsBot[hb][0], 20, hColsBot[hb][1], 30, 'shelf'); tplDoorH(19, hColsBot[hb][2]);
         }
       } else if (tplId === 'funeral') {
-        // 殡仪馆：中央横廊 + 上排告别厅/停尸间/骨灰堂 + 下排冷藏/化妆/值班/火化后廊
+        // 殡仪馆：中央横廊 + 南门仪仗通道 + 上排告别厅/停尸间/骨灰堂 + 下排冷藏/化妆/值班/火化后廊
         carveR(2, 16, 61, 18);
+        carveR(34, 19, 35, 31);                                              // 仪仗入口通道
         tplRoom(6, 5, 27, 14, 'hall'); tplDoorH(15, 16);
         tplRoom(30, 5, 44, 14, 'warehouse'); tplDoorH(15, 36);
         tplRoom(47, 5, 58, 14, 'jewel'); tplDoorH(15, 52);
         tplRoom(6, 20, 17, 30, 'warehouse'); tplDoorH(19, 11);
-        tplRoom(20, 20, 33, 30, 'fitting'); tplDoorH(19, 26);
-        tplRoom(36, 20, 46, 30, 'security'); tplDoorH(19, 41);
+        tplRoom(20, 20, 32, 30, 'fitting'); tplDoorH(19, 26);
+        tplRoom(37, 20, 46, 30, 'security'); tplDoorH(19, 41);
         tplRoom(49, 20, 58, 30, 'loom'); tplDoorH(19, 53);
       } else if (tplId === 'qizhong') {
         // 七中：中央楼梯廊 + 上下两条长走廊 + 三排教室（各 4 间）
@@ -761,7 +767,7 @@ MR.WORLD = (function () {
       EXIT = { x: millInfo.spawnX, y: 1052 };
       SPAWN = { x: millInfo.spawnX, y: 1024 };
     } else if (isTpl) {
-      var exCol = (tplId === 'mall') ? 32 : 31;
+      var exCol = (tplId === 'mall') ? 32 : (tplId === 'funeral' ? 34 : 31);
       EXIT = { x: exCol * T + T / 2, y: 1052 };
       SPAWN = { x: exCol * T + T / 2, y: 1024 };
     } else {
@@ -1092,8 +1098,21 @@ MR.WORLD = (function () {
       }
     }
 
-    // 场景装饰（不挡路，纯氛围）：长椅 / 垃圾桶 / 盆栽 / 购物车 / 立牌 / 地毯 / 纸屑 / 血迹 / 水渍 / 顶灯
-    var DECOR_KINDS = ['bench', 'trash', 'plant', 'cart', 'sign', 'rug', 'papers', 'blood', 'puddle', 'lamp', 'glass', 'poster', 'chain', 'tape', 'bloodtrail'];
+    // 场景装饰（按副本类型挑选专属道具池，让不同副本风格鲜明）
+    var SCENE_DECOR = {
+      hospital: ['bench', 'trash', 'papers', 'blood', 'puddle', 'lamp', 'glass', 'bloodtrail'],
+      hotel: ['rug', 'plant', 'lamp', 'papers', 'glass', 'blood', 'sign'],
+      school: ['bench', 'trash', 'papers', 'sign', 'lamp', 'poster', 'glass'],
+      qizhong: ['bench', 'trash', 'papers', 'sign', 'lamp', 'poster', 'blood'],
+      subway: ['bench', 'trash', 'sign', 'puddle', 'papers', 'lamp', 'tape'],
+      funeral: ['bench', 'plant', 'lamp', 'papers', 'blood', 'puddle', 'bloodtrail'],
+      huanggang: ['puddle', 'papers', 'blood', 'chain', 'plant', 'bloodtrail', 'lamp'],
+      gujie: ['sign', 'papers', 'blood', 'chain', 'lamp', 'poster', 'bloodtrail'],
+      community: ['trash', 'plant', 'puddle', 'papers', 'lamp', 'bench', 'glass'],
+      mill: ['chain', 'tape', 'puddle', 'trash', 'papers', 'lamp', 'glass', 'blood'],
+      mall: ['bench', 'trash', 'plant', 'cart', 'sign', 'rug', 'papers', 'lamp', 'glass']
+    };
+    var DECOR_KINDS = SCENE_DECOR[tplId] || ['bench', 'trash', 'plant', 'cart', 'sign', 'rug', 'papers', 'blood', 'puddle', 'lamp', 'glass', 'poster', 'chain', 'tape', 'bloodtrail'];
     var decorN = rint(30, 42);
     for (var dk = 0; dk < decorN; dk++) {
       var dr = rooms[rint(0, rooms.length - 1)];
@@ -1109,6 +1128,8 @@ MR.WORLD = (function () {
 
     return {
       T: T, W: W, H: H, seed: seed,
+      sceneId: tplId || 'mall',
+      sceneName: (opts.scene && opts.scene.name) || '福仁商场',
       grid: grid, ents: ents, solids: solids, mannequins: mannequins,
       rooms: rooms, SPAWN: SPAWN, EXIT: EXIT,
       themeMap: themeMap, doors: doors

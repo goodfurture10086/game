@@ -18,7 +18,22 @@ MR.FP3D = (function () {
   } catch (e) { available = false; }
 
   var glCanvas = null, renderer = null, scene = null, camera = null, lib = null, TX = null, maxAniso = 4;
-  var worldRef = null, entsRef = null, mill = false;
+  var worldRef = null, entsRef = null, mill = false, curSceneId = 'mall';
+  // 11 处灵异副本专属 3D 建筑视觉主题：墙/地/顶色调、层高、顶灯色温、雾色、管线、露天夜空
+  var SCENE_THEMES = {
+    mall:      { wall: 0xdad4c8, floor: 0xcfc8bc, ceil: 0xc2bcb2, skirt: 0x2a2926, wallH: 2.52, lamp: 0xffe4b8, glow: 0xffd9a0, nAmb: 0x8f9aa6, nFog: 0x06090d, dAmb: 0xd5dbd2, dFog: 0x10151a, pipes: false, openSky: false },
+    mill:      { wall: 0xa2a596, floor: 0x8c8d82, ceil: 0x76786e, skirt: 0x262824, wallH: 2.72, lamp: 0xd8dc9a, glow: 0xcad080, nAmb: 0x828c7e, nFog: 0x070a07, dAmb: 0xc2c8b8, dFog: 0x121611, pipes: true,  openSky: false },
+    hospital:  { wall: 0xcbeae2, floor: 0xb2d2cc, ceil: 0xc8dedc, skirt: 0x26443e, wallH: 2.38, lamp: 0xc8fff0, glow: 0x9ef5e0, nAmb: 0x7ea8a2, nFog: 0x040d0c, dAmb: 0xcce4e0, dFog: 0x0c1918, pipes: false, openSky: false },
+    school:    { wall: 0xd6dac2, floor: 0xb2b09c, ceil: 0xcac8b8, skirt: 0x354836, wallH: 2.46, lamp: 0xffe2a2, glow: 0xf4cf84, nAmb: 0x929684, nFog: 0x090a07, dAmb: 0xd8d8c4, dFog: 0x141510, pipes: false, openSky: false },
+    qizhong:   { wall: 0xc8d2ba, floor: 0xa4a89a, ceil: 0xbdc4b6, skirt: 0x2c4230, wallH: 2.48, lamp: 0xf6de9c, glow: 0xe6c878, nAmb: 0x849080, nFog: 0x060a08, dAmb: 0xcfd6c6, dFog: 0x101611, pipes: false, openSky: false },
+    community: { wall: 0xbab4a8, floor: 0x9e988e, ceil: 0xa8a298, skirt: 0x302b26, wallH: 2.18, lamp: 0xffd292, glow: 0xf0b86c, nAmb: 0x8e867c, nFog: 0x090807, dAmb: 0xccC4b8, dFog: 0x151310, pipes: false, openSky: false },
+    hotel:     { wall: 0xba8b84, floor: 0x8a3034, ceil: 0x9e7d74, skirt: 0x2e1614, wallH: 2.16, lamp: 0xffb86c, glow: 0xf09248, nAmb: 0x94726a, nFog: 0x0e0606, dAmb: 0xc8a498, dFog: 0x1a0f0e, pipes: false, openSky: false },
+    funeral:   { wall: 0xb4bcc4, floor: 0x828a94, ceil: 0x9ea6b0, skirt: 0x20262e, wallH: 2.76, lamp: 0xc0daf8, glow: 0x94bce8, nAmb: 0x7a8a9e, nFog: 0x05080e, dAmb: 0xbcc8d6, dFog: 0x0e141c, pipes: false, openSky: false },
+    subway:    { wall: 0x8e9fb0, floor: 0x707a86, ceil: 0x626c76, skirt: 0x1c242c, wallH: 2.86, lamp: 0xa6c8ee, glow: 0x7eaad8, nAmb: 0x6c829a, nFog: 0x04070c, dAmb: 0x9ab0c4, dFog: 0x0a1118, pipes: true,  openSky: false },
+    huanggang: { wall: 0xc2aa82, floor: 0x7e7258, ceil: 0x2a2e28, skirt: 0x32281c, wallH: 2.82, lamp: 0xeeb458, glow: 0xd89438, nAmb: 0x7a7662, nFog: 0x080a06, dAmb: 0xbab498, dFog: 0x141710, pipes: false, openSky: true  },
+    gujie:     { wall: 0xb8786e, floor: 0x6e6060, ceil: 0x261214, skirt: 0x2c1614, wallH: 3.05, lamp: 0xff624a, glow: 0xe64030, nAmb: 0x8e625c, nFog: 0x0f0506, dAmb: 0xc08c84, dFog: 0x1c0d0e, pipes: false, openSky: true  }
+  };
+  function sceneTheme() { return SCENE_THEMES[curSceneId] || SCENE_THEMES.mall; }
   var geomGroup = null;
   var doorObjs = [], lampPos = [], lampPool = [], sPool = [], sPoolSelf = [];
   var lampMeshes = [], lampGlows = [], lampFixtureMat = null, lampGlowMat = null;
@@ -73,25 +88,27 @@ MR.FP3D = (function () {
   }
 
   function wallMat(id) {
-    var k = 'w' + id;
+    var k = 'w' + id + '_' + curSceneId;
     if (!matCache[k]) {
+      var st0 = sceneTheme();
       if (TX) {
         var info = TX.wall(id);
         var wt = texHi(info.cv, 8);
-        matCache[k] = new THREE.MeshStandardMaterial({ map: wt, bumpMap: wt, bumpScale: 0.036, roughness: info.rough, metalness: info.metal, side: THREE.DoubleSide, vertexColors: true });
+        matCache[k] = new THREE.MeshStandardMaterial({ color: st0.wall, map: wt, bumpMap: wt, bumpScale: 0.036, roughness: info.rough, metalness: info.metal, side: THREE.DoubleSide, vertexColors: true });
       } else {
-        matCache[k] = new THREE.MeshLambertMaterial({ map: texOfData(lib.matTex[id] || lib.tex.concrete), side: THREE.DoubleSide, vertexColors: true });
+        matCache[k] = new THREE.MeshLambertMaterial({ color: st0.wall, map: texOfData(lib.matTex[id] || lib.tex.concrete), side: THREE.DoubleSide, vertexColors: true });
       }
     }
     return matCache[k];
   }
   // 家具：三张材质（正面 / 侧面 / 顶面），按长边方向分配
   function wallUpMat(id) {
-    var k = 'wu' + id;
+    var k = 'wu' + id + '_' + curSceneId;
     if (!matCache[k]) {
+      var st0 = sceneTheme();
       if (TX && TX.wallUpper) {
         var wut = texHi(TX.wallUpper(id), 8);
-        matCache[k] = new THREE.MeshStandardMaterial({ map: wut, bumpMap: wut, bumpScale: 0.03, roughness: 0.93, metalness: 0.04, side: THREE.DoubleSide, vertexColors: true });
+        matCache[k] = new THREE.MeshStandardMaterial({ color: st0.wall, map: wut, bumpMap: wut, bumpScale: 0.03, roughness: 0.93, metalness: 0.04, side: THREE.DoubleSide, vertexColors: true });
       } else matCache[k] = wallMat(id);
     }
     return matCache[k];
@@ -205,8 +222,11 @@ MR.FP3D = (function () {
   function buildWorld(world, ents) {
     var Wd = MR.WORLD;
     var grid = world.grid, tm = world.themeMap, W = Wd.W, H = Wd.H;
-    mill = false;
-    for (var ri = 0; ri < world.rooms.length; ri++) if (world.rooms[ri].theme === 'loom') { mill = true; break; }
+    curSceneId = world.sceneId || 'mall';
+    var st0 = sceneTheme();
+    WALL_H = st0.wallH || 2.35;
+    mill = (curSceneId === 'mill');
+    if (!mill) for (var ri = 0; ri < world.rooms.length; ri++) if (world.rooms[ri].theme === 'loom') { mill = true; break; }
     clearGroup();
     var wallBatches = {}, wallUpBatches = {}, floorBatches = {}, ceilB = new Batch(), skirtB = new Batch(), deadB = new Batch(), deadCells = [], pipeB = new Batch();
     // 沿 x / z 方向的一小段顶棚管线（盒子只画朝下的三面；双面材质，绕序无所谓）
@@ -256,10 +276,10 @@ MR.FP3D = (function () {
         // 顶棚（靠墙的一圈略暗）
         ceilB.quad(wx, WALL_H, wz, wx1, WALL_H, wz, wx1, WALL_H, wz1, wx, WALL_H, wz1, 0, -1, 0, 0, 0, 1, 1,
           0.6 + 0.4 * aoAt(x, y), 0.6 + 0.4 * aoAt(x + 1, y), 0.6 + 0.4 * aoAt(x + 1, y + 1), 0.6 + 0.4 * aoAt(x, y + 1));
-        // 没亮的旧日光灯盘（每 4×4 格一盏，稍后剔除和亮灯重叠的）
-        if (TX && (x & 3) === 2 && (y & 3) === 2) deadCells.push(x, y);
-        // 老厂房的顶棚管线（沿 x 一条、沿 z 一条，按格拼成通长）
-        if (mill && TX) {
+        // 没亮的旧日光灯盘（露天街村不放办公室灯盘）
+        if (TX && !st0.openSky && (x & 3) === 2 && (y & 3) === 2) deadCells.push(x, y);
+        // 厂房与地铁的顶棚管线（沿 x 一条、沿 z 一条，按格拼成通长）
+        if ((mill || st0.pipes) && TX) {
           if ((y & 3) === 1 && (x & 1) === 0 && x + 1 < W && grid[y][x + 1] === 1) pipeX(wx, wx1, wz + 0.30 * WS, WALL_H - 0.14, 0.055, 0.05);
           if ((x & 3) === 2 && (y & 1) === 0 && y + 1 < H && grid[y + 1][x] === 1) pipeZ(wz, wz1, wx + 0.32 * WS, WALL_H - 0.20, 0.04, 0.04);
         }
@@ -304,19 +324,42 @@ MR.FP3D = (function () {
       var fb2 = floorBatches[k], fp = floorProps(fb2.th);
       var ftx = TX ? texHi(TX.floor(fb2.th, mill), 8) : null;
       var fmat = ftx
-        ? new THREE.MeshStandardMaterial({ map: ftx, bumpMap: ftx, bumpScale: 0.024, roughness: fp.r, metalness: fp.m, side: THREE.DoubleSide, vertexColors: true })
-        : new THREE.MeshLambertMaterial({ map: texOfData(lib.themeFloorTex(fb2.th, mill)), side: THREE.DoubleSide, vertexColors: true });
+        ? new THREE.MeshStandardMaterial({ color: st0.floor, map: ftx, bumpMap: ftx, bumpScale: 0.024, roughness: fp.r, metalness: fp.m, side: THREE.DoubleSide, vertexColors: true })
+        : new THREE.MeshLambertMaterial({ color: st0.floor, map: texOfData(lib.themeFloorTex(fb2.th, mill)), side: THREE.DoubleSide, vertexColors: true });
       var fm = fb2.b.mesh(fmat, true); if (fm) geomGroup.add(fm);
     }
-    // 顶棚
-    if (!matCache.ceil) {
-      matCache.ceil = TX
-        ? new THREE.MeshStandardMaterial({ map: texHi(TX.ceil(mill), 4), roughness: 0.96, metalness: 0, side: THREE.DoubleSide, vertexColors: true })
-        : new THREE.MeshLambertMaterial({ color: 0x1d2124, side: THREE.DoubleSide, vertexColors: true });
+    // 顶棚（按副本独立着色；黄岗村与鬼街呈现暗沉露天夜空质感）
+    var ck = 'ceil_' + curSceneId;
+    if (!matCache[ck]) {
+      matCache[ck] = st0.openSky
+        ? new THREE.MeshBasicMaterial({ color: st0.ceil, side: THREE.DoubleSide })
+        : (TX
+          ? new THREE.MeshStandardMaterial({ color: st0.ceil, map: texHi(TX.ceil(mill), 4), roughness: 0.96, metalness: 0, side: THREE.DoubleSide, vertexColors: true })
+          : new THREE.MeshLambertMaterial({ color: st0.ceil, side: THREE.DoubleSide, vertexColors: true }));
     }
-    var cm = ceilB.mesh(matCache.ceil, false); if (cm) geomGroup.add(cm);
+    var cm = ceilB.mesh(matCache[ck], false); if (cm) geomGroup.add(cm);
     // 踢脚线
-    var skm = skirtB.mesh(solidMat('skirt', 0x232a2c, 0.72, 0.05), true); if (skm) geomGroup.add(skm);
+    var skm = skirtB.mesh(solidMat('skirt_' + curSceneId, st0.skirt, 0.72, 0.05), true); if (skm) geomGroup.add(skm);
+    // 3D 房间悬挂指示牌（一眼看出自己身处医院病房/停尸间/教室/酒店客房/祠堂/鬼街铺面）
+    if (world.rooms && world.rooms.length) {
+      for (var sri = 0; sri < world.rooms.length; sri++) {
+        var srm = world.rooms[sri];
+        if (!srm || !srm.name) continue;
+        var scv = mk(256, 72), sctx = scv.getContext('2d');
+        sctx.fillStyle = (curSceneId === 'hospital') ? '#0d2624' : (curSceneId === 'gujie' || curSceneId === 'hotel' ? '#240b0b' : (curSceneId === 'funeral' ? '#10161e' : '#141714'));
+        sctx.fillRect(0, 0, 256, 72);
+        sctx.strokeStyle = (curSceneId === 'hospital') ? 'rgba(130,235,215,0.72)' : (curSceneId === 'gujie' ? 'rgba(235,96,76,0.78)' : 'rgba(220,186,118,0.68)');
+        sctx.lineWidth = 3; sctx.strokeRect(4, 4, 248, 64);
+        sctx.fillStyle = (curSceneId === 'hospital') ? '#d8fff6' : (curSceneId === 'gujie' ? '#ffd4c8' : '#f0e4c8');
+        sctx.font = 'bold 28px "Songti SC","SimSun",serif'; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
+        sctx.fillText(srm.name.slice(0, 8), 128, 38);
+        var signMat = new THREE.MeshBasicMaterial({ map: texHi(scv, 2), side: THREE.DoubleSide });
+        var signM = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.34), signMat);
+        var rcx = ((srm.x0 + srm.x1 + 1) * 0.5) * WS, rcz = ((srm.y0 + srm.y1 + 1) * 0.5) * WS;
+        signM.position.set(rcx, WALL_H - 0.34, rcz);
+        geomGroup.add(signM);
+      }
+    }
     // 顶棚管线
     if (pipeB.p.length) {
       var pmat2 = new THREE.MeshStandardMaterial({ color: 0x3b4144, roughness: 0.5, metalness: 0.55, side: THREE.DoubleSide });
@@ -411,12 +454,14 @@ MR.FP3D = (function () {
       var dmesh = deadB.mesh(deadMat, false); if (dmesh) geomGroup.add(dmesh);
     }
 
-    // 吸顶灯：发光灯板 + 加色光晕（共享材质，逐帧改亮灭）
+    // 吸顶灯：发光灯板 + 加色光晕（按副本专属灯色更新）
     if (lampPos.length) {
-      if (!lampFixtureMat) lampFixtureMat = new THREE.MeshBasicMaterial({ color: 0xffe8bc, side: THREE.DoubleSide });
+      if (!lampFixtureMat) lampFixtureMat = new THREE.MeshBasicMaterial({ color: st0.lamp, side: THREE.DoubleSide });
+      else lampFixtureMat.color.setHex(st0.lamp);
       if (!lampGlowMat) {
-        lampGlowMat = new THREE.SpriteMaterial({ map: texHi(TX ? TX.glow() : mk(8, 8), 1), color: 0xffd9a4, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 });
-      }
+        lampGlowMat = new THREE.SpriteMaterial({ map: texHi(TX ? TX.glow() : mk(8, 8), 1), color: st0.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 });
+      } else lampGlowMat.color.setHex(st0.glow);
+      for (var lpi2 = 0; lpi2 < lampPool.length; lpi2++) lampPool[lpi2].color.setHex(st0.lamp);
       var fixGeo = new THREE.PlaneGeometry(0.42, 0.62);
       for (var li = 0; li < lampPos.length; li++) {
         var fx = new THREE.Mesh(fixGeo, lampFixtureMat);
@@ -906,8 +951,13 @@ MR.FP3D = (function () {
       hemiC = mixHex(0xecd0cc, 0xff5a4e, lvK);
       hemiG = mixHex(0x1c0c0c, 0x420606, lvK);
     }
-    else if (daylight) { ambI = 0.40; ambC = 0xd2d8ce; fogC = 0x0e1318; fogD = 0.038; hemiI = 0.62; hemiC = 0xdfe6dc; hemiG = 0x3a3630; dayI = 0.55; }
-    else { ambI = 0.10; ambC = 0x8d9aa8; fogC = 0x05080c; fogD = 0.065; hemiI = 0.30; hemiC = 0x39424d; hemiG = 0x1a1612; }
+    else if (daylight) {
+      var sthD = sceneTheme();
+      ambI = 0.40; ambC = sthD.dAmb; fogC = sthD.dFog; fogD = 0.038; hemiI = 0.62; hemiC = sthD.dAmb; hemiG = 0x3a3630; dayI = 0.55;
+    } else {
+      var sthN = sceneTheme();
+      ambI = 0.12; ambC = sthN.nAmb; fogC = sthN.nFog; fogD = sthN.openSky ? 0.052 : 0.062; hemiI = 0.32; hemiC = sthN.nAmb; hemiG = 0x1a1612;
+    }
     amb.intensity = ambI; amb.color.setHex(ambC);
     if (hemi) { hemi.intensity = hemiI; hemi.color.setHex(hemiC); hemi.groundColor.setHex(hemiG); }
     if (dayLight) { dayLight.intensity = dayI; if (dayI > 0) { dayLight.position.set(px + 1.6, 3.4, pz - 1.4); dayLight.target.position.set(px, 0, pz); } }
@@ -952,11 +1002,12 @@ MR.FP3D = (function () {
         else { pl.intensity = 0; pl.visible = false; }
       }
     } else { for (var li2 = 0; li2 < lampPool.length; li2++) { lampPool[li2].intensity = 0; lampPool[li2].visible = false; } }
-    // 灯板与光晕
+    // 灯板与光晕（保留各副本专属灯色）
     if (lampFixtureMat) {
       var fixK = lampsActive ? (daylight ? 0.75 : 0.95) * flick : 0.03;
       if (eyeRed) fixK *= 0.4;
-      lampFixtureMat.color.setRGB(1.0 * fixK, 0.9 * fixK, 0.72 * fixK);
+      var lhex = sceneTheme().lamp;
+      lampFixtureMat.color.setRGB(((lhex >> 16) & 255) / 255 * fixK, ((lhex >> 8) & 255) / 255 * fixK, (lhex & 255) / 255 * fixK);
     }
     if (lampGlowMat) {
       var glK = lampsActive ? (daylight ? 0.35 : 0.85) * flick : 0.0;

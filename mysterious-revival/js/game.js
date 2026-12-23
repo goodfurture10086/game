@@ -1074,6 +1074,7 @@
   // ---------- 弹层 ----------
   function openModal(title, lines, foot, cls) {
     if (A && A.play) A.play('paper');
+    held.clear(); eHeld = false;
     modalOpen = true;
     modalAt = performance.now();
     elMTitle.textContent = title;
@@ -1089,6 +1090,7 @@
   }
   function closeModal(wantLock) {
     modalOpen = false;
+    held.clear(); eHeld = false;
     elModal.classList.add('hidden');
     if (wantLock !== false) relockFp();
   }
@@ -2330,9 +2332,8 @@
     }
     for (var fi5 = flyTexts.length - 1; fi5 >= 0; fi5--) { flyTexts[fi5].t += dt; if (flyTexts[fi5].t > 2.4) flyTexts.splice(fi5, 1); }
 
-    // 朝向：第一人称 = 镜头 yaw（锁定鼠标时由 movementX 转；没锁定时退回「鼠标相对屏幕中心」指向）
-    if (fpLocked) { /* yaw 已在 mousemove 里按 movementX 转 */ }
-    else if (mouse.active) {
+    // 朝向：第一人称 3D 下只由锁定鼠标的 movementX 转动镜头，绝不再用旧 2D 俯视屏幕坐标覆写 fpYaw（避免关弹层或未锁鼠标时镜头瞬间反转 180° 导致 WASD 方向相反）
+    if (!FP_ON && !fpLocked && mouse.active) {
       var wx = cam.x + mouse.x, wy = cam.y + mouse.y;
       fpYaw = Math.atan2(wy - player.y, wx - player.x);
     }

@@ -2599,6 +2599,13 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     sMed.ghost.severed + '/' + sMed.ghost.mode + '/' + sMed.hp.toFixed(1));
   E.useItem(sMed, 10, ctx, ui);
   ok('白鬼烛点燃后激活 12 秒黑火状态（whiteFxT=12, revealT=12）', sMed.whiteFxT === 12 && sMed.revealT === 12, sMed.whiteFxT + '/' + sMed.revealT);
+
+  // 11 处副本均输出正确 sceneId 与 sceneName，且全部具备合法可行走出生点与差异化房间骨架
+  const builtScenes = E.SCENE_LIST.map(id => W.build({ seed: 20261223, scene: E.SCENES[id] }));
+  ok('11 处副本全部按副本名称生成专属骨架、带 sceneId/sceneName 且出生点站立合法',
+    builtScenes.length === 11 &&
+    builtScenes.every((w0, i0) => w0.sceneId === E.SCENE_LIST[i0] && w0.sceneName === E.SCENES[E.SCENE_LIST[i0]].name && w0.grid[Math.floor(w0.SPAWN.y / T)][Math.floor(w0.SPAWN.x / T)] === 1 && w0.rooms.length >= 4) &&
+    new Set(builtScenes.map(w0 => w0.rooms.map(r => r.x0 + ',' + r.y0 + ',' + r.name).join('|'))).size >= 9);
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
