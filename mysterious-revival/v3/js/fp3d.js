@@ -31,6 +31,7 @@ MR.FP3D = (function () {
   var vmGrp = null, vmTorch = null, vmCandle = null, vmWax = null, vmWick = null, vmKnife = null, vmFlame = null, vmFlameMat = null, vmFlameHalo = null, vmFlameHaloMat = null, vmTorchLens = null, vmArmR = null, vmArmL = null, vmSlash = null, vmSlashMat = null;
   var shPool = [], shGeo = null, shMat = null;
   var medWorld = null;
+  var charGroup = null, charObjs = {}, ghostBody = null, ghostBodyKey = '', lastCharT = 0;
   var lastPx = -1, lastPz = -1, walkPhase = 0, moveAmt = 0;
   var warmSeq = 0;
   function applySettings(o) {
@@ -177,6 +178,11 @@ MR.FP3D = (function () {
     geomGroup.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
     while (geomGroup.children.length) geomGroup.remove(geomGroup.children[0]);
     doorObjs = []; lampPos = []; lampMeshes = []; lampGlows = [];
+    // 3D 低模人物也一起清掉（几何体是共享缓存，不 dispose）
+    charObjs = {};
+    if (charGroup) { while (charGroup.children.length) charGroup.remove(charGroup.children[0]); }
+    if (ghostBody) { try { if (ghostBody.grp.parent) ghostBody.grp.parent.remove(ghostBody.grp); } catch (e) {} ghostBody = null; ghostBodyKey = ''; }
+    lastCharT = 0;
   }
 
   // 家具材质编号与 fp.js 的 M_* 一致（20..28）；门 = 30
@@ -888,9 +894,26 @@ MR.FP3D = (function () {
       dj.piv.rotation.y = dj.dir * dj.ang;
     }
 
-    // ---- 精灵（和 2.5D 版同一套清单）----
+    // ---- 精灵（手绘贴图：鬼 / 道具 / 触发物）+ 3D 低模（活人 / 假人 / 尸体）----
     var desc = [];
-    function add(xp, yp, cv, w, h, self, lumK, extra) { if (!cv) return; var r0 = { x: xp / TP, z: yp / TP, cv: cv, w: w, h: h, self: !!self, lumK: lumK == null ? 1 : lumK }; if (extra) for (var ek in extra) r0[ek] = extra[ek]; desc.push(r0); }
+    function add(xp, yp, cv, w, h, self, lumK, extra) {
+      if (!cv && !(extra && extra.sh)) return;
+      var r0 = { x: xp / TP, z: yp / TP, cv: cv, w: w, h: h, self: !!self, lumK: lumK == null ? 1 : lumK };
+      if (extra) for (var ek in extra) r0[ek] = extra[ek];
+      desc.push(r0);
+    }
+    var cdt = Math.min(0.05, Math.max(0.001, (v.time - lastCharT) || 0.016)); lastCharT = v.time;
+    var charUsed = null;
+    function useChar(key, buildFn) {
+      if (!MR.FP3DCHAR) return null;
+      if (!charGroup) { charGroup = new THREE.Group(); scene.add(charGroup); }
+      if (!charUsed) { charUsed = {}; for (var ck in charObjs) charObjs[ck].obj.grp.visible = false; }
+      var rec = charObjs[key];
+      if (!rec) { var ob = buildFn(); if (!ob) return null; rec = charObjs[key] = { obj: ob }; charGroup.add(ob.grp); }
+      charUsed[key] = 1; rec.obj.grp.visible = true;
+      return rec.obj;
+    }
+    var pcx = p.x / TP, pcz = p.y / TP;
     var ents = v.ents || [];
     for (var k = 0; k < ents.length; k++) {
       var e = ents[k];
@@ -901,31 +924,50 @@ MR.FP3D = (function () {
       else if (e.kind === 'omen') add(e.x, e.y, lib.spr.omen, 0.48, 0.35);
       else if (e.kind === 'ghostling') add(e.x, e.y, lib.spr.ghostling, 0.44, 0.38);
       else if (e.kind === 'elevator') add(e.x, e.y, lib.spr.elevator, 0.68, 0.9);
-      else if (e.kind === 'corpse') add(e.x, e.y, lib.spr.corpse, 0.98, 0.5, false, 1, { sh: 0.86 });
+      else if (e.kind === 'corpse') {
+        var ce = useChar('c_e' + k, function () { return MR.FP3DCHAR.build('corpse'); });
+        if (ce) { ce.grp.position.set(e.x / TP, 0, e.y / TP); ce.grp.rotation.y = 0.6 + (k % 5) * 0.55; }
+        add(e.x, e.y, null, 0, 0, false, 1, { sh: 0.95 });
+      }
     }
     if (v.npcs) {
       for (var ni = 0; ni < v.npcs.length; ni++) {
         var nn = v.npcs[ni];
         if (!nn) continue;
-        if (nn.dead) { add(nn.x, nn.y, lib.spr.corpse, 0.98, 0.5, false, 1, { sh: 0.86 }); continue; }
-        var pvari = (ni + (nn.who ? nn.who.length : 0)) % lib.spr.person.length;
-        var pf = (lib.spr.personF && lib.spr.personF[pvari]) || null;
-        var pimg = pf ? pf[0] : lib.spr.person[pvari];
-        var pex = null;
-        if (Math.hypot(nn.x - p.x, nn.y - p.y) < 10 * T) {
-          var phw = v.time * 2.6 + ni * 0.9 + Math.sin(v.time * 0.5 + ni) * 0.5;
-          if (pf) pimg = pf[(Math.floor(phw) % 2) + 1];
-          pex = { ox: Math.sin(phw * Math.PI) * 0.014, oy: Math.abs(Math.sin(phw * Math.PI)) * 0.014 };
+        if (nn.dead) {
+          var cn = useChar('c_n' + ni + '_' + (nn.who || ''), function () { return MR.FP3DCHAR.build('corpse'); });
+          if (cn) { cn.grp.position.set(nn.x / TP, 0, nn.y / TP); cn.grp.rotation.y = 0.8 + (ni % 4) * 0.6; }
+          add(nn.x, nn.y, null, 0, 0, false, 1, { sh: 0.95 });
+          continue;
         }
-        pex = pex || {}; pex.sh = 0.62;
-        add(nn.x, nn.y, pimg, 0.56, 1.14, false, 1, pex);
+        var pvari = (ni + (nn.who ? nn.who.length : 0)) % lib.spr.person.length;
+        var act = nn.act || '';
+        var ch = useChar('n' + ni + '_' + (nn.who || '') + act, function () { return MR.FP3DCHAR.build('person', { variant: pvari, act: act }); });
+        if (ch) {
+          ch.grp.position.set(nn.x / TP, 0, nn.y / TP);
+          var pdx = pcx - nn.x / TP, pdz = pcz - nn.y / TP, pd2 = pdx * pdx + pdz * pdz;
+          var nearP = pd2 < 49;
+          MR.FP3DCHAR.update(ch, v.time, cdt, {
+            faceYaw: nearP ? Math.atan2(pdx, pdz) : (ch._yaw != null ? ch._yaw : 0.4 + ni * 1.15),
+            walk: nearP ? 0.85 : (ch._pace || 0) * 0.6,
+            crouch: ch._crouch || 0, peek: ch._peek || 0,
+            lookPlayer: pd2 < 10,
+            walkPhase: v.time * (nearP ? 4.7 : 3.1) + ni * 1.7
+          });
+        }
+        add(nn.x, nn.y, null, 0, 0, false, 1, { sh: 0.66 });
       }
     }
     if (v.mannequins) {
       for (var mi = 0; mi < v.mannequins.length; mi++) {
         var mq = v.mannequins[mi];
         if (!mq || mq.gone) continue;
-        add(mq.x, mq.y, mq.headless ? lib.spr.mannequinH : lib.spr.mannequin, 0.5, 1.1, false, 1, { sh: 0.56 });
+        var mn = useChar('m' + mi, function () { return MR.FP3DCHAR.build('mannequin', { headless: !!mq.headless }); });
+        if (mn) {
+          mn.grp.position.set(mq.x / TP, 0, mq.y / TP);
+          MR.FP3DCHAR.update(mn, v.time, cdt, { walk: 0, faceYaw: 0.5 + mi * 1.9 });
+        }
+        add(mq.x, mq.y, null, 0, 0, false, 1, { sh: 0.6 });
       }
     }
     // 鬼（多帧：0 待机 / 1 追杀 / 2 扑击 + 呼吸摆动 + 现身放大 + 受击闪亮）
@@ -957,15 +999,40 @@ MR.FP3D = (function () {
           add(g.x, g.y, gcv, gw, gh, selfGhost, 1, { sy: gsy, ox: gox, flash: atkK + revealT * 0.45, sh: 0.8, med: medK });
           if (medK) medWorld = { x: g.x / TP, y: gh + 0.22, z: g.y / TP, cut: (g.severed || 0) };
           ghostVisibleNow = true;
+          // 鬼的 3D 影体（手绘立绘背后撑出体积；按鬼种调身高 / 耸肩 / 手姿势）
+          if (MR.FP3DCHAR) {
+            var gkey = v.ghostKind + (gRed ? '|r' : '');
+            if (!ghostBody || ghostBodyKey !== gkey) {
+              if (ghostBody) { try { if (ghostBody.grp.parent) ghostBody.grp.parent.remove(ghostBody.grp); } catch (e) {} ghostBody = null; }
+              ghostBody = MR.FP3DCHAR.build('ghost', { kind: v.ghostKind, red: gRed });
+              if (ghostBody) { scene.add(ghostBody.grp); ghostBodyKey = gkey; }
+            }
+            if (ghostBody) {
+              var gx3 = g.x / TP, gz3 = g.y / TP;
+              ghostBody.grp.visible = true;
+              ghostBody.grp.position.set(gx3 + gox, 0, gz3);
+              var gface = Math.atan2(pcx - gx3, pcz - gz3);
+              var gdY = gface - (ghostBody._yaw || 0);
+              while (gdY > Math.PI) gdY -= Math.PI * 2; while (gdY < -Math.PI) gdY += Math.PI * 2;
+              ghostBody._yaw = (ghostBody._yaw || 0) + gdY * 0.14;
+              ghostBody.grp.rotation.y = ghostBody._yaw;
+              var gsc = (gh / 1.26) * (g.mode === 'hunt' ? 1.03 + 0.03 * Math.sin(v.time * 19) : 1) * (0.95 + 0.09 * (revealT || 0));
+              ghostBody.grp.scale.setScalar(gsc);
+              MR.FP3DCHAR.update(ghostBody, v.time, cdt, { walk: g.mode === 'hunt' ? 1 : 0, hover: (g.mode === 'hunt' ? 0.05 : 0) + 0.018 * Math.sin(v.time * 2.1) });
+            }
+          }
         }
       }
     }
+
+    if (!ghostVisibleNow && ghostBody) ghostBody.grp.visible = false;
 
     // 写入精灵池
     var cfgLight = { amb: ambI * 0.5 + (eyeRed ? 0.25 : 0.06), flashK: flashK, candle: candle, candleR: (v.candleR || 128) / TP, flick: flick, lampMul: (lampsActive) ? (daylight ? 0.2 : 0.72) : 0, eyeRed: eyeRed, eyeLv: eyeLv };
     var useFog = 0, useSelf = 0;
     for (var si = 0; si < desc.length; si++) {
       var dsc = desc[si];
+      if (!dsc.cv) continue;
       var s, sArr = dsc.self ? sPoolSelf : sPool, sIdx = dsc.self ? useSelf++ : useFog++;
       if (!sArr[sIdx]) {
         var smat = new THREE.SpriteMaterial({ map: null, transparent: true, depthWrite: false, fog: !dsc.self });

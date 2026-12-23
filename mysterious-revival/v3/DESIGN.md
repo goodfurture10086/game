@@ -760,3 +760,13 @@ v4.3 初版把上一句“很多鬼的袭击都是无声无息的，这点注意
 - `fp3d.js`：`WS = 1.45, TP = 32*1.45`（所有 /T 改 /TP、dsc.x*T → *TP）、`WALL_H 2.25`、`EYE 0.95`、`FURN_H` 上调、门 `dh 1.74 / jh 1.78`、标语 / 出口牌 / 浮尘盒尺寸上调、精灵尺寸回调（人 0.56×1.14、鬼 1.26、假人 0.5×1.1、尸体 0.98×0.5 …）。
 - `tools/e2e.mjs`：C 级测试单、携带上限断言、道具栏→被动条断言、Tab 文案、回气清零；鬼眼按键回到 Q。
 - 测试：smoke 553 / 560；e2e 91 / 91。
+
+---
+
+## v5.4 3D 低模人物 / 鬼影体 / 轮盘顺滑
+
+- 新增 `js/fp3dchar.js`（`MR.FP3DCHAR = { build(kind, opts), update(obj, t, dt, opts), dispose(obj) }`）：人形 / 假人(可选无头) / 尸体 / 鬼影体(11 种 cfg：h / w / hunch / arm pose / rope / mirror / hat / mouth / frame)；单位几何体缓存 + `M(hex, rough, metal, emis)` 材质缓存（linear 转换 × 0.46 压暗）。
+- `fp3d.js`：`charGroup / charObjs / useChar()` 缓存复用；NPC/mannequin/corpse 不再进 Sprite 池（`add` 允许只有 `sh` 的影子条目；Sprite 池 `if (!dsc.cv) continue`）；鬼 `ghostBody` 跟随 / 朝向 / 缩放 / 可见性；`clearGroup` 清人物。
+- `game.js`：轮盘重写（`wheelBuildDom / wheelPaint / wheelShow`，CSS 过渡、错开淡入、回滞 12%、滚轮旋转选择、`ui_tick` 节流）。
+- `audio.js`：`ui_tick`。`index.html`：加 `js/fp3dchar.js`。
+- 测试：smoke 553 / 560、e2e 91 / 91。

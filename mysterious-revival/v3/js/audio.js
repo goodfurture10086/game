@@ -2112,6 +2112,7 @@ MR.Audio = (function () {
       case 'paper':       noise(0.22, 0.07, 'bandpass', 2200, 0.9, t, 3800); noise(0.16, 0.05, 'highpass', 3400, 0.7, t + 0.05); break;
       case 'stamp':       tone('sine', 160, 52, 0.15, 0.5, t); noise(0.07, 0.22, 'bandpass', 900, 1.2, t); break;
       case 'blip':      tone('sine', 660, 520, 0.09, 0.09, t); break;
+      case 'ui_tick':    tone('sine', 900, 760, 0.045, 0.032, t); noise(0.018, 0.03, 'highpass', 3600, 0.8, t); break;
       case 'click':     noise(0.035, 0.2, 'highpass', 2400, 0.8, t); break;
       case 'eye_on':
         noise(0.4, 0.13, 'bandpass', 240, 1.6, t, 1500);

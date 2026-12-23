@@ -1595,32 +1595,82 @@
 
   // ===== 长按 Q：道具轮盘（鼠标往哪边移就选哪件；松手选定）=====
   function wheelSlots() { var a = []; for (var i = 0; i < CYCLE_SLOTS.length; i++) { var sl = CYCLE_SLOTS[i]; if (itemCountOf(sl) > 0) a.push(sl); } return a; }
+  var wheelCells = [], wheelLabel = null, wheelHideT = 0, wheelTickT = 0;
   function wheelPick() {
     var L = wheelSlots(); if (!L.length) return 0;
     var vx = fpLocked ? wheelMx : (mouse.x - VW / 2), vy = fpLocked ? wheelMy : (mouse.y - VH / 2);
     var dd = Math.sqrt(vx * vx + vy * vy);
-    if (dd < 26) return itemSel;
+    if (dd < 24 || !wheelSel) return wheelSel || itemSel;
     var ang = Math.atan2(vy, vx) + Math.PI / 2;
     if (ang < 0) ang += Math.PI * 2;
-    var idx = Math.round(ang / (Math.PI * 2) * L.length) % L.length;
+    var f = ang / (Math.PI * 2) * L.length;
+    var idx = Math.round(f) % L.length;
+    // 回滞：跨扇区要越过边界 12%，免得鼠标停在两格中间来回抖
+    var curIdx = L.indexOf(wheelSel);
+    if (curIdx >= 0 && idx !== curIdx) {
+      var frac = f - Math.floor(f);
+      if (curIdx === (idx - 1 + L.length) % L.length && frac < 0.12) idx = curIdx;
+      else if (curIdx === (idx + 1) % L.length && frac > 0.88) idx = curIdx;
+    }
     return L[idx];
   }
-  function renderWheel(show) {
-    if (!wheelEl) return;
-    if (!show) { wheelEl.style.display = 'none'; return; }
-    var L = wheelSlots(); if (!L.length) { wheelEl.style.display = 'none'; return; }
-    wheelEl.style.display = 'block';
-    var R0 = L.length <= 6 ? 128 : 160, nn = L.length, html = '';
-    html += '<div style="position:absolute;left:-170px;top:-170px;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(8,10,9,.88) 0%,rgba(8,10,9,.62) 56%,rgba(8,10,9,0) 72%);border:1px solid rgba(190,170,120,.22)"></div>';
+  function wheelBuildDom(L) {
+    // 一次性建 DOM；之后只改 class/内联样式，过渡交给 CSS → 不再每帧重建 innerHTML
+    var R0 = L.length <= 6 ? 128 : 160, nn = L.length;
+    wheelEl.innerHTML = '';
+    var bg = document.createElement('div');
+    bg.className = 'w-bg';
+    bg.style.cssText = 'position:absolute;left:-172px;top:-172px;width:344px;height:344px;border-radius:50%;background:radial-gradient(circle,rgba(8,10,9,.9) 0%,rgba(8,10,9,.64) 56%,rgba(8,10,9,0) 72%);border:1px solid rgba(190,170,120,.24);opacity:0;transform:scale(.84);transition:opacity .15s ease-out,transform .18s cubic-bezier(.2,.9,.3,1.12)';
+    wheelEl.appendChild(bg);
+    var ring = document.createElement('div');
+    ring.style.cssText = 'position:absolute;left:-150px;top:-150px;width:300px;height:300px;border-radius:50%;border:1px dashed rgba(190,170,120,.14);opacity:0;transition:opacity .18s ease-out';
+    wheelEl.appendChild(ring);
+    wheelCells = [];
     for (var i = 0; i < nn; i++) {
       var sl = L[i], a = -Math.PI / 2 + i * Math.PI * 2 / nn;
-      var x = Math.cos(a) * R0, y = Math.sin(a) * R0, on = sl === wheelSel;
+      var x = Math.cos(a) * R0, y = Math.sin(a) * R0;
+      var cell = document.createElement('div');
+      cell.className = 'w-cell';
+      cell.style.cssText = 'position:absolute;left:' + (x - 48).toFixed(1) + 'px;top:' + (y - 23).toFixed(1) + 'px;width:96px;height:46px;box-sizing:border-box;padding:4px 5px;text-align:center;border:1px solid rgba(190,170,120,.26);background:rgba(12,14,12,.82);color:#b9ae90;font-size:12px;line-height:1.3;letter-spacing:.04em;opacity:0;transform:scale(.78);transition:transform .15s cubic-bezier(.2,.9,.3,1.25),opacity .13s ease-out,border-color .12s,background .12s,color .12s,box-shadow .12s;will-change:transform';
       var cnt = sl === 1 && state && state.candleOn ? '已点燃' : ('×' + itemCountOf(sl));
-      html += '<div style="position:absolute;left:' + (x - 47).toFixed(1) + 'px;top:' + (y - 22).toFixed(1) + 'px;width:94px;height:44px;box-sizing:border-box;padding:4px 5px;text-align:center;border:1px solid ' + (on ? 'rgba(236,204,122,.95)' : 'rgba(190,170,120,.28)') + ';background:' + (on ? 'rgba(74,60,30,.94)' : 'rgba(12,14,12,.84)') + ';color:' + (on ? '#f6e9c6' : '#b9ae90') + ';font-size:12px;line-height:1.3;letter-spacing:.04em">'
-        + '<b style="display:block;font-size:13px;font-weight:600">' + (ITEM_NAMES[SLOT_KEY[sl]] || SLOT_KEY[sl]) + '</b><span style="opacity:.72;font-size:11px">' + cnt + '</span></div>';
+      cell.innerHTML = '<b style="display:block;font-size:13px;font-weight:600">' + (ITEM_NAMES[SLOT_KEY[sl]] || SLOT_KEY[sl]) + '</b><span style="opacity:.72;font-size:11px">' + cnt + '</span>';
+      wheelEl.appendChild(cell);
+      wheelCells.push({ cell: cell, slot: sl, x: x, y: y });
     }
-    html += '<div style="position:absolute;left:-90px;top:-14px;width:180px;text-align:center;color:#e9dec2;font-size:13px;letter-spacing:.14em;line-height:1.5">' + (ITEM_NAMES[SLOT_KEY[wheelSel]] || '') + '<br><span style="font-size:10px;opacity:.55">松开 Q 选定</span></div>';
-    wheelEl.innerHTML = html;
+    wheelLabel = document.createElement('div');
+    wheelLabel.style.cssText = 'position:absolute;left:-95px;top:-22px;width:190px;text-align:center;color:#e9dec2;font-size:13px;letter-spacing:.14em;line-height:1.5;opacity:0;transition:opacity .14s ease-out';
+    wheelEl.appendChild(wheelLabel);
+    wheelEl._bg = bg; wheelEl._ring = ring;
+  }
+  function wheelPaint() {
+    for (var i = 0; i < wheelCells.length; i++) {
+      var c = wheelCells[i], on = c.slot === wheelSel;
+      c.cell.style.borderColor = on ? 'rgba(236,204,122,.95)' : 'rgba(190,170,120,.26)';
+      c.cell.style.background = on ? 'rgba(78,62,31,.95)' : 'rgba(12,14,12,.82)';
+      c.cell.style.color = on ? '#f8ecca' : '#b9ae90';
+      c.cell.style.boxShadow = on ? '0 0 16px rgba(220,180,90,.3), inset 0 0 10px rgba(240,210,140,.1)' : 'none';
+      c.cell.style.transform = on ? 'translate(' + (-c.x * 0.1).toFixed(1) + 'px,' + (-c.y * 0.1).toFixed(1) + 'px) scale(1.13)' : 'scale(.94)';
+    }
+    if (wheelLabel) wheelLabel.innerHTML = (ITEM_NAMES[SLOT_KEY[wheelSel]] || '') + '<br><span style="font-size:10px;opacity:.55">松开 Tab 选定 · 滚轮也可切换</span>';
+  }
+  function wheelShow(on) {
+    if (!wheelEl) return;
+    var el = wheelEl;
+    if (on) {
+      clearTimeout(wheelHideT);
+      el.style.display = 'block';
+      if (el._bg) { el._bg.style.opacity = '1'; el._bg.style.transform = 'scale(1)'; }
+      if (el._ring) el._ring.style.opacity = '1';
+      if (wheelLabel) wheelLabel.style.opacity = '1';
+      wheelPaint();
+      for (var i = 0; i < wheelCells.length; i++) { wheelCells[i].cell.style.opacity = '1'; }
+    } else {
+      if (el._bg) { el._bg.style.opacity = '0'; el._bg.style.transform = 'scale(.86)'; }
+      if (el._ring) el._ring.style.opacity = '0';
+      if (wheelLabel) wheelLabel.style.opacity = '0';
+      for (var j = 0; j < wheelCells.length; j++) { wheelCells[j].cell.style.opacity = '0'; wheelCells[j].cell.style.transform = 'scale(.8)'; }
+      wheelHideT = setTimeout(function () { if (!wheelOpen) el.style.display = 'none'; }, 180);
+    }
   }
   function openWheel() {
     if (!state || state.ended || isPaused()) return;
@@ -1629,14 +1679,20 @@
       wheelEl.style.cssText = 'position:absolute;left:50%;top:47%;width:0;height:0;z-index:30;pointer-events:none;display:none;font-family:"Songti SC","SimSun",serif';
       (document.getElementById('app') || document.body).appendChild(wheelEl);
     }
-    wheelOpen = true; wheelMx = 0; wheelMy = 0; wheelSel = itemSel;
-    renderWheel(true); if (A && A.play) A.play('blip');
+    var L = wheelSlots(); if (!L.length) { showToast('身上没有能用的道具'); return; }
+    wheelOpen = true; wheelMx = 0; wheelMy = 0; wheelSel = itemSel; wheelTickT = 0;
+    if (L.indexOf(wheelSel) < 0) wheelSel = L[0];
+    wheelBuildDom(L);
+    // 下一帧再加过渡目标，确保从 0 开始过渡
+    requestAnimationFrame(function () { if (wheelOpen) wheelShow(true); });
+    if (A && A.play) A.play('ui_tick');
   }
   function closeWheel(apply) {
     if (!wheelOpen) return;
     wheelOpen = false;
     var pick = apply ? wheelPick() : 0;
-    renderWheel(false); wheelSel = 0;
+    wheelShow(false);
+    wheelSel = 0; wheelCells = []; wheelLabel = null;
     if (apply && pick) {
       if (pick !== itemSel) { itemSel = pick; itemSelManualT = 4.0; if (A && A.play) A.play('blip'); }
       showToast('当前道具：' + (ITEM_NAMES[SLOT_KEY[pick]] || '') + '（右键 / E 用）');
@@ -1836,7 +1892,7 @@
       fpPitch = clamp(fpPitch - (e.movementY || 0) * fpSens * (+gset.sens || 1), -1.0, 1.0);
       if (wheelOpen) { wheelMx += (e.movementX || 0); wheelMy += (e.movementY || 0); }
     }
-    if (wheelOpen) { var wp = wheelPick(); if (wp && wp !== wheelSel) { wheelSel = wp; renderWheel(true); } }
+    if (wheelOpen) { var wp = wheelPick(); if (wp && wp !== wheelSel) { wheelSel = wp; wheelPaint(); var nowT = performance.now(); if (nowT - wheelTickT > 45) { wheelTickT = nowT; if (A && A.play) A.play('ui_tick'); } } }
   }
   function onMouseDown(e) {
     if (e.button === 2) e.preventDefault();
@@ -1902,6 +1958,13 @@
       if (!state || state.ended || isPaused()) return;
       if (e.target && e.target.closest && e.target.closest('.overlay, #archive, #ending, #briefing, #modal')) return;
       e.preventDefault();
+      if (wheelOpen) {
+        var wl = wheelSlots(); if (wl.length) {
+          var wci = wl.indexOf(wheelSel); wci = (wci + (e.deltaY > 0 ? 1 : -1) + wl.length) % wl.length;
+          wheelSel = wl[wci]; wheelPaint(); if (A && A.play) A.play('ui_tick');
+        }
+        return;
+      }
       cycleItem(e.deltaY > 0 ? 1 : -1);
     }, { passive: false });
     elTitle.addEventListener('click', function () {
