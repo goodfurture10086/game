@@ -1887,7 +1887,9 @@
       if (e.ghostKilled && !e.inspected) return '尸检 ' + (per ? per.name.split(' · ')[0] : '这人');
       return '看看 ' + (per ? per.name.split(' · ')[0] : '这人');
     }
-    if (u.indexOf('door:') === 0) return e.open ? '把门带上' : '推开 门';
+    if (u.indexOf('door:') === 0) return e.locked ? '解锁并推开房门（已反锁）' : (e.open ? '把门带上（按 X 反锁）' : '推开房门（按 X 反锁阻鬼）');
+    if (u.indexOf('breaker:') === 0) return (state && state.powerBoostT > 0) ? '拉下配电总闸（断电 18 秒遮蔽视线）' : '合上配电闸刀（强启照明 28 秒 · 侵蚀 -4%）';
+    if (u.indexOf('hide:') === 0) return (state && state.hiding) ? '推开柜门离开' : '钻入躲藏柜屏息（打断追杀）';
     if (u.indexOf('recover:') === 0 || u.indexOf('root:') === 0) return '拿走 ' + (e.name || '它');
     if (u.indexOf('fuse:') === 0) return '把手按上去（' + (e.name || '它') + '）';
     if (u.indexOf('relic:') === 0) return '捡起 ' + (e.name || '它');
@@ -1945,7 +1947,9 @@
     } else if (!state.knifeEquipped && state.items.knife > 0 && gg.mode !== 'vanish' && gDist < 110) {
       gHint = '—  握刀（持刀就能看见并斩它的媒介）';
     }
-    if (ctxObj.nearExit()) {
+    if (state && state.hiding) {
+      txt = '躲藏屏息中 · 憋气 ' + Math.ceil(state.hideBreath || 0) + '%（按 E 或移动离开）';
+    } else if (ctxObj.nearExit()) {
       var exNow = E.canExtract ? E.canExtract(state, ctxObj) : { ok: false };
       if (exNow.ok) txt = 'E  ' + exNow.label + '（任务已达成！）';
       else txt = state.eyeLevel >= 1 ? (eHeld ? '……撕开鬼域中（放弃本单）' : '按住 E · 撕开鬼域离开（放弃本单）') : '按住 Q 叠鬼眼，再按住 E · 撕开鬼域离开（放弃本单）';
@@ -1977,8 +1981,33 @@
       else if (i < 0) solids.push(e._solid);
     }
   }
+  function toggleDoorLock() {
+    if (!state || state.ended || !player) return false;
+    var best = null, bd = 62;
+    for (var i = 0; i < ents.length; i++) {
+      var e = ents[i];
+      if (!e || e.kind !== 'door') continue;
+      var d = distToRect(player.x, player.y, e);
+      if (d <= bd) { bd = d; best = e; }
+    }
+    if (!best) { showToast('附近没有可反锁的房门。'); return false; }
+    if (best.locked) {
+      best.locked = false;
+      A.play3D ? A.play3D('click', best.x, best.y, 0.9) : A.play('click');
+      showToast('已解开门栓。');
+      return true;
+    }
+    setDoor(best, false);
+    best.locked = true;
+    best.lockHp = 4.5;
+    best.slamCd = 0;
+    A.play3D ? A.play3D('click', best.x, best.y, 1.0) : A.play('click');
+    showToast('已反锁房门！可阻挡实体厉鬼约 4.5 秒（无实体鬼不受阻）。');
+    return true;
+  }
   function doInteract() {
     camPushT = Math.max(camPushT, 0.55);
+    if (state && state.hiding && E.exitHide) { E.exitHide(state, ui, '你轻轻推开柜门走了出来。'); return; }
     if (ctxObj.nearExit() && E.tryExtract && E.tryExtract(state, ctxObj, ui)) return;
     var ent = nearestEnt();
     if (!ent) return; // E 键专注场景交互，不再误触点燃红鬼烛或消耗道具（道具统一用鼠标左键使用）
@@ -1992,6 +2021,7 @@
       return;
     }
     if (ent.use && String(ent.use).indexOf('door:') === 0) {
+      if (ent.locked) { ent.locked = false; setDoor(ent, true); A.play('creak'); showToast('已解锁并推开房门。'); return; }
       setDoor(ent, !ent.open);
       A.play('creak');
       return;
@@ -2005,13 +2035,17 @@
     toast: showToast,
     banner: showBanner,
     ending: onEnding,
-    sfx: function (name) {
+    sfx: function (name, sx, sy) {
       // 鬼眼叠加：每多睁开一只，弹出一下 + 飘一个「二重 · 鬼眼」字样
       if ((name === 'eye_up' || name === 'eye_on') && state && state.eyeLevel >= 1) {
         var slv = state.eyeLevel;
         eyePopT[slv] = 0.35;
         stackFx.push({ t: 0, lv: slv });
         if (stackFx.length > 6) stackFx.shift();
+      }
+      if (typeof sx === 'number' && typeof sy === 'number' && A.play3D) {
+        A.play3D(name, sx, sy, 1.05);
+        return;
       }
       var ghostSfx = { knock: 1, mcreak: 1, vanish: 1, windup: 1, whisper: 1, creak: 1 };
       var attackSfx = name && (String(name).indexOf('pre_') === 0 || String(name).indexOf('strike_') === 0);
@@ -2095,6 +2129,8 @@
     player: null,
     mannequins: mannequins,
     omens: [],
+    doors: [],
+    setDoor: setDoor,
     blocked: blockedC,
     los: los,
     knock: knockPlayer,
@@ -2519,6 +2555,8 @@
     }
     if (k === 'm') { var m = A.toggleMute(); showToast(m ? '已静音' : '已取消静音'); return; }
     if (k === 'v') { acted = true; E.tryBlink(state, ctxObj, ui); return; }
+    if (k === 'g') { acted = true; E.trySubGhost(state, ctxObj, ui); return; }
+    if (k === 'x') { acted = true; toggleDoorLock(); return; }
     if (k === 'f') { flashOn = !flashOn; acted = true; A.play('click'); return; }
     if (k === 'space') { if (!state.ended && jumpZ <= 0.001) { jumpV = 2.7; if (A && A.play) A.play('jump'); } return; }
     if (k === '[') { cycleItem(-1); return; }
@@ -2912,10 +2950,11 @@
     if (debugFreeze) return;
 
     ctxObj.player = player;
-    // 门：走到门口自动推开（也能按 E 手动开关）；被鬼带着风撞上的门自己会开
+    ctxObj.doors = ents.filter(function (e0) { return e0 && e0.kind === 'door'; });
+    // 门：走到门口自动推开（已反锁的门不会自动开，须按 E / X 解锁）
     for (var di5 = 0; di5 < ents.length; di5++) {
       var de5 = ents[di5];
-      if (de5.kind !== 'door' || de5.open) continue;
+      if (de5.kind !== 'door' || de5.open || de5.locked) continue;
       if (distToRect(player.x, player.y, de5) <= 44) setDoor(de5, true);
     }
     // 目击弹幕：看见有人被带走 → 飘一句
@@ -2946,13 +2985,14 @@
     // 鬼眼由按住 Q 一层层叠上去（eyeHeld + eyeHoldT）；松手由 eyeStackStop 锁住当前重数。
     computeFlash(dt);
 
-    // 移动
+    // 移动（若正躲在躲藏柜中，按方向键即推门出来）
     var dx = 0, dy = 0;
     if (held.has('w') || held.has('arrowup')) dy -= 1;
     if (held.has('s') || held.has('arrowdown')) dy += 1;
     if (held.has('a') || held.has('arrowleft')) dx -= 1;
     if (held.has('d') || held.has('arrowright')) dx += 1;
     moving = (dx !== 0 || dy !== 0);
+    if (moving && state && state.hiding && E.exitHide) E.exitHide(state, ui, '你推开柜门走了出来。');
     // 鬼域 = 进了它的“里世界”：还能走，但脚下发沉（慢一半多）、手电不亮、四周暗红一片。
     // 睁鬼眼 / 点鬼烛 才恢复本来速度；把鬼制住/燎退 才会从里世界跌回现实
     var warped = otherWorld();
@@ -5448,7 +5488,7 @@
       prevEndedG = !!(state && state.ended);
       var fxObj = { stop: fxStop, rewind: fxRew, attack: fxAtk };
       var cRate3 = (E.candleRate && state && ctxObj) ? E.candleRate(state, ctxObj) : 0;
-      var cHot3 = (cRate3 > 0 && E.CANDLE_BASE) ? Math.max(0, Math.min(1, (cRate3 / E.CANDLE_BASE - 1) / 7.5)) : 0;
+      var cHot3 = (cRate3 > 0 && E.CANDLE_BASE) ? Math.max(0, Math.min(1, (cRate3 / E.CANDLE_BASE - 1) / 3.8)) : 0;
       var fv = {
         player: player, yaw: fpYaw, time: time, state: state, ents: ents, npcs: ctxObj.npcs || [], mannequins: mannequins,
         fx: fxObj, camPush: camPushT, jump: jumpZ, itemSel: itemSel,

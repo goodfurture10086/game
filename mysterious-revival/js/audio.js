@@ -78,7 +78,21 @@ MR.Audio = (function () {
 
   function now() { return ctx ? ctx.currentTime : 0; }
   function clampV(v, a, b) { return v < a ? a : v > b ? b : v; }
-  function setListener(x, y, yaw) { listener.x = x; listener.y = y; listener.yaw = yaw; }
+  function setListener(x, y, yaw) {
+    listener.x = x; listener.y = y; listener.yaw = yaw;
+    if (!ctx || !ctx.listener) return;
+    try {
+      var L = ctx.listener, px = x / 64, pz = y / 64, fx = Math.cos(yaw), fz = Math.sin(yaw);
+      if (L.positionX) {
+        L.positionX.value = px; L.positionY.value = 1.6; L.positionZ.value = pz;
+        L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz;
+        L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
+      } else if (L.setPosition && L.setOrientation) {
+        L.setPosition(px, 1.6, pz);
+        L.setOrientation(fx, 0, fz, 0, 1, 0);
+      }
+    } catch (e) {}
+  }
   // 红鬼烛烧着的时候：一层持续的火苗呼噜声（带通噪声，随 60ms 调度忽大忽小）
   function setCandle(on) {
     on = !!on;
@@ -102,23 +116,46 @@ MR.Audio = (function () {
       setTimeout(function () { try { L.src.stop(); L.src.disconnect(); L.g.disconnect(); } catch (e) {} }, 600);
     }
   }
-  // 3D 定位发声：按听者位置 / 朝向算左右声像 + 距离衰减（PannerNode 可用时用 HRTF），并送一路混响
+  // 真 3D 双耳空间定位发声：优先使用 WebAudio PannerNode (HRTF) + 后脑低通遮蔽，耳机可清晰辨别前后左右与远近
   function play3D(name, wx, wy, volMul) {
     if (!ctx) return;
     var dx = wx - listener.x, dy = wy - listener.y;
-    var d = Math.sqrt(dx * dx + dy * dy);
-    var pan = d > 1 ? clampV((dx * -Math.sin(listener.yaw) + dy * Math.cos(listener.yaw)) / d * 0.88, -1, 1) : 0;
-    var vol = clampV(1.12 / (1 + d / 240), 0.06, 1.2) * (volMul == null ? 1 : volMul);
+    var d = Math.sqrt(dx * dx + dy * dy) || 1;
+    var fwdDot = (dx * Math.cos(listener.yaw) + dy * Math.sin(listener.yaw)) / d;
+    var pan = clampV((dx * -Math.sin(listener.yaw) + dy * Math.cos(listener.yaw)) / d * 0.92, -1, 1);
+    var vol = clampV(1.16 / (1 + d / 260), 0.05, 1.22) * (volMul == null ? 1 : volMul);
     try {
       var g = ctx.createGain(); g.gain.value = vol;
-      var out = g;
-      if (ctx.createStereoPanner) { var sp = ctx.createStereoPanner(); sp.pan.value = pan; g.connect(sp); out = sp; }
+      var chain = g;
+      // 声源在身后时压暗高频（模拟人耳耳廓对背后声音的自然遮蔽，听声辨前后立竿见影）
+      if (fwdDot < -0.1 && ctx.createBiquadFilter) {
+        var rearLp = ctx.createBiquadFilter();
+        rearLp.type = 'lowpass';
+        rearLp.frequency.value = Math.max(750, 2600 + fwdDot * 1600);
+        chain.connect(rearLp);
+        chain = rearLp;
+      }
+      var out = chain;
+      if (ctx.createPanner) {
+        var pn = ctx.createPanner();
+        pn.panningModel = 'HRTF';
+        pn.distanceModel = 'inverse';
+        pn.refDistance = 1.6;
+        pn.maxDistance = 28;
+        pn.rolloffFactor = 0.85;
+        if (pn.positionX) { pn.positionX.value = wx / 64; pn.positionY.value = 1.5; pn.positionZ.value = wy / 64; }
+        else if (pn.setPosition) pn.setPosition(wx / 64, 1.5, wy / 64);
+        chain.connect(pn);
+        out = pn;
+      } else if (ctx.createStereoPanner) {
+        var sp = ctx.createStereoPanner(); sp.pan.value = pan; chain.connect(sp); out = sp;
+      }
       out.connect(master);
-      if (revIn) { var rs = ctx.createGain(); rs.gain.value = 0.5; out.connect(rs); rs.connect(revIn); }
+      if (revIn) { var rs = ctx.createGain(); rs.gain.value = clampV(0.32 + d / 700, 0.32, 0.72); out.connect(rs); rs.connect(revIn); }
       outNode = g;
       play(name);
       outNode = null;
-      setTimeout(function () { try { g.disconnect(); } catch (e) {} }, 4200);
+      setTimeout(function () { try { g.disconnect(); out.disconnect(); } catch (e) {} }, 4200);
     } catch (e) { outNode = null; play(name); }
   }
   // 血量低 / 侵蚀高时的持续层：心跳 + 呼吸（60ms 调度一次）

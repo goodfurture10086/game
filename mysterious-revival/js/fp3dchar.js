@@ -74,6 +74,20 @@ MR.FP3DCHAR = (function () {
     zhuangxiu: { pal: { coat: '#4a4640', pants: '#252422', skin: '#8a6f59', hair: '#171410', shirt: '#5c5850' }, hardhat: '#c89828', vestStripe: '#c45824' }
   };
 
+  // 按场景本土 NPC 职业自动匹配 3D 服装、帽子与随身物件（医生白大褂、护士燕尾帽、学生校服书包、老农棉袄、入殓师黑西装口罩……）
+  function profileFromName(name) {
+    if (!name) return null;
+    if (/医生|大夫|实习/.test(name)) return { pal: { coat: '#c8ced2', pants: '#232830', skin: '#907a66', hair: '#141210', shirt: '#547c96' }, longCoat: true, stethoscope: true, mask: '#b8d0dc', badge: true };
+    if (/护士/.test(name)) return { pal: { coat: '#9cb8c4', pants: '#8aa4b0', skin: '#96806e', hair: '#151210', shirt: '#d6dcde' }, slim: true, longHair: true, nurseCap: true, mask: '#d6e2e6', badge: true };
+    if (/学生|留校生|值日生|美术生|大学生|广播站/.test(name)) return { pal: { coat: '#243c64', pants: '#1c2436', skin: '#947c6a', hair: '#121010', shirt: '#cfd4da' }, slim: true, backpack: '#2d3340', vestStripe: '#d0d6de' };
+    if (/老农|木匠|返乡|驴友|村/.test(name)) return { pal: { coat: '#46382a', pants: '#241e18', skin: '#8a6d56', hair: '#2a2622', shirt: '#5a4a3a' }, strawHat: '#9c844c', longCoat: true };
+    if (/入殓师|守灵|殡|花圈/.test(name)) return { pal: { coat: '#181a1e', pants: '#101216', skin: '#88766a', hair: '#121010', shirt: '#b8bcc0' }, longCoat: true, mask: '#cfd6da', tie: '#161618' };
+    if (/保安|门卫|安检|司机|站务/.test(name)) return { pal: { coat: '#1e2c42', pants: '#141b26', skin: '#8f7763', hair: '#141210', shirt: '#6a7c92', capColor: '#172236' }, cap: true, badge: true, radio: true };
+    if (/老师|主任|经理|会计|前台|掌柜|老板|收藏家|先生/.test(name)) return { pal: { coat: '#282b34', pants: '#191b20', skin: '#8e7664', hair: '#151312', shirt: '#9aa0a8' }, tie: '#642024', notebook: true };
+    if (/工|电工|维修|锅炉|火化|搬运|保洁|护工/.test(name)) return { pal: { coat: '#38444c', pants: '#22262a', skin: '#8a705a', hair: '#171410', shirt: '#4c5860', lamp: true }, hardhat: '#c69624', vestStripe: '#c46424' };
+    return null;
+  }
+
   // 通用人形：返回带关节引用的小人（身高 ≈ 1.16 世界单位，脚底在 y=0，面朝 +z）
   function buildHuman(pal, opt) {
     opt = opt || {};
@@ -123,6 +137,10 @@ MR.FP3DCHAR = (function () {
     if (opt.badge) {
       part(torso, 'box', '#c8c4b4', 0.082 * slim, 0.38, 0.116, 0.042, 0.056, 0.01, 0.45, 0.2);
     }
+    if (opt.stethoscope) {
+      part(torso, 'torusThin', '#1a1e22', 0, 0.44, 0.04, 0.17, 0.15, 0.14, 0.5, 0.4).rotation.x = 0.55;
+      part(torso, 'cyl', '#aeb6bc', 0.04, 0.28, 0.125, 0.036, 0.012, 0.036, 0.3, 0.8).rotation.x = Math.PI / 2;
+    }
     if (opt.backpack) {
       part(torso, 'box', opt.backpack, 0, 0.29, -0.155, 0.26, 0.34, 0.13, 0.88);
       part(torso, 'box', '#201c16', 0, 0.22, -0.222, 0.20, 0.11, 0.03, 0.85);
@@ -164,6 +182,17 @@ MR.FP3DCHAR = (function () {
         part(hh, 'sph', opt.hardhat, 0, 0.01, 0, 0.205, 0.135, 0.215, 0.36, 0.08);
         part(hh, 'cyl', opt.hardhat, 0, -0.02, 0.012, 0.235, 0.018, 0.25, 0.4, 0.08);
       }
+      if (opt.nurseCap) {
+        part(head, 'box', '#e2e6ea', 0, 0.22, -0.01, 0.16, 0.065, 0.045, 0.85);
+        part(head, 'box', '#a42228', 0, 0.22, 0.014, 0.036, 0.012, 0.008, 0.6);
+        part(head, 'box', '#a42228', 0, 0.22, 0.014, 0.012, 0.036, 0.008, 0.6);
+      }
+      if (opt.strawHat) {
+        part(head, 'cone', opt.strawHat, 0, 0.21, 0, 0.38, 0.11, 0.38, 0.92);
+      }
+    }
+    if (opt.mask) {
+      part(head, 'box', opt.mask, 0, 0.064, 0.082, 0.115, 0.056, 0.022, 0.85);
     }
     if (!opt.noFace) {
       // 双耳 + 眉骨 + 眼窝 + 鼻梁 + 嘴
@@ -231,19 +260,24 @@ MR.FP3DCHAR = (function () {
     return r;
   }
 
-  // ---------- 尸体（3 种死相 + 贴地暗红血泊 + 角色服装延续）----------
+  // ---------- 尸体（按击杀厉鬼种类呈现真实「死相线索」+ 职业服装延续 + 血泊）----------
   function buildCorpse(opts) {
     opts = opts || {};
-    var prof = opts.who && ROLE_PROFILES[opts.who];
+    var prof = profileFromName(opts.name) || (opts.who && ROLE_PROFILES[opts.who]);
     var pal = prof ? prof.pal : { coat: '#2c2f34', pants: '#1a1c20', skin: '#7c6d62', hair: '#14110e', shirt: '#3a3d42', shoe: '#0d0e10' };
+    var kk = opts.killerKind || '';
     var wrap = new THREE.Group();
     var r = buildHuman(pal, {
       bald: false, phase: 2.1,
       slim: prof && prof.slim, longCoat: prof && prof.longCoat,
       longHair: prof && prof.longHair, apron: prof && prof.apron,
-      vestStripe: prof && prof.vestStripe, tie: prof && prof.tie
+      vestStripe: prof && prof.vestStripe, tie: prof && prof.tie,
+      stethoscope: prof && prof.stethoscope, mask: prof && prof.mask
     });
     var pose = Math.abs((opts.variant || 0) % 3);
+    if (kk === 'ku') pose = 0;
+    else if (kk === 'ying' || kk === 'guiying') pose = 1;
+    else if (kk === 'paijian') pose = 1;
     if (pose === 0) {
       // 仰面倒地，双臂张开，头歪向一侧
       r.grp.rotation.x = -Math.PI / 2;
@@ -270,6 +304,33 @@ MR.FP3DCHAR = (function () {
       r.armL.rotation.x = -1.0; r.armR.rotation.x = -0.85;
       r.elbowL.rotation.x = -1.2; r.elbowR.rotation.x = -1.1;
       r.head.rotation.x = 0.36;
+    }
+    // 厉鬼专属 3D 死相视觉线索（走近验尸前就能直接凭死相推理杀人规律！）
+    if (kk === 'ying') {
+      // 无头鬼影：无头断颈 + 暗黑雾气
+      while (r.head.children.length) r.head.remove(r.head.children[0]);
+      part(r.head, 'cyl', '#260608', 0, 0.0, 0, 0.088, 0.05, 0.088, 0.85, 0, '#44080a');
+      part(r.head, 'sph', '#0c0c10', 0, 0.08, 0, 0.13, 0.13, 0.13, 1, 0, '#180608', { opacity: 0.65 });
+    } else if (kk === 'sheng') {
+      // 鬼绳：暗红麻绳勒颈 + 散落残绳
+      part(r.head, 'torus', '#5a1614', 0, -0.015, 0, 0.115, 0.115, 0.09, 0.92, 0, '#2a0808').rotation.x = Math.PI / 2;
+      part(wrap, 'torusThin', '#521814', 0.24, 0.02, -0.18, 0.36, 0.36, 0.36, 0.95).rotation.x = Math.PI / 2;
+    } else if (kk === 'ku') {
+      // 哭坟鬼：双手死死捂耳 + 惨白寒霜圈
+      r.armL.rotation.set(-2.35, 0, -0.35); r.armR.rotation.set(-2.35, 0, 0.35);
+      r.elbowL.rotation.x = -1.3; r.elbowR.rotation.x = -1.3;
+      part(wrap, 'cyl', '#9eb4be', 0, 0.014, 0.12, 0.92, 0.008, 0.92, 0.7, 0, '#2a3a42', { opacity: 0.34 });
+    } else if (kk === 'paijian') {
+      // 拍肩鬼：头颅 180° 诡异拧向背后
+      r.head.rotation.y = Math.PI; r.head.rotation.z = 0.22;
+    } else if (kk === 'jing' || kk === 'guihua') {
+      // 镜鬼 / 鬼画：双目空洞漆黑死睁
+      part(r.head, 'sph', '#020203', -0.032, 0.106, 0.084, 0.036, 0.032, 0.022, 0.2);
+      part(r.head, 'sph', '#020203', 0.032, 0.106, 0.084, 0.036, 0.032, 0.022, 0.2);
+    } else if (kk === 'guicha') {
+      // 鬼差：双腕缠暗红锈链印
+      part(r.elbowL, 'torus', '#4a221c', 0, -0.22, 0, 0.095, 0.095, 0.095, 0.7, 0.6).rotation.x = Math.PI / 2;
+      part(r.elbowR, 'torus', '#4a221c', 0, -0.22, 0, 0.095, 0.095, 0.095, 0.7, 0.6).rotation.x = Math.PI / 2;
     }
     wrap.add(r.grp);
     // 贴地暗红血泊 + 散落随身物（掉落手机 / 钥匙），增强现场查验代入感
@@ -771,11 +832,13 @@ MR.FP3DCHAR = (function () {
     if (kind === 'corpse') return buildCorpse(opts);
     if (kind === 'ghost') return buildGhostBody(opts.kind, opts.red);
     var v = opts.variant | 0;
-    var prof = opts.who && ROLE_PROFILES[opts.who];
+    var prof = profileFromName(opts.name) || (opts.who && ROLE_PROFILES[opts.who]);
     var pal = prof ? prof.pal : PERSON_PAL[((v % PERSON_PAL.length) + PERSON_PAL.length) % PERSON_PAL.length];
     var hOpt = prof ? {
       slim: prof.slim, longCoat: prof.longCoat, cap: prof.cap, helmet: prof.helmet,
-      hardhat: prof.hardhat, longHair: prof.longHair, tie: prof.tie, apron: prof.apron,
+      hardhat: prof.hardhat, nurseCap: prof.nurseCap, strawHat: prof.strawHat,
+      stethoscope: prof.stethoscope, mask: prof.mask,
+      longHair: prof.longHair, tie: prof.tie, apron: prof.apron,
       vestStripe: prof.vestStripe, badge: prof.badge, backpack: prof.backpack,
       purse: prof.purse, radio: prof.radio, notebook: prof.notebook, mop: prof.mop,
       phase: 0.7 + v * 1.3, bald: false

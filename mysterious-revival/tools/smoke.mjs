@@ -383,7 +383,7 @@ function calm(state) {
   ok('红烛点燃（烛身 100%）', s.candleOn === true && s.candleFuel === 1, s.candleOn + '/' + s.candleFuel);
   const f0 = s.candleFuel;
   run(s, ui, ctx, 5.0);
-  ok('没鬼：慢燃（5 秒只掉 5/75，一支 75 秒）', Math.abs((f0 - s.candleFuel) - 5 * E.CANDLE_BASE) < 0.012 && Math.abs(E.CANDLE_SECONDS - 75) < 0.01 && Math.abs(E.CANDLE_BASE * 75 - 1) < 1e-9, (f0 - s.candleFuel).toFixed(3));
+  ok('没鬼：慢燃（5 秒只掉 5/150，强化后一支 150 秒）', Math.abs((f0 - s.candleFuel) - 5 * E.CANDLE_BASE) < 0.012 && Math.abs(E.CANDLE_SECONDS - 150) < 0.01 && Math.abs(E.CANDLE_BASE * 150 - 1) < 1e-9, (f0 - s.candleFuel).toFixed(3));
   // (b) 鬼靠近（200px）：按距离加速
   s = E.newState();
   s.items.candle = 1;
@@ -392,16 +392,16 @@ function calm(state) {
   E.useItem(s, 1, ctx, ui);
   const g0 = s.candleFuel;
   run(s, ui, ctx, 1.0);
-  const rate200 = E.CANDLE_BASE * (1 + 7 * ((360 - 200) / 300));
-  ok('鬼靠近（200px）：烧得更快（≈4.73 倍）', Math.abs((g0 - s.candleFuel) - rate200) < 0.008, (g0 - s.candleFuel).toFixed(3) + ' vs ' + rate200.toFixed(3));
-  // (c) 贴脸 / 起手：约 8.5 倍；鬼更强（escal）再乘；被钉住则回到慢燃
+  const rate200 = E.CANDLE_BASE * (1 + 3.5 * ((360 - 200) / 300));
+  ok('鬼靠近（200px）：烧得更快（≈2.87 倍，且耐烧得多）', Math.abs((g0 - s.candleFuel) - rate200) < 0.008, (g0 - s.candleFuel).toFixed(3) + ' vs ' + rate200.toFixed(3));
+  // (c) 贴脸 / 起手：约 4.8 倍；鬼更强（escal）再乘；被钉住则回到慢燃
   s = E.newState(); s.candleOn = true; s.candleFuel = 1;
   s.ghost.x = 1024; s.ghost.y = 600; s.ghost.mode = 'stalk'; s.ghost.staggerT = 0; // 100px，贴脸
-  ok('贴脸（<140px）：约 8.5 倍', Math.abs(E.candleRate(s, ctx) - E.CANDLE_BASE * 8.5) < 1e-6, E.candleRate(s, ctx));
+  ok('贴脸（<156px）：约 4.8 倍', Math.abs(E.candleRate(s, ctx) - E.CANDLE_BASE * 4.8) < 1e-6, E.candleRate(s, ctx));
   s.ghost.mode = 'attack';
-  ok('它起手时：同样约 8.5 倍', Math.abs(E.candleRate(s, ctx) - E.CANDLE_BASE * 8.5) < 1e-6, E.candleRate(s, ctx));
+  ok('它起手时：同样约 4.8 倍', Math.abs(E.candleRate(s, ctx) - E.CANDLE_BASE * 4.8) < 1e-6, E.candleRate(s, ctx));
   s.escal = 2;
-  ok('鬼更强（escal 2）：烧得更快（×(1+7.5×1.5)）', Math.abs(E.candleRate(s, ctx) - E.CANDLE_BASE * (1 + 7.5 * 1.5)) < 1e-6, E.candleRate(s, ctx));
+  ok('鬼更强（escal 2）：烧得更快（×(1+3.8×1.5)）', Math.abs(E.candleRate(s, ctx) - E.CANDLE_BASE * (1 + 3.8 * 1.5)) < 1e-6, E.candleRate(s, ctx));
   s.escal = 0; s.ghost.mode = 'pinned';
   ok('被钉住时：回到慢燃', E.candleRate(s, ctx) === E.CANDLE_BASE, E.candleRate(s, ctx));
   // (d) 烧到头 → 灭
@@ -1248,7 +1248,7 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   const s2 = E.newState('ying', seedPlan, { daylight: false, domain: false }, 'B', { candle: 1 });
   s2.ghost.x = 300; s2.ghost.y = 300; s2.ghost.mode = 'pinned'; s2.ghost.pinT = 9999;
   s2.candleOn = true; s2.candleFuel = 0.004;
-  run(s2, ui, ctx, 0.5);
+  run(s2, ui, ctx, 0.8);
   ok('第一根烧到头自动灭', s2.candleOn === false && s2.candleFuel <= 0, s2.candleOn + '/' + s2.candleFuel);
   E.useItem(s2, 1, ctx, ui);
   ok('烧完后再按 1：自动换上备用那根，点得着（蜡烛不再只能用一根）', s2.candleOn === true && s2.candleFuel === 1 && s2.items.candle === 0, s2.candleOn + '/' + s2.candleFuel + '/' + s2.items.candle);
@@ -1359,8 +1359,8 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   };
   ok('鬼穿墙：它追着墙里的你，直接穿过了墙（不卡墙）', sW.ghost.x < wallX + 4 && sW.ghost.x < startX - 40 && realBlocked(wallX, wallY, 4) === true, sW.ghost.x.toFixed(0) + ' from ' + startX.toFixed(0) + ' wallX=' + wallX);
   p.x = 1024; p.y = 700;
-  // 鬼烛正常烧 2 分钟
-  ok('鬼烛正常燃烧 = 75 秒一支', E.CANDLE_SECONDS === 75 && Math.abs(E.CANDLE_BASE * 75 - 1) < 1e-9);
+  // 强化鬼烛正常烧 150 秒
+  ok('鬼烛强化后正常燃烧 = 150 秒一支', E.CANDLE_SECONDS === 150 && Math.abs(E.CANDLE_BASE * 150 - 1) < 1e-9);
   // 五层「送走」：按住叠到 2.4 秒进入五层（无免费 5 秒零侵蚀盾）；C/B 级、看透规矩、在域里 → 送走（banish）
   const s5 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s5);
   s5.understood = true; s5.ghost.x = 1024; s5.ghost.y = 665; s5.ghost.mode = 'idle'; s5.ghost.calmT = 99; s5.ghost.hitCool = 9;
@@ -1811,11 +1811,11 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
     s.candleOn = true; s.candleFuel = 1; s.ghost.huntT = 1;
     const pw = E.GHOSTS.qiao.power;
     E.candleWard(s, s.ghost, ui);
-    const exp = 0.034 * pw * (0.7 + 0.3 * E.DIFFS.B.candle);
-    ok('红鬼烛挡一下袭击：按这只鬼的灵异强度扣蜡烛（敲门鬼 power 8.2 → 扣约 ' + (exp * 100).toFixed(0) + '%）', Math.abs((1 - s.candleFuel) - exp) < 1e-6 && s.candleFuel > 0.6 && s.candleWardT === 0.7, (1 - s.candleFuel).toFixed(3));
+    const exp = 0.018 * pw * (0.7 + 0.3 * E.DIFFS.B.candle);
+    ok('红鬼烛挡一下袭击：按这只鬼的灵异强度扣蜡烛（强化后敲门鬼 power 8.2 → 扣约 ' + (exp * 100).toFixed(0) + '%）', Math.abs((1 - s.candleFuel) - exp) < 1e-6 && s.candleFuel > 0.8 && s.candleWardT === 0.7, (1 - s.candleFuel).toFixed(3));
     const s2 = newStateRaw('sheng', seedPlan, { daylight: false, domain: false }, 'B');
     s2.candleOn = true; s2.candleFuel = 1; E.candleWard(s2, s2.ghost, ui);
-    ok('弱的鬼（鬼绳 4.6）挡一下扣得少', (1 - s2.candleFuel) < (1 - s.candleFuel) - 0.05, (1 - s2.candleFuel).toFixed(3));
+    ok('弱的鬼（鬼绳 4.6）挡一下扣得少', (1 - s2.candleFuel) < (1 - s.candleFuel) - 0.03, (1 - s2.candleFuel).toFixed(3));
     s.candleFuel = 0.02; E.candleWard(s, s.ghost, ui);
     ok('蜡烛被挡到 0 → 当场灭（0% 就没了庇护）', s.candleFuel === 0 && s.candleOn === false);
     // 在追杀里真正挡一次：它也掉一截蜡烛
@@ -2261,7 +2261,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   Object.assign(sCandle.ghost, { x: 1024, y: 800, mode: 'hunt', huntT: 8, staggerT: 0, hitCool: 0 });
   E.tick(sCandle, 0.05, cCandle, ui);
   const spent = 1 - sCandle.candleFuel;
-  const expectSpent = E.CANDLE_BASE * 8.5 * 0.05 + 0.034 * 4.6;   // 自然燃烧按 dt；护身一次是固定扣 0.034×强度
+  const expectSpent = E.CANDLE_BASE * 4.8 * 0.05 + 0.018 * 4.6;   // 强化红鬼烛：自然燃烧按 dt；护身一次固定扣 0.018×强度
   ok('鬼烛：追杀中被燎退一次只扣一次燃料（不再双扣）', Math.abs(spent - expectSpent) < 0.0001 && sCandle.ghost.mode === 'idle', 'spent=' + spent.toFixed(6) + ' expected=' + expectSpent.toFixed(6));
 }
 
@@ -2493,7 +2493,7 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   const { ui, log } = makeUi();
   const p = { x: 1024, y: 700 };
   const ctx = makeCtx(p);
-  ok('难度上调：侵蚀回落 0.45/秒、钉住 7 秒、烛 75 秒一支、钉 92 / 盒 78 / 按住 0.75 秒', E.REGEN === 0.45 && E.PIN_TIME === 7 && E.CANDLE_SECONDS === 75 && E.NAIL_RANGE === 92 && E.BOX_RANGE === 78 && E.BOX_HOLD === 0.75);
+  ok('核心参数校验：侵蚀回落 0.45/秒、钉住 7 秒、强化烛 150 秒一支、钉 92 / 盒 78 / 按住 0.75 秒', E.REGEN === 0.45 && E.PIN_TIME === 7 && E.CANDLE_SECONDS === 150 && E.NAIL_RANGE === 92 && E.BOX_RANGE === 78 && E.BOX_HOLD === 0.75);
   // 凭据：两条才看得透
   const sI = newStateRaw('ying', seedPlan, { daylight: false, domain: false });
   ok('凭据 0/2 起步', sI.insight === 0 && sI.understood === false && E.INSIGHT_NEED === 2);
@@ -2769,6 +2769,65 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     return !!schField && schField.x1 < 46 && schClass.length >= 5 &&
       !!qiYard && qiYard.x0 >= 24 && qiYard.x1 <= 60 &&
       funOutSouth && !!funCrem && hotNoOuterRing;
+  })());
+
+  // 2.40 新玩法全量校验：体内双鬼平衡(G) / 鬼杀鬼互撞死机 / 动态机关(电闸+躲藏柜+反锁门) / 死相 killerKind
+  ok('双鬼体内平衡压制（trySubGhost / G 键）：降侵蚀、震退近身鬼、入平衡态减 20% 耗蚀，过度滥用触发副鬼失衡反噬', (() => {
+    const pG = { x: 1024, y: 700 }, cG = makeCtx(pG); const { ui: uiG } = makeUi();
+    const sG = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B');
+    sG.erosion = 50; sG.balance = 24; sG.ghost.x = 1024; sG.ghost.y = 600; sG.ghost.mode = 'hunt'; sG.ghost.huntT = 5;
+    const baseDrain = E.eyeDrain(sG, 2);
+    const okUse = E.trySubGhost(sG, cG, uiG);
+    const balDrain = E.eyeDrain(sG, 2);
+    // 过度失衡触发反噬
+    sG.subGhostCd = 0; sG.balance = -70; sG.erosion = 50;
+    E.trySubGhost(sG, cG, uiG);
+    return okUse && sG.ghost.staggerT >= 2.5 && sG.ghost.mode !== 'hunt' &&
+      Math.abs(balDrain - baseDrain * 0.8) < 1e-6 && sG.erosion === 58 && sG.lastErosionCause === 'sub_backlash';
+  })());
+  ok('鬼杀鬼·双鬼规律碰撞死机（tryGhostClash）：主鬼与异鬼相距 <=95px 触发 6 秒死机僵直并打断追杀', (() => {
+    const pC2 = { x: 1024, y: 700 }, cC2 = makeCtx(pC2); const { ui: uiC2 } = makeUi();
+    const sC2 = newStateRaw('qiao', seedPlan, { daylight: false, domain: false }, 'A', null, { ghostKinds: ['qiao', 'ku'] });
+    sC2.ghost.x = 500; sC2.ghost.y = 500; sC2.ghost.mode = 'hunt'; sC2.ghost.huntT = 8;
+    sC2.clashGhost = { kind: 'ku', x: 540, y: 500, active: true, cd: 0 };
+    const hitCl = E.tryGhostClash(sC2, cC2, uiC2);
+    return hitCl && sC2.ghost.staggerT >= 6.0 && sC2.ghost.mode !== 'hunt' && sC2.flags.ghostClashes === 1 && sC2.clashGhost.cd > 20;
+  })());
+  ok('动态场景机关（配电闸箱 + 躲藏柜 + 可反锁房门）：拉闸控照明/断电、钻柜屏息打断追杀、反锁门阻挡实体鬼', (() => {
+    const pM = { x: 1024, y: 700 }, cM = makeCtx(pM); const { ui: uiM } = makeUi();
+    const sM = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B');
+    sM.erosion = 30;
+    // 1) 配电闸箱：合闸通电(-4%侵蚀) → 拉闸断电(darkCoverT=18)
+    E.interact(sM, { use: 'breaker:0', x: 1020, y: 700 }, cM, uiM);
+    const okPowOn = sM.powerBoostT === 28 && sM.erosion === 26;
+    E.interact(sM, { use: 'breaker:0', x: 1020, y: 700 }, cM, uiM);
+    const okPowOff = sM.powerBoostT === 0 && sM.darkCoverT === 18;
+    // 2) 躲藏柜：钻柜后追杀在 0.6s 内被打断
+    sM.ghost.x = 700; sM.ghost.y = 700; sM.ghost.mode = 'hunt'; sM.ghost.huntT = 10;
+    E.interact(sM, { id: 'hide_0', use: 'hide:0', x: 1020, y: 700 }, cM, uiM);
+    const okHid = sM.hiding === true;
+    run(sM, uiM, cM, 0.7);
+    const okBreakHunt = sM.ghost.mode !== 'hunt';
+    // 3) 可反锁房门：阻挡追杀中的实体鬼（持续撞门扣减 lockHp 并弹回门外），而无实体鬼不受阻
+    const sDr = newStateRaw('qiao', seedPlan, { daylight: false, domain: false }, 'B');
+    const pDr = { x: 700, y: 700 }, cDr = makeCtx(pDr);
+    const doorObj = { id: 'd1', x: 800, y: 700, open: false, locked: true, lockHp: 4.5, slamCd: 0 };
+    cDr.doors = [doorObj]; sDr.ghost.x = 840; sDr.ghost.y = 700; sDr.ghost.mode = 'hunt'; sDr.ghost.huntT = 8; sDr.ghost.hitCool = 9;
+    cDr.moving = true;
+    run(sDr, uiM, cDr, 0.4);
+    const okDoorBlock = doorObj.lockHp < 4.35 && sDr.ghost.x >= 840;
+    // 4) world.js 在各副本生成配电闸箱与躲藏柜
+    const wBr = W.build({ seed: 1, scene: E.SCENES.hospital });
+    const hasProps = wBr.ents.some(e => e.kind === 'breaker') && wBr.ents.some(e => e.kind === 'hideout');
+    return okPowOn && okPowOff && okHid && okBreakHunt && okDoorBlock && hasProps;
+  })());
+  ok('NPC 被鬼杀害时记录 killerKind 供 3D 死相视觉线索建模使用', (() => {
+    const pN = { x: 1024, y: 700 }, cN = makeCtx(pN); const { ui: uiN } = makeUi();
+    const sN = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B');
+    const nN = { who: 'zhou', name: '老周', x: 600, y: 600, dead: false, _t: 0.4 };
+    cN.npcs = [nN]; sN.ghost.x = 610; sN.ghost.y = 600; sN.ghost.mode = 'stalk';
+    run(sN, uiN, cN, 0.3);
+    return nN.dead === true && nN.killerKind === 'ying';
   })());
 }
 

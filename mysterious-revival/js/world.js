@@ -1185,6 +1185,26 @@ MR.WORLD = (function () {
       add({ id: 'relic_' + rix, kind: 'relic', name: rel.name, x: rspot.x, y: rspot.y, w: 18, h: 16, range: 44, use: 'relic:' + rel.name });
       spots.push({ x: rspot.x, y: rspot.y, r: 18 });
     }
+
+    // 动态场景机关：配电闸箱（1~2 处：拉闸控照明 / 断电打断视觉系鬼）+ 躲藏衣柜（3~4 处：钻柜屏息打断追杀）
+    var indoorRooms = shuffle(rooms.filter(function (r) { return !r.outdoor; }));
+    if (indoorRooms.length) {
+      var brN = Math.min(2, indoorRooms.length);
+      for (var bri = 0; bri < brN; bri++) {
+        var bsp = freeSpot(indoorRooms[bri], 14, 38, 28);
+        if (!bsp) continue;
+        add({ id: 'breaker_' + bri, kind: 'breaker', name: '配电闸箱', x: bsp.x, y: bsp.y, w: 22, h: 18, range: 50, use: 'breaker:' + bri });
+        spots.push({ x: bsp.x, y: bsp.y, r: 22 });
+      }
+      var hdN = Math.min(4, Math.max(2, indoorRooms.length));
+      for (var hdi = 0; hdi < hdN; hdi++) {
+        var hRoom = indoorRooms[(hdi + 1) % indoorRooms.length];
+        var hsp = freeSpot(hRoom, 16, 40, 30);
+        if (!hsp) continue;
+        add({ id: 'hide_' + hdi, kind: 'hideout', name: '躲藏柜', x: hsp.x, y: hsp.y, w: 26, h: 22, range: 52, use: 'hide:' + hdi });
+        spots.push({ x: hsp.x, y: hsp.y, r: 24 });
+      }
+    }
     var npcRooms = pickRooms(Math.max(1, planList.length));
     for (var pi2 = 0; pi2 < planList.length; pi2++) {
       var pe = planList[pi2];

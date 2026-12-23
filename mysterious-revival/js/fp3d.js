@@ -416,6 +416,40 @@ MR.FP3D = (function () {
       g._spin = ring; g._bob = 1;
       return g;
     }
+    if (kind === 'breaker') {
+      // 配电闸箱：工业铁箱 + 红黄警示条 + 发光状态指示灯 + 拉闸手柄
+      var cab = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.24), solidMat('prop_brk', 0x3b444a, 0.55, 0.55));
+      cab.position.y = 0.88; g.add(cab);
+      var post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.14), solidMat('prop_brkp', 0x262c30, 0.7, 0.4));
+      post.position.y = 0.28; g.add(post);
+      var warn = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.08, 0.25), new THREE.MeshBasicMaterial({ color: 0xd8a828 }));
+      warn.position.set(0, 1.08, 0); g.add(warn);
+      var led = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), new THREE.MeshBasicMaterial({ color: 0x4cff88 }));
+      led.position.set(0.11, 0.92, 0.13); g.add(led);
+      var lever = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.08), solidMat('prop_brkl', 0xa82824, 0.4, 0.4));
+      lever.position.set(-0.08, 0.82, 0.14); g.add(lever);
+      var bHalo = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.30, 20), new THREE.MeshBasicMaterial({ color: 0x62e89a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }));
+      bHalo.rotation.x = -Math.PI / 2; bHalo.position.y = 0.016; g.add(bHalo);
+      g._halo = bHalo;
+      return g;
+    }
+    if (kind === 'hideout') {
+      // 躲藏衣柜 / 储物铁柜：深木/铁质高柜 + 百叶通风缝 + 双金属拉手
+      var body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.78, 0.54), solidMat('prop_hide', 0x332822, 0.78, 0.12));
+      body.position.y = 0.89; g.add(body);
+      var seam = new THREE.Mesh(new THREE.BoxGeometry(0.018, 1.66, 0.552), solidMat('prop_hides', 0x120f0d, 0.95, 0));
+      seam.position.y = 0.89; g.add(seam);
+      for (var si = 0; si < 4; si++) {
+        var sl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.555), solidMat('prop_hides', 0x120f0d, 0.95, 0));
+        sl.position.set(-0.18, 1.44 - si * 0.06, 0); g.add(sl);
+        var sr = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.555), solidMat('prop_hides', 0x120f0d, 0.95, 0));
+        sr.position.set(0.18, 1.44 - si * 0.06, 0); g.add(sr);
+      }
+      var hMat = solidMat('prop_hideh', 0x988864, 0.35, 0.75);
+      var hL = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.16, 0.04), hMat); hL.position.set(-0.06, 0.92, 0.28); g.add(hL);
+      var hR = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.16, 0.04), hMat); hR.position.set(0.06, 0.92, 0.28); g.add(hR);
+      return g;
+    }
     return null;
   }
 
@@ -1488,6 +1522,8 @@ MR.FP3D = (function () {
     if (fxv0.rewind > 0.05) fxTime -= dtt * 3.8;
     else if (!(fxv0.stop > 0.1)) fxTime += dtt;
     var lampsOn = !(st && st.env && st.env.mut === 'power');
+    if (st && st.powerBoostT > 0) lampsOn = true;
+    else if (st && st.darkCoverT > 0) lampsOn = false;
     var flick = 0.9 + (0.1 + 0.14 * candleHot) * Math.sin(fxTime * (13 + 22 * candleHot)) + (0.04 + 0.08 * candleHot) * Math.sin(fxTime * (31 + 29 * candleHot));
     var flashK = (v.flashOn ? v.flashPow : 0) * ((disor && eyeLv === 0 && !candle) ? 0 : 1);
     if (v.flashOn && v.flashState === 'dead') flashK *= 0.0;
@@ -1631,13 +1667,13 @@ MR.FP3D = (function () {
     for (var k = 0; k < ents.length; k++) {
       var e = ents[k];
       if (!e || e.taken) continue;
-      if (e.kind === 'note' || e.kind === 'relic' || e.kind === 'recover' || e.kind === 'ghostling') {
+      if (e.kind === 'note' || e.kind === 'relic' || e.kind === 'recover' || e.kind === 'ghostling' || e.kind === 'breaker' || e.kind === 'hideout') {
         useProp('p_' + (e.id || k) + '_' + e.kind, e.kind, e.x, e.y);
       }
       else if (e.kind === 'omen') add(e.x, e.y, lib.spr.omen, 0.48, 0.35);
       else if (e.kind === 'elevator') add(e.x, e.y, lib.spr.elevator, 0.68, 0.9);
       else if (e.kind === 'corpse') {
-        var ce = useChar('c_e' + k, function () { return MR.FP3DCHAR.build('corpse', { variant: k, who: e.who, ghostKilled: false }); });
+        var ce = useChar('c_e' + k + '_' + (e.name || ''), function () { return MR.FP3DCHAR.build('corpse', { variant: k, who: e.who, name: e.name, ghostKilled: false }); });
         if (ce) { ce.grp.position.set(e.x / TP, 0, e.y / TP); ce.grp.rotation.y = 0.6 + (k % 5) * 0.55; }
         add(e.x, e.y, null, 0, 0, false, 1, { sh: 0.95 });
       }
@@ -1647,14 +1683,14 @@ MR.FP3D = (function () {
         var nn = v.npcs[ni];
         if (!nn) continue;
         if (nn.dead) {
-          var cn = useChar('c_n' + ni + '_' + (nn.who || ''), function () { return MR.FP3DCHAR.build('corpse', { variant: ni + 1, who: nn.who, ghostKilled: true }); });
+          var cn = useChar('c_n' + ni + '_' + (nn.who || '') + '_' + (nn.killerKind || ''), function () { return MR.FP3DCHAR.build('corpse', { variant: ni + 1, who: nn.who, name: nn.name, killerKind: nn.killerKind, ghostKilled: true }); });
           if (cn) { cn.grp.position.set(nn.x / TP, 0, nn.y / TP); cn.grp.rotation.y = 0.8 + (ni % 4) * 0.6; }
           add(nn.x, nn.y, null, 0, 0, false, 1, { sh: 0.95 });
           continue;
         }
         var pvari = (ni + (nn.who ? nn.who.length : 0)) % lib.spr.person.length;
         var act = nn.act || '';
-        var ch = useChar('n' + ni + '_' + (nn.who || '') + act, function () { return MR.FP3DCHAR.build('person', { variant: pvari, who: nn.who, act: act }); });
+        var ch = useChar('n' + ni + '_' + (nn.who || '') + '_' + (nn.name || '') + act, function () { return MR.FP3DCHAR.build('person', { variant: pvari, who: nn.who, name: nn.name, act: act }); });
         if (ch) {
           ch.grp.position.set(nn.x / TP, 0, nn.y / TP);
           var pdx = pcx - nn.x / TP, pdz = pcz - nn.y / TP, pd2 = pdx * pdx + pdz * pdz;
@@ -1681,6 +1717,17 @@ MR.FP3D = (function () {
         }
         add(mq.x, mq.y, null, 0, 0, false, 1, { sh: 0.6 });
       }
+    }
+    // 群鬼副本 / 白鬼烛引出的第二只潜伏异鬼残影（开鬼眼或白鬼烛可见，引到主鬼附近触发「鬼杀鬼」互撞死机）
+    if (st && st.clashGhost && st.clashGhost.active && (eyeLv >= 1 || st.whiteFxT > 0 || v.revealT)) {
+      var cg3 = st.clashGhost;
+      var chC = useChar('clash_' + cg3.kind, function () { return MR.FP3DCHAR.build('ghost', { kind: cg3.kind, red: true }); });
+      if (chC) {
+        chC.grp.position.set(cg3.x / TP, 0, cg3.y / TP);
+        chC.grp.rotation.y = Math.atan2(pcx - cg3.x / TP, pcz - cg3.y / TP);
+        MR.FP3DCHAR.update(chC, v.time, cdt, { hunt: st.whiteFxT > 0, hover: 0.04 });
+      }
+      add(cg3.x, cg3.y, null, 0, 0, false, 1, { sh: 0.72 });
     }
     // 鬼（多帧：0 待机 / 1 追杀 / 2 扑击 + 呼吸摆动 + 现身放大 + 受击闪亮；高难厉鬼需要更高层鬼眼才能看清真身）
     var ghostVisibleNow = false;
