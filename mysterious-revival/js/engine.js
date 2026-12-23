@@ -129,6 +129,15 @@ MR.ENGINE = (function () {
           : [1, 0.95, 0.86, 0.78, 0.68, 0.62];
     return tbl[lv] != null ? tbl[lv] : 1;
   }
+  // 鬼眼体能加持：开启鬼眼时体能受灵异增幅——跑得更快、奔跑体力消耗大幅降低、体力恢复加快
+  function eyeMoveBonus(lv) {
+    var n = Math.max(0, Math.min(8, lv | 0));
+    if (n <= 0) return { speedMul: 1, staDrainMul: 1, staRegenMul: 1 };
+    if (n === 1) return { speedMul: 1.14, staDrainMul: 0.55, staRegenMul: 1.25 };
+    if (n === 2) return { speedMul: 1.22, staDrainMul: 0.38, staRegenMul: 1.35 };
+    if (n === 3) return { speedMul: 1.30, staDrainMul: 0.25, staRegenMul: 1.45 };
+    return { speedMul: 1.38, staDrainMul: 0.18, staRegenMul: 1.60 };
+  }
   function candleAttackOf(state) { return CANDLE_ATTACK * diffOf(state).candle; }
   // 鬼眼的鬼域压不压得住它：看这一难的鬼需要多深的档位（二档 / 三档）
   function suppressedBy(state, dom) { return !!(dom && dom.inside && dom.lv >= diffOf(state).suppressLv); }
@@ -3612,7 +3621,7 @@ MR.ENGINE = (function () {
     TEAR_TIME: TEAR_TIME, TEAR_COST: TEAR_COST, GRADE_S: GRADE_S, GRADE_A: GRADE_A,
     NOTE_ORDER: NOTE_ORDER, NOTES: NOTES, SCENE_NOTES: SCENE_NOTES, noteOf: noteOf, SKIN: SKIN,
     GHOST_KINDS: GHOST_KINDS, GHOSTS: GHOSTS, GHOST_DOMAINS: GHOST_DOMAINS, MANIFESTS: MANIFESTS,
-    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, ghostTimeScale: ghostTimeScale, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE, ruleStatus: ruleStatus,
+    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, eyeMoveBonus: eyeMoveBonus, ghostTimeScale: ghostTimeScale, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE, ruleStatus: ruleStatus,
     RECOVER_ITEMS: RECOVER_ITEMS, ROOTS: RECOVER_ITEMS, learnGhost: learnGhost, gainInsight: gainInsight, insightNeedOf: insightNeedOf, canExtract: canExtract, tryExtract: tryExtract, DEATH_CLUES: DEATH_CLUES, ghostHard: ghostHard, candleWard: candleWard, RELICS: RELICS, TASK_INFO: TASK_INFO, MISSIONS: MISSIONS, GHOST_SIGN: GHOST_SIGN, makeTask: makeTask, makeTasks: makeTasks, TASK_VERSION: TASK_VERSION,
     SCENES: SCENES, SCENE_LIST: SCENE_LIST, sceneOf: sceneOf, pickScene: pickScene, BRIEF_LINES: BRIEF_LINES, pickGhost: pickGhost, MUT_INFO: MUT_INFO, pickMut: pickMut,
     rewardFor: rewardFor, makeEnv: makeEnv, briefFor: briefFor,

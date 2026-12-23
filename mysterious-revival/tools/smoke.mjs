@@ -2681,6 +2681,13 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   ok('幸存者目击证词（WITNESS_LINES）覆盖全 11 鬼，且非搜救单顺手救人可获 +12 功勋/人嘉奖',
     E.GHOST_KINDS.every(k => typeof E.WITNESS_LINES[k] === 'string' && E.WITNESS_LINES[k].length >= 16) &&
     E.rewardFor('B', 'settle', { surveyed: true, rescued: 2 }, 'survey').pts === E.rewardFor('B', 'settle', { surveyed: true, rescued: 0 }, 'survey').pts + 24);
+  ok('开启鬼眼体能加持（eyeMoveBonus）：随层数提升移速并大幅减少奔跑体力消耗', (() => {
+    const b0 = E.eyeMoveBonus(0), b1 = E.eyeMoveBonus(1), b2 = E.eyeMoveBonus(2), b4 = E.eyeMoveBonus(4);
+    return b0.speedMul === 1 && b0.staDrainMul === 1 &&
+      b1.speedMul > b0.speedMul && b2.speedMul > b1.speedMul && b4.speedMul > b2.speedMul &&
+      b1.staDrainMul < b0.staDrainMul && b2.staDrainMul < b1.staDrainMul && b4.staDrainMul < b2.staDrainMul &&
+      b4.staRegenMul > b0.staRegenMul;
+  })());
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');

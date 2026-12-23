@@ -105,7 +105,7 @@
   var titleOpen = true, modalOpen = false, archiveOpen = false, endingOpen = false;
   var selectOpen = false, selIdx = 1, chosenDiff = 'B';   // 开始界面的“事件等级”选择：C / B / A / S
   var menuOpen = false, menuIdx = 0, tasksOpen = false, profileOpen = false, briefOpen = false, casesOpen = false, itemsOpen = false;
-  var taskIdx = 0, currentTask = null, hubIdx = 0;     // 任务列表：选中的单子 / 正在做的单子
+  var taskIdx = 0, currentTask = null, hubIdx = 0, activeEndingClaimId = null;     // 任务列表：选中的单子 / 正在做的单子 / 结算待领酬劳 ID
   var shopMsg = '';
   var runExtra = {};                        // 这一趟从仓库带进来的东西（没用完的按消耗差额回写仓库；老旧柴刀永久不消耗）
   var PERM_ITEMS = { knife: true };         // 永久灵异武器：不会消耗、不占副本消耗品携带上限
@@ -158,7 +158,7 @@
   })();
   var ITEM_NAMES = { candle: '红鬼烛', nail: '棺材钉', box: '黄金盒', doll: '替死娃娃', mirror: '鬼镜', cloak: '血衣', coin: '铜钱', skin: '人皮纸', charm: '镇魂符', incense: '引魂香', white: '白鬼烛', knife: '老旧柴刀', music: '八音盒', porcelain: '鬼瓷' };
   var ITEM_SHOP_COST = { candle: 8, nail: 12, box: 12, coin: 10, incense: 12, white: 16, charm: 18, cloak: 20, mirror: 22, skin: 24, porcelain: 28, doll: 35, music: 40, knife: 45 };
-  function defaultProfile(nameOpt) { return { name: nameOpt || '杨间', pts: 0, inv: { knife: 1, porcelain: 1, music: 1 }, v6Starter: true, endings: {}, best: { C: '', B: '', A: '', S: '' }, runs: 0, caps: 0, deaths: 0, esc: 0, deadlock: false, eyeMax: 1, eyeVersion: 2, relics: {}, ghosts: {}, tasks: [], taskDone: {}, taskArchive: [], seenHelp: false }; }
+  function defaultProfile(nameOpt) { return { name: nameOpt || '杨间', pts: 0, inv: { knife: 1, porcelain: 1, music: 1 }, v6Starter: true, endings: {}, best: { C: '', B: '', A: '', S: '' }, runs: 0, caps: 0, deaths: 0, esc: 0, deadlock: false, eyeMax: 1, eyeVersion: 2, relics: {}, ghosts: {}, tasks: [], taskDone: {}, pendingRewards: {}, taskArchive: [], seenHelp: false }; }
   // 鬼眼成长：从一档开始，用副本赚来的功勋逐档推进死机，最高八档（四档起算第一次死机，睁眼侵蚀减半）
   var EYE_UP_COST = { 1: 50, 2: 90, 3: 150, 4: 240, 5: 360, 6: 520, 7: 750 };
   var EYE_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八'];
@@ -175,6 +175,7 @@
     if (!p.inv) p.inv = {};
     if (!p.endings) p.endings = {};
     if (!p.best) p.best = { C: '', B: '', A: '', S: '' };
+    if (!p.pendingRewards || typeof p.pendingRewards !== 'object') p.pendingRewards = {};
     if (!Array.isArray(p.taskArchive)) p.taskArchive = [];
     if (!Array.isArray(p.tasks)) p.tasks = [];
     if (!p.v6Starter) {
@@ -642,6 +643,7 @@
       }
     }
     if (!profile.taskDone) profile.taskDone = {};
+    if (!profile.pendingRewards || typeof profile.pendingRewards !== 'object') profile.pendingRewards = {};
     if (!Array.isArray(profile.taskArchive)) profile.taskArchive = [];
     if (!profile.tasks || !profile.tasks.length) { profile.tasks = E.makeTasks(6); taskIdx = 0; }
     // v3.5 之前的旧单没有「群鬼 / 独立悬赏」字段：打开新版时自动整批换新，避免一直看到没变化的老副本。
@@ -649,17 +651,48 @@
       profile.tasks = E.makeTasks(6); taskIdx = 0; currentTask = null;
       saveProfile();
     }
-    // 旧存档迁移：已结案的卡不再留在可接单列表里，归档后补一张新单。
+    // 旧存档迁移：已结案且已领奖的卡归档并补新单；若仍有待领取奖励则保留在列表中等待玩家点击领取。
     var active = [];
     for (var ti1 = 0; ti1 < profile.tasks.length; ti1++) {
       var tk1 = profile.tasks[ti1];
-      if (tk1 && profile.taskDone[tk1.id]) {
+      if (tk1 && profile.taskDone[tk1.id] && !(profile.pendingRewards && profile.pendingRewards[tk1.id])) {
         if (!profile.taskArchive.some(function (a) { return a && a.id === tk1.id; })) profile.taskArchive.push(tk1);
       } else if (tk1) active.push(tk1);
     }
     profile.tasks = active;
     while (profile.tasks.length < 6) profile.tasks.push(E.makeTask(Math.floor(Math.random() * 1000000)));
     saveProfile();
+  }
+  // 领取副本酬劳并自动把该栏位更换为全新卷宗
+  function claimTaskReward(taskId) {
+    if (!taskId || !profile.pendingRewards || !profile.pendingRewards[taskId]) return null;
+    var claim = profile.pendingRewards[taskId];
+    profile.pts = (profile.pts || 0) + (claim.pts || 0);
+    if (!profile.inv) profile.inv = {};
+    for (var ik in (claim.items || {})) {
+      if (claim.items[ik] > 0) profile.inv[ik] = (profile.inv[ik] || 0) + claim.items[ik];
+    }
+    delete profile.pendingRewards[taskId];
+    if (profile.taskDone && profile.taskDone[taskId]) delete profile.taskDone[taskId];
+    profile.tasks = profile.tasks || [];
+    profile.taskArchive = profile.taskArchive || [];
+    var idx = -1;
+    for (var i = 0; i < profile.tasks.length; i++) if (profile.tasks[i] && profile.tasks[i].id === taskId) { idx = i; break; }
+    var nt = E.makeTask(Math.floor(Math.random() * 1000000));
+    nt.id += 'x' + Date.now().toString(36);
+    if (idx >= 0) {
+      profile.taskArchive.push(Object.assign({}, profile.tasks[idx], { doneAt: Date.now() }));
+      profile.tasks[idx] = nt;
+    } else if (profile.tasks.length < 6) {
+      profile.tasks.push(nt);
+    }
+    while (profile.tasks.length < 6) profile.tasks.push(E.makeTask(Math.floor(Math.random() * 1000000)));
+    currentTask = nt;
+    if (activeEndingClaimId === taskId) activeEndingClaimId = null;
+    saveProfile();
+    refreshProfileStrip();
+    if (A && A.play) { A.play('stamp'); A.play('blip'); }
+    return { claim: claim, nextTask: nt, slotIndex: idx };
   }
   function renderMenu() {
     ensureTasks();
@@ -757,12 +790,23 @@
   }
   function closeCases() { casesOpen = false; elCases.classList.add('hidden'); openMenu(); }
   function refreshTasks() {
+    // 若有尚未手动领取的酬劳，刷新前先自动代领入库，绝不让玩家白打
+    var autoPts = 0;
+    if (profile.pendingRewards) {
+      var pKeys = Object.keys(profile.pendingRewards);
+      for (var pi = 0; pi < pKeys.length; pi++) {
+        var resC = claimTaskReward(pKeys[pi]);
+        if (resC && resC.claim) autoPts += (resC.claim.pts || 0);
+      }
+    }
     profile.tasks = E.makeTasks(6);
     profile.taskDone = {};
+    profile.pendingRewards = {};
     taskIdx = 0; currentTask = null;
     saveProfile();
     renderCaseBoard();
     if (elCaseCount) elCaseCount.textContent = '已刷新 · 6 宗新卷宗';
+    if (autoPts > 0) showToast('已自动为你领取未领酬劳（功勋 +' + autoPts + '），并刷新 6 宗新卷宗。');
     A.play('blip');
   }
   function caseTagsHtml(t) {
@@ -781,14 +825,15 @@
     var cards = '';
     for (var i = 0; i < profile.tasks.length; i++) {
       var t = profile.tasks[i], ti = E.TASK_INFO[t.mission] || E.TASK_INFO.seal;
-      var done = !!(profile.taskDone && profile.taskDone[t.id]);
-      cards += '<button type="button" class="case-card' + (i === taskIdx ? ' sel' : '') + (done ? ' done' : '') + '" data-i="' + i + '">' +
+      var pending = !!(profile.pendingRewards && profile.pendingRewards[t.id]);
+      var done = !pending && !!(profile.taskDone && profile.taskDone[t.id]);
+      cards += '<button type="button" class="case-card' + (i === taskIdx ? ' sel' : '') + (pending ? ' claimable' : '') + (done ? ' done' : '') + '" data-i="' + i + '">' +
         '<span class="case-grade g-' + esc(t.grade) + '">' + esc(t.grade) + '</span>' +
-        '<span class="case-code">卷宗 ' + (i < 9 ? '0' : '') + (i + 1) + ' · ' + esc(t.place || '福仁商场') + ' · ' + (t.env.daylight ? '白班' : '夜班') + '</span>' +
-        '<span class="case-title">' + esc(ti.name) + '事件 · ' + esc(t.sceneName || '福仁商场') + '</span>' +
+        '<span class="case-code">卷宗 ' + (i < 9 ? '0' : '') + (i + 1) + ' · ' + esc(t.place || '大昌市') + ' · ' + (t.env.daylight ? '白班' : '夜班') + '</span>' +
+        '<span class="case-title">' + esc(ti.name) + '事件 · ' + esc(t.sceneName || '封锁区') + '</span>' +
         '<span class="case-tags"><span class="case-tag">' + esc(ti.name) + '</span><span class="case-tag">' + esc(t.grade) + ' 级</span>' + (t.ghostCount > 1 ? '<span class="case-tag">群鬼 ×' + t.ghostCount + '</span>' : '') + (t.env.mut && t.env.mut !== 'normal' && E.MUT_INFO[t.env.mut] ? '<span class="case-tag">' + esc(E.MUT_INFO[t.env.mut].name) + '</span>' : '') + '</span>' +
-        '<span class="case-reward">酬劳：功勋 ' + t.reward.pts + ' · ' + esc(itemsToText(t.reward.items)) + '</span>' +
-        '<span class="case-stamp">' + (done ? '已结案' : (t.ghostCount > 1 ? '群鬼' : '机密')) + '</span>' +
+        '<span class="case-reward">' + (pending ? '★ 已完成 · 点击领取酬劳并换新单' : ('酬劳：功勋 ' + t.reward.pts + ' · ' + esc(itemsToText(t.reward.items)))) + '</span>' +
+        '<span class="case-stamp">' + (pending ? '待领奖励' : (done ? '已结案' : (t.ghostCount > 1 ? '群鬼' : '机密'))) + '</span>' +
         '</button>';
     }
     elCaseList.innerHTML = cards;
@@ -880,17 +925,22 @@
     if (!t) { elCaseDetail.innerHTML = '<div class="detail-empty">卷宗是空的。点右上角「刷新副本」重新下发。</div>'; if (elCaseGo) elCaseGo.disabled = true; return; }
     var ti = E.TASK_INFO[t.mission] || E.TASK_INFO.seal;
     var d = E.DIFFS[t.grade] || E.DIFFS.B;
-    var done = !!(profile.taskDone && profile.taskDone[t.id]);
+    var pending = profile.pendingRewards && profile.pendingRewards[t.id];
+    var done = !pending && !!(profile.taskDone && profile.taskDone[t.id]);
     var rewardItems = '';
-    for (var rk in t.reward.items) if (t.reward.items[rk] > 0) rewardItems += '<span>' + esc(ITEM_NAMES[rk] || rk) + ' ×' + t.reward.items[rk] + '</span>';
+    var srcItems = pending ? (pending.items || {}) : (t.reward.items || {});
+    for (var rk in srcItems) if (srcItems[rk] > 0) rewardItems += '<span>' + esc(ITEM_NAMES[rk] || rk) + ' ×' + srcItems[rk] + '</span>';
     var ghostLine = t.ghostCount > 1 ? ('已确认 <b>' + t.ghostCount + ' 只厉鬼</b>。收押一只后还会再醒；全部处理完才算结案。') : '一只厉鬼，种类不明——先进去验尸、观察，看透它的规律。';
     var html = '';
-    html += '<div class="detail-kicker">大昌市总部 · 未办结卷宗 ' + (taskIdx < 9 ? '0' : '') + (taskIdx + 1) + '</div>';
-    html += '<div class="detail-head"><span class="detail-grade g-' + esc(t.grade) + '">' + esc(t.grade) + '</span><div><div class="detail-title">' + esc(ti.name) + '事件 · ' + esc(t.sceneName || '福仁商场') + '</div><div class="detail-code">' + esc(t.code) + '</div></div></div>';
+    html += '<div class="detail-kicker">' + (pending ? '大昌市总部 · 已结案待领酬劳' : ('大昌市总部 · 未办结卷宗 ' + (taskIdx < 9 ? '0' : '') + (taskIdx + 1))) + '</div>';
+    html += '<div class="detail-head"><span class="detail-grade g-' + esc(t.grade) + '">' + esc(t.grade) + '</span><div><div class="detail-title">' + esc(ti.name) + '事件 · ' + esc(t.sceneName || '封锁区') + '</div><div class="detail-code">' + esc(t.code) + '</div></div></div>';
     html += '<div class="detail-tags">' + caseTagsHtml(t) + '</div>';
+    if (pending) {
+      html += '<div class="detail-claim-banner"><b>✓ 副本已完成（' + esc(pending.note || '总部核验通过') + '）</b><br>点击下方「领取奖励并更换新副本」，功勋与灵异物品立即入库，该栏位自动下发一宗全新卷宗。</div>';
+    }
     html += '<div class="detail-desc">' + esc(t.desc) + '</div>';
-    html += renderLoadoutHtml(t.grade);
-    html += '<div class="detail-reward"><div class="detail-kicker">完成酬劳 · 总部结算</div><div class="detail-reward-item"><b>功勋 ' + t.reward.pts + '</b>' + (rewardItems || '<span>无额外物品</span>') + '</div>' +
+    if (!pending) html += renderLoadoutHtml(t.grade);
+    html += '<div class="detail-reward"><div class="detail-kicker">' + (pending ? '待领取酬劳 · 点击下方按钮入库' : '完成酬劳 · 总部结算') + '</div><div class="detail-reward-item"><b>功勋 ' + (pending ? pending.pts : t.reward.pts) + '</b>' + (rewardItems || '<span>无额外物品</span>') + '</div>' +
       (t.reward.note ? '<div class="detail-note">' + esc(t.reward.note) + (t.grade === 'A' || t.grade === 'S' ? ' · 含高难悬赏加成' : '') + '</div>' : '') + '</div>';
     if (t.ghostCount > 1 || t.grade === 'A' || t.grade === 'S') html += '<div class="detail-warn">高风险：带够棺材钉与黄金盒。群鬼副本总部会额外配发关押耗材；每收押一只，下一只会立刻醒来。</div>';
     html += '<div class="detail-grid">' +
@@ -905,7 +955,10 @@
     elCaseDetail.scrollTop = prevScroll;
     if (elCaseGo) {
       elCaseGo.disabled = done;
-      elCaseGo.textContent = done ? '这单已结案' : '接单出发 · 进入' + (t.sceneName || '封锁区');
+      elCaseGo.classList.toggle('claim-mode', !!pending);
+      elCaseGo.textContent = pending
+        ? ('★ 领取奖励并更换新副本（+' + pending.pts + ' 功勋）')
+        : (done ? '这单已结案' : '接单出发 · 进入' + (t.sceneName || '封锁区'));
     }
   }
   function tryBuyItem(k) {
@@ -1464,11 +1517,9 @@
       if (!profile.best) profile.best = { C: '', B: '', A: '', S: '' };
       if (!profile.best[dk] || order[grade] > order[profile.best[dk]]) profile.best[dk] = grade;
     }
-    profile.pts = (profile.pts || 0) + rwInfo.pts;
     if (!profile.inv) profile.inv = {};
-    // 仓库出勤期间未被消耗的部分写回，再加上这一次的总部奖励。
+    // 仓库出勤期间未被消耗的部分先写回仓库
     commitRunInventory(state, runExtra);
-    for (var ik in rwInfo.items) if (rwInfo.items[ik] > 0) profile.inv[ik] = (profile.inv[ik] || 0) + rwInfo.items[ik];
     // 融合过第二只鬼：它免费顶开的那一档当场生效/持久化；捡到的灵异残物入图鉴
     if (state.eyeMax && state.eyeMax > eyeMaxNow()) profile.eyeMax = Math.min(8, state.eyeMax);
     profile.eyeVersion = 2; profile.deadlock = eyeMaxNow() >= 4;
@@ -1476,19 +1527,27 @@
       profile.relics = profile.relics || {};
       for (var rri = 0; rri < state.relics.length; rri++) profile.relics[state.relics[rri]] = true;
     }
-    // 任务单：办成的卡归入档案并从可接单列表移走，原位置补一张新单；失败的仍可重试。
-    if (currentTask && rwInfo.ok) {
-      profile.taskDone = profile.taskDone || {};
-      profile.taskDone[currentTask.id] = true;
-      profile.taskArchive = profile.taskArchive || [];
-      profile.taskArchive.push(Object.assign({}, currentTask, { doneAt: Date.now() }));
-      profile.tasks = profile.tasks || [];
-      var nextIdx = -1;
-      for (var tki = 0; tki < profile.tasks.length; tki++) if (profile.tasks[tki] && profile.tasks[tki].id === currentTask.id) { nextIdx = tki; break; }
-      var nt = E.makeTask(Math.floor(Math.random() * 1000000)); nt.id += 'x' + Date.now().toString(36);
-      if (nextIdx >= 0) profile.tasks[nextIdx] = nt; else profile.tasks.push(nt);
-      while (profile.tasks.length < 6) profile.tasks.push(E.makeTask(Math.floor(Math.random() * 1000000)));
-      currentTask = nt;
+    // 奖励机制：完成副本时生成「待领取奖励」，玩家在结算页或卷宗页点击「领取奖励」后入库并自动更换新副本！
+    activeEndingClaimId = null;
+    if (rwInfo.ok) {
+      var claimTid = (currentTask && currentTask.id) ? currentTask.id : ('run_' + Date.now().toString(36));
+      profile.pendingRewards = profile.pendingRewards || {};
+      profile.pendingRewards[claimTid] = {
+        taskId: claimTid,
+        pts: rwInfo.pts,
+        items: Object.assign({}, rwInfo.items || {}),
+        note: rwInfo.note,
+        grade: dk
+      };
+      if (currentTask) {
+        profile.taskDone = profile.taskDone || {};
+        profile.taskDone[currentTask.id] = true;
+      }
+      activeEndingClaimId = claimTid;
+    } else {
+      // 未完成主目标但活着逃出等安慰功勋直接入账，本单保留在列表可供重试
+      profile.pts = (profile.pts || 0) + (rwInfo.pts || 0);
+      for (var ikF in rwInfo.items) if (rwInfo.items[ikF] > 0) profile.inv[ikF] = (profile.inv[ikF] || 0) + rwInfo.items[ikF];
     }
     saveProfile();
     refreshProfileStrip();
@@ -1554,14 +1613,31 @@
       '它的规律：' + esc(gh.rule || '——') + '<br>' +
       '这一趟：' + esc(how) + '</div>';
     rw += '<div class="' + (rwInfo.ok ? 'rw-ok' : 'rw-fail') + '">总部评定：' + esc(rwInfo.note) + (rwInfo.ok ? ' · 任务完成' : ' · 任务未完成') + '</div>';
-    rw += '<div>功勋 <b>+' + rwInfo.pts + '</b>　（累计 ' + profile.pts + '）</div>';
-    rw += '<div>鬼眼成长：<b>' + eyeStateLabel() + '（' + eyeMaxNow() + '/8）</b>' + (eyeMaxNow() < 8 ? '　·　下一阶【' + eyeNextLabel() + '】要 <b>' + eyeNextCost() + '</b> 功勋' + ((profile.pts || 0) >= eyeNextCost() ? '　<span class="rw-note">够了——可回主页推进</span>' : '') : '　·　八档已到顶') + '</div>';
     var got = [];
     for (var ik2 in rwInfo.items) if (rwInfo.items[ik2] > 0) got.push(ITEM_NAMES[ik2] + ' ×' + rwInfo.items[ik2]);
-    rw += '<div>奖励：' + (got.length ? esc(got.join('、')) + '　<span class="rw-note">已入库（下次出勤自动带上）</span>' : '<span class="rw-note">无</span>') + '</div>';
-    rw += '<div>结算：侵蚀 ' + Math.round(state.erosion) + ' / 100　·　仓库：' + esc(invText()) + '</div>';
+    if (rwInfo.ok && activeEndingClaimId) {
+      rw += '<div id="ending-claim-box">' +
+        '<div>待领取酬劳：功勋 <b>+' + rwInfo.pts + '</b>' + (got.length ? ('　·　' + esc(got.join('、'))) : '') + '</div>' +
+        '<div>鬼眼成长：<b>' + eyeStateLabel() + '（' + eyeMaxNow() + '/8）</b>' + (eyeMaxNow() < 8 ? '　·　下一阶【' + eyeNextLabel() + '】需 <b>' + eyeNextCost() + '</b> 功勋（当前 ' + (profile.pts || 0) + '）' : '　·　八档已到顶') + '</div>' +
+        '<div>结算：侵蚀 ' + Math.round(state.erosion) + ' / 100　·　仓库：' + esc(invText()) + '</div>' +
+        '<div class="ending-acts">' +
+          '<button type="button" id="btn-claim-ending" class="ending-btn-claim">★ 领取奖励并更换新副本（+' + rwInfo.pts + ' 功勋）</button>' +
+          '<button type="button" id="btn-ending-cases" class="ending-btn-sub">先返回副本卷宗</button>' +
+        '</div></div>';
+    } else {
+      rw += '<div>功勋 <b>+' + rwInfo.pts + '</b>　（累计 ' + profile.pts + '）</div>';
+      rw += '<div>鬼眼成长：<b>' + eyeStateLabel() + '（' + eyeMaxNow() + '/8）</b>' + (eyeMaxNow() < 8 ? '　·　下一阶【' + eyeNextLabel() + '】要 <b>' + eyeNextCost() + '</b> 功勋' + ((profile.pts || 0) >= eyeNextCost() ? '　<span class="rw-note">够了——可回主页推进</span>' : '') : '　·　八档已到顶') + '</div>';
+      rw += '<div>奖励：' + (got.length ? esc(got.join('、')) + '　<span class="rw-note">已入库</span>' : '<span class="rw-note">无</span>') + '</div>';
+      rw += '<div>结算：侵蚀 ' + Math.round(state.erosion) + ' / 100　·　仓库：' + esc(invText()) + '</div>';
+      rw += '<div class="ending-acts">' +
+        '<button type="button" id="btn-ending-retry" class="ending-btn-claim">再接一次这单（R）</button>' +
+        '<button type="button" id="btn-ending-cases" class="ending-btn-sub">返回副本卷宗（Esc）</button>' +
+      '</div>';
+    }
     elEReward.innerHTML = rw;
-    elEFoot.textContent = '按 R ' + (rwInfo.ok ? '接下一单' : '再接一次这单') + ' · Esc 返回主页 · 已收录结局 ' + countEndings() + '/' + E.ENDING_ORDER.length;
+    elEFoot.textContent = (rwInfo.ok && activeEndingClaimId)
+      ? ('按 Enter 点击「领取奖励」入库并自动更换新副本 · Esc 返回副本卷宗 · 已收录结局 ' + countEndings() + '/' + E.ENDING_ORDER.length)
+      : ('按 R 再接一次这单 · Esc 返回副本卷宗 · 已收录结局 ' + countEndings() + '/' + E.ENDING_ORDER.length);
     if (A && A.play) A.play('stamp');
     elEnding.classList.remove('hidden');
     if (A.setMusic) A.setMusic({ mode: 'ending', scene: state.scene || 'mall', ghost: state.ghostKind || null, candle: false, day: !!(state.env && state.env.daylight), near: 0 });
@@ -1591,13 +1667,13 @@
       elBarHp.parentNode.className = 'bar big hp' + (hp <= 40 ? ' danger' : '');
       if (elValHp) setTxt(elValHp, String(Math.round(hp)));
     }
+    var lv = state.eyeLevel;
     var sta = clamp(stamina, 0, 100);
     if (elBarSta) {
       elBarSta.style.width = sta + '%';
-      elBarSta.parentNode.className = 'bar big sta' + (staExhaustT > 0 || sta <= 18 ? ' exhaust' : '');
-      if (elValSta) setTxt(elValSta, String(Math.round(sta)));
+      elBarSta.parentNode.className = 'bar big sta' + (staExhaustT > 0 || sta <= 18 ? ' exhaust' : (lv > 0 ? ' boost' : ''));
+      if (elValSta) setTxt(elValSta, Math.round(sta) + (lv > 0 ? ' ⚡' : ''));
     }
-    var lv = state.eyeLevel;
     elEyeInd.className = lv > 0 ? 'on' : '';
     var CN_STACK = ['', '一重', '二重', '三重', '四重', '五重', '六重', '七重', '八重'];
     var stackMax = eyeTierCount();
@@ -1610,14 +1686,16 @@
       if (state.diff === 'A' || state.diff === 'S') {
         staticTag = (state.flags && state.flags.staticBroke)
           ? ' · 静止已破'
-          : (' · 静止 ' + Math.max(0, E.STATIC_RESIST_T - (state.staticT || 0)).toFixed(1) + 's');
+          : (' · 静止 ' + Math.max(0, E.staticResistLimit(state) - (state.staticT || 0)).toFixed(1) + 's');
       } else {
         staticTag = ' · 静止中';
       }
     }
+    var embHud = E.eyeMoveBonus ? E.eyeMoveBonus(lv) : { speedMul: 1, staDrainMul: 1 };
+    var spdTag = lv > 0 ? (' · 移速+' + Math.round((embHud.speedMul - 1) * 100) + '% · 省体力' + Math.round((1 - embHud.staDrainMul) * 100) + '%') : '';
     var eyeHtml = '鬼眼 <b>' + (lv > 0
       ? '● ' + CN_STACK[lv] + '（' + lv + '/' + stackMax + '）' +
-        ' · 侵蚀 +' + E.eyeDrain(state).toFixed(1) + '/秒' + staticTag + rTag +
+        ' · 侵蚀 +' + E.eyeDrain(state).toFixed(1) + '/秒' + spdTag + staticTag + rTag +
         (state.eyeHeld && !state.eyeFixed && lv < stackMax ? ' · 还在叠…' : '')
       : (state.eyeLockT > 0 ? '○ 回气 ' + Math.ceil(state.eyeLockT) + 's' : '○ 闭 · Q 开/叠')) + '</b>';
     if (elEyeInd._h !== eyeHtml) { elEyeInd._h = eyeHtml; elEyeInd.innerHTML = eyeHtml; }
@@ -2350,7 +2428,13 @@
         if (cae && cae.id === 'case-refresh') { refreshTasks(); return; }
         if (cae && cae.id === 'case-back') { closeCases(); return; }
         if (cae && cae.classList && cae.classList.contains('case-card')) taskIdx = +cae.getAttribute('data-i') || 0;
-        if (!(profile.taskDone && profile.taskDone[profile.tasks[taskIdx].id])) startTask(taskIdx);
+        var curT = profile.tasks && profile.tasks[taskIdx];
+        if (curT && profile.pendingRewards && profile.pendingRewards[curT.id]) {
+          var crk = claimTaskReward(curT.id);
+          if (crk) { renderCaseBoard(); showToast('已领取总部酬劳（功勋 +' + crk.claim.pts + '），已更换为新副本！'); }
+          return;
+        }
+        if (curT && !(profile.taskDone && profile.taskDone[curT.id])) startTask(taskIdx);
         return;
       }
       if (k === 'p') { openProfilePage(); return; }
@@ -2377,8 +2461,17 @@
       return;
     }
     if (endingOpen) {
-      if (k === 'r' || k === 'enter' || k === 'space') startRun();
-      else if (k === 'escape') showTitle();
+      if (k === 'enter' || k === 'space') {
+        if (activeEndingClaimId) { handleClaimInEnding(); return; }
+        startRun();
+        return;
+      }
+      if (k === 'r') {
+        if (activeEndingClaimId) { handleClaimInEnding(); return; }
+        startRun();
+        return;
+      }
+      if (k === 'escape') { endingOpen = false; elEnding.classList.add('hidden'); openCases(); return; }
       return;
     }
     if (modalOpen) {
@@ -2575,6 +2668,12 @@
         var card = ev.target && ev.target.closest ? ev.target.closest('.case-card') : null;
         if (!card) return;
         taskIdx = +card.getAttribute('data-i') || 0;
+        var dt0 = profile.tasks && profile.tasks[taskIdx];
+        if (dt0 && profile.pendingRewards && profile.pendingRewards[dt0.id]) {
+          var crd = claimTaskReward(dt0.id);
+          if (crd) { renderCaseBoard(); showToast('已领取总部酬劳（功勋 +' + crd.claim.pts + '），已更换为新副本！'); }
+          return;
+        }
         startTask(taskIdx);
       });
       elCaseList.addEventListener('focusin', function (ev) {
@@ -2619,7 +2718,47 @@
     });
     if (elCaseGo) elCaseGo.addEventListener('click', function () {
       if (elCaseGo.disabled) return;
+      var tNow = profile.tasks && profile.tasks[taskIdx];
+      if (tNow && profile.pendingRewards && profile.pendingRewards[tNow.id]) {
+        var cr0 = claimTaskReward(tNow.id);
+        if (cr0) {
+          renderCaseBoard();
+          showToast('已领取总部酬劳（功勋 +' + cr0.claim.pts + '），已为你换上全新副本！');
+        }
+        return;
+      }
       startTask(taskIdx);
+    });
+    function handleClaimInEnding() {
+      if (!activeEndingClaimId) return;
+      var resE = claimTaskReward(activeEndingClaimId);
+      if (!resE) return;
+      var cBox = document.getElementById('ending-claim-box');
+      var nt0 = resE.nextTask;
+      var nti = nt0 ? (E.TASK_INFO[nt0.mission] || E.TASK_INFO.seal) : null;
+      var ntLabel = nt0 ? (nt0.grade + ' 级 · ' + (nti ? nti.name : '') + '事件 · ' + (nt0.sceneName || '封锁区')) : '全新卷宗';
+      var got2 = [];
+      for (var ik3 in (resE.claim.items || {})) if (resE.claim.items[ik3] > 0) got2.push(ITEM_NAMES[ik3] + ' ×' + resE.claim.items[ik3]);
+      if (cBox) {
+        cBox.innerHTML =
+          '<div class="rw-claimed">✓ 酬劳已领取入库：功勋 <b>+' + resE.claim.pts + '</b>（累计 ' + profile.pts + '）' + (got2.length ? (' · ' + esc(got2.join('、'))) : '') + '</div>' +
+          '<div>已为你更换新副本：<b>' + esc(ntLabel) + '</b></div>' +
+          '<div>鬼眼成长：<b>' + eyeStateLabel() + '（' + eyeMaxNow() + '/8）</b>' + (eyeMaxNow() < 8 ? '　·　下一阶【' + eyeNextLabel() + '】需 <b>' + eyeNextCost() + '</b> 功勋' + ((profile.pts || 0) >= eyeNextCost() ? '　<span class="rw-note">够了——可回主页推进</span>' : '') : '　·　八档已到顶') + '</div>' +
+          '<div class="ending-acts">' +
+            '<button type="button" id="btn-ending-next" class="ending-btn-claim">直接出勤新副本（R / Enter）</button>' +
+            '<button type="button" id="btn-ending-cases" class="ending-btn-sub">返回副本卷宗挑选（Esc）</button>' +
+          '</div>';
+      }
+      elEFoot.textContent = '按 R / Enter 直接出勤新副本 · Esc 返回副本卷宗 · 已收录结局 ' + countEndings() + '/' + E.ENDING_ORDER.length;
+      showToast('已领取总部酬劳（功勋 +' + resE.claim.pts + '），已更换新副本！');
+    }
+    if (elEReward) elEReward.addEventListener('click', function (ev) {
+      var bClaim = ev.target && ev.target.closest ? ev.target.closest('#btn-claim-ending') : null;
+      if (bClaim) { handleClaimInEnding(); return; }
+      var bNext = ev.target && ev.target.closest ? ev.target.closest('#btn-ending-next, #btn-ending-retry') : null;
+      if (bNext) { startRun(); return; }
+      var bCases = ev.target && ev.target.closest ? ev.target.closest('#btn-ending-cases') : null;
+      if (bCases) { endingOpen = false; elEnding.classList.add('hidden'); openCases(); return; }
     });
     if (elItemsBack) elItemsBack.addEventListener('click', openMenuFromItems);
     if (elItemsBody) elItemsBody.addEventListener('click', function (ev) {
@@ -2811,10 +2950,11 @@
     // 鬼域 = 进了它的“里世界”：还能走，但脚下发沉（慢一半多）、手电不亮、四周暗红一片。
     // 睁鬼眼 / 点鬼烛 才恢复本来速度；把鬼制住/燎退 才会从里世界跌回现实
     var warped = otherWorld();
+    var emb = (E.eyeMoveBonus && state) ? E.eyeMoveBonus(state.eyeLevel) : { speedMul: 1, staDrainMul: 1, staRegenMul: 1 };
     if (staExhaustT > 0) staExhaustT = Math.max(0, staExhaustT - dt);
     var sprinting = moving && !warped && held.has('shift') && stamina > 0.5 && staExhaustT <= 0;
     if (sprinting) {
-      stamina = Math.max(0, stamina - 28 * dt);
+      stamina = Math.max(0, stamina - 28 * emb.staDrainMul * dt);
       staRegenDelay = 0.65;
       if (stamina <= 0) {
         staExhaustT = 1.8;
@@ -2822,7 +2962,7 @@
       }
     } else {
       if (staRegenDelay > 0) staRegenDelay = Math.max(0, staRegenDelay - dt);
-      else stamina = Math.min(100, stamina + (moving ? 13 : 21) * dt);
+      else stamina = Math.min(100, stamina + (moving ? 13 : 21) * emb.staRegenMul * dt);
     }
     if (moving) {
       var len = Math.sqrt(dx * dx + dy * dy);
@@ -2834,7 +2974,7 @@
         var fwd = -dy, str = dx;
         dx = ffx * fwd + rrx * str; dy = ffy * fwd + rry * str;
       }
-      var sp = warped ? 17 : (sprinting ? 268 : 168);   // Shift 奔跑明显提速（268）并消耗体力；耗尽后回归步速（168）；里世界：龟爬
+      var sp = warped ? 17 : Math.round((sprinting ? 268 : 168) * emb.speedMul);   // 开启鬼眼同步提速并大幅节省奔跑体力；里世界仍受压制
       var nx = player.x + dx * sp * dt;
       if (!blockedC(nx, player.y, 7)) player.x = nx;
       var ny = player.y + dy * sp * dt;
