@@ -87,19 +87,41 @@ MR.ENGINE = (function () {
   function diffOf(state) { return DIFFS[state.diff] || DIFFS.B; }
   function eyeSeeNeed(state) { return (diffOf(state || {}).seeLv) || 1; }
   // 鬼眼睁到第几层，每秒侵蚀就按那一层扣（越深越快：一档 3.6 → 八档 44，再乘难度系数；已死机减半）
+  // 还原原著：鬼眼上限越高（5~8 层），压制低层鬼眼越游刃有余（例如八层驭鬼者开一/二层几乎无负担），高层 6~8 层仍保持重压。
   function eyeDrain(state, lv) {
     var a = (lv == null) ? ((state && state.eyeLevel) || 0) : lv;
     var l = EYE_LEVELS[a];
     if (!l) return 0;
-    return l.cost * diffOf(state || {}).eye * (state && state.fused ? 0.5 : 1);
+    var maxLv = (state && state.eyeMax) || 3;
+    var masteryK = 1;
+    if (maxLv >= 5 && a >= 1 && a <= 5) {
+      var M = {
+        5: [0, 0.52, 0.68, 0.85, 0.95, 1.0],
+        6: [0, 0.35, 0.50, 0.70, 0.85, 0.95],
+        7: [0, 0.22, 0.36, 0.55, 0.74, 0.88],
+        8: [0, 0.14, 0.24, 0.42, 0.62, 0.82]
+      }[Math.min(8, maxLv)];
+      if (M && M[a] != null) masteryK = M[a];
+    }
+    return l.cost * diffOf(state || {}).eye * (state && state.fused ? 0.5 : 1) * masteryK;
   }
-  // 鬼的相对时间倍率：A/S 级在六层静止鬼域内仅被压至 0.18×，破域后直接恢复全速 1.0×
+  // 鬼的相对时间倍率（鬼域压制：按鬼眼层数与厉鬼定级动态对抗——能明显拖慢厉鬼逼近与袭击节奏，但绝不超标/免费定死）
   function ghostTimeScale(state) {
     var lv = (state && state.eyeLevel) || 0;
-    if (lv >= 6 && cfgDiffLv(state.diff) >= 3) {
-      return (state.flags && state.flags.staticBroke) ? 1.0 : 0.18;
+    if (lv <= 0) return 1;
+    var dlv = cfgDiffLv(state && state.diff);
+    if (lv >= 6) {
+      if (dlv >= 3) return (state.flags && state.flags.staticBroke) ? 0.78 : 0.18;
+      return 0.04;
     }
-    return (EYE_LEVELS[lv] && EYE_LEVELS[lv].ts) || 1;
+    var tbl = dlv <= 1
+      ? [1, 0.82, 0.68, 0.56, 0.46, 0.40]
+      : dlv === 2
+        ? [1, 0.86, 0.74, 0.62, 0.52, 0.46]
+        : dlv === 3
+          ? [1, 0.92, 0.82, 0.72, 0.62, 0.56]
+          : [1, 0.95, 0.86, 0.78, 0.68, 0.62];
+    return tbl[lv] != null ? tbl[lv] : 1;
   }
   function candleAttackOf(state) { return CANDLE_ATTACK * diffOf(state).candle; }
   // 鬼眼的鬼域压不压得住它：看这一难的鬼需要多深的档位（二档 / 三档）
@@ -1437,10 +1459,19 @@ MR.ENGINE = (function () {
       moveGhost(g, (dx / dl) * speed * gdt, (dy / dl) * speed * gdt, ctx);
       dP = dist(g.x, g.y, p.x, p.y);
     }
-    // 被它够到——没有预警，直接撞上（无声无息才是它可怕的地方）
+    // 被它够到：若玩家开着鬼域，提供短暂灵异对抗缓冲（0.14s~0.48s，A/S 级打折），给玩家一点拉扯反应时间但绝不无敌
     if (dP < 46 && !suppressed && !candle && g.hitCool <= 0) {
+      var elvH = state.eyeLevel || 0;
+      if (elvH >= 1) {
+        var resistNeed = Math.min(0.48, 0.14 + 0.085 * Math.min(4, elvH - 1)) * (cfgDiffLv(state.diff) >= 3 ? 0.62 : 1);
+        g.domResistT = (g.domResistT || 0) + dt;
+        if (g.domResistT < resistNeed) return;
+        g.domResistT = 0;
+      }
       hitPlayer(state, ctx, ui);
       return;
+    } else if (g.domResistT > 0) {
+      g.domResistT = Math.max(0, g.domResistT - dt * 1.6);
     }
   }
 
@@ -3372,7 +3403,7 @@ MR.ENGINE = (function () {
     TEAR_TIME: TEAR_TIME, TEAR_COST: TEAR_COST, GRADE_S: GRADE_S, GRADE_A: GRADE_A,
     NOTE_ORDER: NOTE_ORDER, NOTES: NOTES, SCENE_NOTES: SCENE_NOTES, noteOf: noteOf, SKIN: SKIN,
     GHOST_KINDS: GHOST_KINDS, GHOSTS: GHOSTS, GHOST_DOMAINS: GHOST_DOMAINS, MANIFESTS: MANIFESTS,
-    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE,
+    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, ghostTimeScale: ghostTimeScale, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE,
     RECOVER_ITEMS: RECOVER_ITEMS, ROOTS: RECOVER_ITEMS, learnGhost: learnGhost, gainInsight: gainInsight, insightNeedOf: insightNeedOf, canExtract: canExtract, tryExtract: tryExtract, DEATH_CLUES: DEATH_CLUES, ghostHard: ghostHard, candleWard: candleWard, RELICS: RELICS, TASK_INFO: TASK_INFO, MISSIONS: MISSIONS, GHOST_SIGN: GHOST_SIGN, makeTask: makeTask, makeTasks: makeTasks, TASK_VERSION: TASK_VERSION,
     SCENES: SCENES, SCENE_LIST: SCENE_LIST, sceneOf: sceneOf, pickScene: pickScene, BRIEF_LINES: BRIEF_LINES, pickGhost: pickGhost, MUT_INFO: MUT_INFO, pickMut: pickMut,
     rewardFor: rewardFor, makeEnv: makeEnv, briefFor: briefFor,

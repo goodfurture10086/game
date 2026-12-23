@@ -953,24 +953,33 @@
     resetWorldEnts();
     worldSeed = world.seed;
     staticC = null;
-    // 仓库里的东西全部作为本次携带快照带入；持久仓库此时不扣，结算/重开再按剩余量写回。
-    // 难度越高，能从仓库里带进去的东西越少（C 6 件 / B 5 件 / A 4 件 / S 3 件）
-    var GRADE_CARRY = { C: 6, B: 5, A: 4, S: 3 };
-    var carryMax = GRADE_CARRY[diff] || 5;
-    var carryOrder = ['candle', 'nail', 'box', 'knife', 'mirror', 'white', 'charm', 'doll', 'porcelain', 'cloak', 'coin', 'skin', 'incense', 'music'];
+    // 仓库带入：老旧柴刀作为永久可重复使用的灵异武器，只要仓库里有就必带（不占消耗品名额）；
+    // 其余道具优先各带 1 件不同种类的特殊灵异物品，再由红鬼烛/棺材钉/黄金盒补足剩余名额，避免备用蜡烛挤掉柴刀和八音盒！
+    var GRADE_CARRY = { C: 10, B: 8, A: 7, S: 6 };
+    var carryMax = GRADE_CARRY[diff] || 8;
     var extra = {}, carryN = 0;
-    for (var ck0 = 0; ck0 < carryOrder.length && carryN < carryMax; ck0++) {
-      var ik0 = carryOrder[ck0];
+    if (profile.inv && (profile.inv.knife || 0) > 0) extra.knife = 1;
+    var specialOrder = ['music', 'porcelain', 'mirror', 'charm', 'doll', 'white', 'cloak', 'skin', 'coin', 'incense'];
+    for (var sk0 = 0; sk0 < specialOrder.length && carryN < carryMax; sk0++) {
+      var sik0 = specialOrder[sk0];
+      if (((profile.inv && profile.inv[sik0]) || 0) > 0) {
+        extra[sik0] = 1; carryN++;
+      }
+    }
+    var baseOrder = ['candle', 'nail', 'box', 'charm', 'mirror', 'porcelain', 'doll', 'music', 'white', 'cloak', 'coin', 'skin', 'incense'];
+    for (var ck0 = 0; ck0 < baseOrder.length && carryN < carryMax; ck0++) {
+      var ik0 = baseOrder[ck0];
       var have0 = (profile.inv && profile.inv[ik0]) || 0;
-      if (have0 <= 0) continue;
-      var take0 = Math.min(have0, carryMax - carryN);
-      extra[ik0] = take0; carryN += take0;
+      var already0 = extra[ik0] || 0;
+      if (have0 <= already0) continue;
+      var take0 = Math.min(have0 - already0, carryMax - carryN);
+      extra[ik0] = already0 + take0; carryN += take0;
     }
     runExtra = extra;
     state = E.newState(kind, plan, env, diff, extra, { eyeMax: eyeMaxNow(), fused: eyeMaxNow() >= 4, ghostKinds: ghostKinds });
     var ex = [];
     for (var ek2 in extra) if (extra[ek2] > 0 && ITEM_NAMES[ek2]) ex.push(ITEM_NAMES[ek2] + '×' + extra[ek2]);
-    state.brief.push('「这单是 ' + diff + ' 级：最多带 ' + carryMax + ' 件东西（C 6 / B 5 / A 4 / S 3）。' + (ex.length ? '带进来的是：' + ex.join('、') + '。」' : '仓库里没带东西。」'));
+    state.brief.push('「这单是 ' + diff + ' 级：除随身柴刀外最多从仓库带 ' + carryMax + ' 件消耗品。' + (ex.length ? '已携带：' + ex.join('、') + '。」' : '仓库里暂无额外携带。」'));
     fadeT = 1.1; prints.length = 0; bloods.length = 0; flyTexts.length = 0;
     ents = world.ents.map(function (e) { return Object.assign({}, e); });
     var runOmens = buildRunOmens(state.ghostKinds, world.seed);
@@ -1389,18 +1398,11 @@
     if (elSlots[11]) elSlots[11].classList.toggle('equipped', !!state.knifeEquipped);
     if (passiveEl) {
       var pz = [];
-      var curKey2 = SLOT_KEY[itemSel] || 'candle';
-      var curCnt2 = itemCountOf(itemSel) || 0;
-      var curStat = itemSel === 1 && state.candleOn
-        ? ('燃 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%')
-        : (itemSel === 11 && state.knifeEquipped ? '已握' : ('×' + curCnt2));
-      pz.push({ main: true, txt: '当前：' + (ITEM_NAMES[curKey2] || '') + ' ' + curStat + ' · [Tab]轮盘' });
-      if (state.candleOn && itemSel !== 1) pz.push({ txt: '红鬼烛 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%' });
-      if (state.knifeEquipped && itemSel !== 11) pz.push({ txt: '柴刀 已握' });
+      if (state.candleOn) pz.push({ main: true, txt: '红鬼烛燃 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%' });
+      if (state.knifeEquipped) pz.push({ main: true, txt: '柴刀已握（左键挥砍媒介）' });
       if (state.cloakT > 0) pz.push({ txt: '血衣 ' + Math.ceil(state.cloakT) + 's' });
       if (state.musicT > 0) pz.push({ txt: '八音盒 ' + Math.ceil(state.musicT) + 's' });
-      if ((state.items.doll || 0) > 0) pz.push({ txt: '替死娃娃 ×' + state.items.doll });
-      if ((state.items.porcelain || 0) > 0) pz.push({ txt: '鬼瓷 ×' + state.items.porcelain });
+      if (state.whiteFxT > 0) pz.push({ txt: '白鬼烛 ' + Math.ceil(state.whiteFxT) + 's' });
       var ph = '';
       for (var pzi = 0; pzi < pz.length; pzi++) {
         var it2 = pz[pzi];
@@ -1413,7 +1415,7 @@
     }
     if (elItemCur) {
       var curKey = SLOT_KEY[itemSel] || 'candle';
-      var curTxt = '当前道具：' + (ITEM_NAMES[curKey] || '') + ' ×' + (itemCountOf(itemSel) || 0) + '　·　长按 Tab 轮盘　·　滚轮 / [ ] 换　·　右键＝最顺手的那件';
+      var curTxt = '当前选中：' + (ITEM_NAMES[curKey] || '') + '　·　左键 使用　·　滚轮 / 数字键 / 长按 Tab 切换　·　E 场景交互';
       if (elItemCur._h !== curTxt) { elItemCur._h = curTxt; elItemCur.textContent = curTxt; }
     }
 
@@ -1557,7 +1559,7 @@
     camPushT = Math.max(camPushT, 0.55);
     if (ctxObj.nearExit() && E.tryExtract && E.tryExtract(state, ctxObj, ui)) return;
     var ent = nearestEnt();
-    if (!ent) { if (!ctxObj.nearExit()) useItemSlot(itemSel, false); return; }
+    if (!ent) return; // E 键专注场景交互，不再误触点燃红鬼烛或消耗道具（道具统一用鼠标左键使用）
     if (ent.kind === 'omen') {
       acted = true;
       var hitOmen = E.tripOmen(state, ctxObj, ui, ent, true);
@@ -1700,31 +1702,51 @@
     if (!state || state.ended || isPaused()) return;
     if (!wasStack) {
       if (state.eyeLevel > 0 || state.eyeHeld) {
-        // 短按 Q：闭眼 —— 闭眼后要回气几秒才能再睁（睁得越深，回气越久）
-        lastEyeLv = state.eyeLevel || lastEyeLv;
+        // 短按 Q：闭眼 —— 闭眼后进入短暂回气冷却，并重置 lastEyeLv 为 1，防止下次开眼直接跳回高层
+        var closedLv = state.eyeLevel || 1;
+        lastEyeLv = 1;
         E.closeEye(state, ui);
-        state.eyeLockT = Math.max(state.eyeLockT || 0, 1.8 + 0.24 * lastEyeLv);
+        var lockBase = ((state.eyeMax || 3) >= 6 && closedLv <= 2) ? 0.75 : (1.3 + 0.22 * closedLv);
+        state.eyeLockT = Math.max(state.eyeLockT || 0, lockBase);
         return;
       }
-      // 短按 Q：睁眼（回到上次停的那一层；没开过就一档）
-      var lvWant = Math.min(state.eyeMax || 3, Math.max(1, lastEyeLv || 1));
-      if (E.openEyeAt(state, lvWant, ui)) lastEyeLv = lvWant;
+      // 短按 Q：始终从一层鬼眼平稳睁开（长按 Q 才逐层叠加至 2~8 层；绝不在重启或七层后直接跳七层）
+      if (E.openEyeAt(state, 1, ui)) lastEyeLv = 1;
       return;
     }
     E.eyeStackStop(state, ui);
-    lastEyeLv = state.eyeLevel || lastEyeLv;
+    lastEyeLv = 1;
   }
 
-  // ===== 道具：滚轮 / [ ] 切当前道具；空格（或 E 没东西可交互时）用；右键 = 用当下最顺手的那件；数字键 / HUD 格子照样能直按 =====
+  // ===== 道具：滚轮 / [ ] / 长按 Tab 轮盘切当前道具；鼠标左键使用当前道具；E 专注场景交互 =====
   function itemCountOf(slot) {
     if (!state) return 0;
     if (slot === 1) return state.candleOn ? 1 : ((state.candleFuel > 0 ? 1 : 0) + (state.items.candle || 0));
     return (state.items[SLOT_KEY[slot]] || 0);
   }
+  function selectItemSlot(slot, silent) {
+    if (!state || state.ended || !slot) return false;
+    if (itemCountOf(slot) <= 0) return false;
+    itemSel = slot;
+    itemSelManualT = 999; // 尊重玩家手动选择的道具，不再自动跳回红鬼烛
+    if (slot === 11) {
+      if (!state.knifeEquipped && (state.items.knife || 0) > 0) {
+        state.knifeEquipped = true; state.knifeSwingT = 0; state.knifeCd = 0;
+        if (A && A.play) A.play('knife_draw');
+      }
+    } else if (state.knifeEquipped) {
+      state.knifeEquipped = false;
+    }
+    if (!silent) {
+      if (A && A.play) A.play('ui_tick');
+      showToast('已切换：' + (ITEM_NAMES[SLOT_KEY[slot]] || '') + (slot === 11 ? '（已握刀 · 左键挥砍媒介）' : '（鼠标左键使用）'));
+    }
+    return true;
+  }
   function useItemSlot(slot, keepManual) {
     if (!state || state.ended || isPaused() || !slot) return;
     itemSel = slot;
-    itemSelManualT = keepManual ? 3.0 : 0;
+    if (keepManual) itemSelManualT = 999;
     acted = true;
     E.useItem(state, slot, ctxObj, ui);
   }
@@ -1735,9 +1757,7 @@
       var nx = (cur + (dir >= 0 ? n2 : CYCLE_SLOTS.length - n2)) % CYCLE_SLOTS.length;
       var sl = CYCLE_SLOTS[nx];
       if (itemCountOf(sl) > 0) {
-        itemSel = sl; itemSelManualT = 3.2;
-        A.play('ui_tick');
-        showToast('当前道具：' + (ITEM_NAMES[SLOT_KEY[sl]] || '') + '（左键 / 右键 / E 用）');
+        selectItemSlot(sl, false);
         return;
       }
     }
@@ -1864,8 +1884,7 @@
     wheelShow(false);
     wheelSel = 0; wheelCells = []; wheelLabel = null;
     if (apply && pick) {
-      if (pick !== itemSel) { itemSel = pick; itemSelManualT = 4.0; if (A && A.play) A.play('click'); }
-      showToast('当前道具：' + (ITEM_NAMES[SLOT_KEY[pick]] || '') + '（左键 / 右键 / E 用）');
+      selectItemSlot(pick, false);
     }
   }
   function tabRelease() {
@@ -1881,9 +1900,9 @@
   function showHelpModal() {
     openModal('操作说明 · 键位', [
       '移动与视角：WASD / 方向键移动，鼠标控制视角与手电，Shift 奔跑，空格跳跃，Esc 暂停并释放鼠标。',
-      '鬼眼（Q）：短按 Q 开关鬼眼，长按 Q 逐层叠加并松手锁层；闭眼后进入短暂回气冷却。七层按 R 重启自身，八层按 R 大范围重启。',
-      '道具与档案：长按 Tab 呼出道具轮盘（鼠标或滚轮选定，松手切换），短按 Tab 打开档案。滚轮 / [ ] 也可切道具，左键用当前道具，右键自动使用当下最顺手的一件，1~0 / - / B 均可直按。',
-      '现场操作：E 交互 / 验尸 / 对话 / 翻看笔记（靠南门开鬼眼按住 E 撕开鬼域撤离）；F 手电，M 静音，Shift+R 重开本局。'
+      '鬼眼（Q）：短按 Q 从一层平稳开关鬼眼（绝不直跳高层），长按 Q 逐层叠加并松手锁层；高上限驭鬼者开低层几乎无消耗。七层按 R 重启自身，八层按 R 大范围重启。',
+      '道具与档案：底部栏展示全部已携带灵异物品（老旧柴刀随身必带）。鼠标滚轮 / 数字键 / 长按 Tab 轮盘切换道具，鼠标左键使用当前道具，右键快捷使用当下最顺手的一件，短按 Tab 打开档案。',
+      '现场操作：E 专注场景交互（开门 / 验尸 / 对话 / 翻看笔记 / 撤离，绝不误触点蜡烛）；F 手电，M 静音，Shift+R 重开本局。'
     ], '按 E / Enter 关闭（时间已暂停）');
   }
   function ensurePauseDom() {
@@ -2027,7 +2046,10 @@
         // 七层重启自身 / 八层大范围重启：单按 R 永不误触重开本局，重开严格限定在 Shift+R 或暂停菜单
         var rwKind = (state.eyeLevel >= 8 && !(state.flags && state.flags.used8)) ? 'big' : 'self';
         acted = true;
-        if (E.tryRewind(state, ctxObj, ui)) triggerRewindFx(rwKind);
+        if (E.tryRewind(state, ctxObj, ui)) {
+          lastEyeLv = 1; qDown = false; qHoldT = 0; qStacking = false;
+          triggerRewindFx(rwKind);
+        }
         else showToast('本局重启次数已耗尽；重开本局请按 Shift+R。');
         return;
       }
@@ -2040,7 +2062,14 @@
     if (k === '[') { cycleItem(-1); return; }
     if (k === ']') { cycleItem(1); return; }
     var DIGIT_SLOT = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '0': 10, '-': 11, 'b': 12, 'c': 13 };
-    if (DIGIT_SLOT[k]) { useItemSlot(DIGIT_SLOT[k], true); return; }
+    if (DIGIT_SLOT[k]) {
+      var dsl = DIGIT_SLOT[k];
+      if (dsl === 13) { useItemSlot(13, true); return; }
+      if (itemCountOf(dsl) <= 0) { showToast('身上没有「' + (ITEM_NAMES[SLOT_KEY[dsl]] || '该道具') + '」。'); return; }
+      if (itemSel !== dsl) selectItemSlot(dsl, false);
+      else useItemSlot(dsl, true);
+      return;
+    }
   }
 
   function onKeyUp(e) {
@@ -2084,10 +2113,10 @@
         });
       }
       applyGSettings();
-      // 界面：去掉底部那排道具格与「当前道具」行；被动装备（替死娃娃 / 鬼瓷）单独一条小标签
+      // 界面：显示底部所有已携带的灵异物品栏（空槽自动隐藏），上方仅显示燃烧/生效中的计时标签
       if (!document.getElementById('hud-v53-style')) {
         var st5 = document.createElement('style'); st5.id = 'hud-v53-style';
-        st5.textContent = '#items, #item-cur { display: none !important; }';
+        st5.textContent = '#item-cur { position: absolute; left: 50%; bottom: 4.4em; transform: translateX(-50%); font: 11px "Songti SC","SimSun",serif; letter-spacing: .08em; color: rgba(232,220,190,.78); text-shadow: 0 1px 3px #000; pointer-events: none; white-space: nowrap; }';
         document.head.appendChild(st5);
       }
       if (!passiveEl) {
@@ -2198,8 +2227,9 @@
           // DOM 第 4 格是被动的替死娃娃，引擎的 slot 4 却是鬼镜；用物品 key 对应的显式映射，不能传 idx+1。
           var engineSlot = [1, 2, 3, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13][idx];
           if (engineSlot === 0) { showToast('替死娃娃会自己替你挡一次——不用主动使用。'); return; }
-          acted = true;
-          E.useItem(state, engineSlot, ctxObj, ui);
+          if (engineSlot === 13) { useItemSlot(13, true); return; }
+          if (itemSel !== engineSlot) selectItemSlot(engineSlot, false);
+          else useItemSlot(engineSlot, true);
         });
       })(sci);
     }
@@ -2300,9 +2330,9 @@
     for (var epi = 1; epi <= 8; epi++) if (eyePopT[epi] > 0) eyePopT[epi] = Math.max(0, eyePopT[epi] - dt);
     for (var sfi0 = stackFx.length - 1; sfi0 >= 0; sfi0--) { stackFx[sfi0].t += dt; if (stackFx[sfi0].t > 1.0) stackFx.splice(sfi0, 1); }
     if (itemSelManualT > 0) itemSelManualT = Math.max(0, itemSelManualT - dt);
-    else if (state && !state.ended) {
+    else if (state && !state.ended && itemCountOf(itemSel) <= 0) {
       var autoSel = bestItemSlot();
-      if (autoSel && itemCountOf(autoSel) > 0 && (itemCountOf(itemSel) <= 0 || autoSel === 3 || autoSel === 2 || autoSel === 8)) itemSel = autoSel;
+      if (autoSel && itemCountOf(autoSel) > 0) itemSel = autoSel;
     }
     if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
     if (camPushT > 0) camPushT = Math.max(0, camPushT - dt * 2.2);

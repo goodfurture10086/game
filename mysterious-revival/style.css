@@ -683,6 +683,15 @@ bar.hp.danger i { background: linear-gradient(90deg, #7a1f1f, #e0463a 60%, #ff9a
   border-color: rgba(255, 181, 96, 0.74); background: linear-gradient(180deg, rgba(82, 42, 24, 0.9), rgba(27, 15, 12, 0.94));
   box-shadow: 0 0 14px rgba(240, 151, 72, 0.28), inset 0 1px 0 rgba(255, 225, 170, 0.12);
 }
+.slot.sel {
+  border-color: rgba(246, 210, 122, 0.95); background: linear-gradient(180deg, rgba(64, 52, 26, 0.96), rgba(24, 20, 12, 0.96));
+  box-shadow: 0 0 14px rgba(235, 194, 96, 0.42), inset 0 1px 0 rgba(255, 236, 180, 0.18);
+  transform: translateY(-2px);
+}
+.slot.equipped {
+  border-color: rgba(220, 82, 74, 0.92); background: linear-gradient(180deg, rgba(78, 22, 24, 0.96), rgba(24, 10, 12, 0.96));
+  box-shadow: 0 0 14px rgba(215, 62, 58, 0.4);
+}
 .slot.use b { color: #ffe2a3; border-color: #a56b2e; }
 .slot.use em { color: #ffd58a; }
 .ico { width: 0.72em; height: 1.03em; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); }

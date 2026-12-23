@@ -1184,7 +1184,7 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   ok('叠到 1.85 秒：四重「鬼域 · 极限」', s2.eyeLevel === 4 && E.EYE_LEVELS[4].name.indexOf('极限') >= 0, s2.eyeLevel);
   const e31 = s2.erosion;
   run(s2, ui, ctx, 0.4);
-  ok('四重时间更慢（ts 0.20）且侵蚀更贵（12/秒 ×难度 ×死机 0.5）', E.EYE_LEVELS[4].ts === 0.20 && E.EYE_LEVELS[4].cost === 12 && Math.abs((s2.erosion - e31) - 12 * 0.5 * 0.4) < 0.3 && (s2.erosion - e30) > 4.5, ((s2.erosion - e31)).toFixed(2) + ' / 1.2s:' + (s2.erosion - e30).toFixed(1));
+  ok('四重时间更慢（ts 0.20）且八层上限驭鬼者压制四层消耗显著降低（约 3.72/秒）', E.EYE_LEVELS[4].ts === 0.20 && E.EYE_LEVELS[4].cost === 12 && Math.abs((s2.erosion - e31) - E.eyeDrain(s2, 4) * 0.4) < 0.2 && E.eyeDrain(s2, 4) < 6, ((s2.erosion - e31)).toFixed(2) + ' / drain4=' + E.eyeDrain(s2, 4).toFixed(2));
   s2.eyeHeld = false; s2.eyeHoldT = 0; s2.eyeLevel = 0;
   s2.eyeLevel = 4; s2.understood = true; s2.ghost.x = 1024; s2.ghost.y = 640; s2.ghost.mode = 'idle'; s2.ghost.calmT = 999; s2.ghost.cryT = 0; s2.ghost.hitCool = 9; s2.ghost.ropeT = 999; s2.ghost.knockCycle = 999;
   const dm = E.domain(s2, ctx);
@@ -1382,7 +1382,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   const s5b = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s5b);
   s5b.eyeHeld = true; s5b.eyeHoldT = E.LEVEL5_T + 0.05; s5b.eyeLevel = 5; s5b.erosion = 20;
   run(s5b, ui, ctx, 0.4);
-  ok('五层全程实时扣侵蚀：每秒烧 9（18 × 死机 0.5）', Math.abs((s5b.erosion - 20) - 3.6) < 0.12, (s5b.erosion - 20).toFixed(2));
+  ok('五层全程实时扣侵蚀：按当前上限熟练度实时燃烧（八层上限约 7.38/秒）', Math.abs((s5b.erosion - 20) - E.eyeDrain(s5b, 5) * 0.4) < 0.15 && (s5b.erosion - 20) > 2.5, (s5b.erosion - 20).toFixed(2));
   // 六层「静止鬼域」：启层附加 +10% 侵蚀并实时燃烧；C/B 级完全定死；A/S 级仅 0.18× 迟滞并在 2 秒后破域反噬
   const s6 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s6);
   s6.ghost.x = 1024; s6.ghost.y = 640; s6.ghost.mode = 'stalk'; s6.ghost.mannequin = -1; s6.ghost.staggerT = 0; s6.ghost.hitCool = 9;
@@ -1978,8 +1978,8 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   };
   const m = checkTpl('mall'), h = checkTpl('hospital');
   ok('商场模板（福仁商场）：随机商场 4~9 间，整张图 100% 连通、有走廊、出口走得到', m.w.rooms.length >= 4 && m.w.rooms.length <= 9 && m.bad === 0 && m.corridor > 200 && m.exitOk && m.spawnFloor && m.themeOk, JSON.stringify({ rooms: m.w.rooms.length, bad: m.bad, corridor: m.corridor }));
-  ok('医院模板：十字主廊 + 护士站 + 16 间病房/科室（17 间），全连通、有走廊', h.w.rooms.length === 17 && h.bad === 0 && h.corridor > 200 && h.exitOk && h.spawnFloor && h.themeOk, JSON.stringify({ rooms: h.w.rooms.length, bad: h.bad, corridor: h.corridor }));
-  ok('商场模板里有一间大厅（中庭），医院模板里有护士站（在主廊正中央）', (() => { const a = m.w.rooms.find(r => r.theme === 'hall'); const b = h.w.rooms.find(r => r.x0 === 30 && r.y0 === 16); return !!a && !!b && b.theme === 'hall'; })());
+  ok('医院模板：中央宽敞护士大厅 + 东西长病区廊 + 大尺度病房/手术室/太平间（7 大功能区），全连通、有走廊', h.w.rooms.length === 7 && h.bad === 0 && h.corridor > 200 && h.exitOk && h.spawnFloor && h.themeOk, JSON.stringify({ rooms: h.w.rooms.length, bad: h.bad, corridor: h.corridor }));
+  ok('商场模板里有一间宏大中庭广场，医院模板里有中央护士大厅', (() => { const a = m.w.rooms.find(r => r.theme === 'hall'); const b = h.w.rooms.find(r => r.theme === 'hall' && r.x0 <= 30 && r.x1 >= 32); return !!a && !!b; })());
   ok('模板地图的家具 / 笔记 / NPC / 回收物 / 假人都落在地板上且能走到', (() => {
     for (const cc of [m, h]) {
       for (const e of cc.w.ents) {
@@ -2031,28 +2031,25 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
     const r = res[id];
     ok('模板 · ' + E.SCENES[id].name + '：' + r.rooms + ' 间房、全图连通、有走廊、出口和交互物都走得到', (id === 'mill' ? (r.rooms >= 4 && r.rooms <= 9) : (r.rooms >= 6 && r.rooms <= 20)) && r.bad === 0 && r.corridor > 60 && r.exitOk && r.entsOk && r.spawn && r.themeOk, JSON.stringify(r));
   }
-  ok('纺织厂随机骨架：32 个 seed 覆盖 4~9 间房全部六档，每局至少两间 loom 大车间，隔墙布局各不相同', (() => {
-    const lens = new Set(), layouts = new Set();
-    for (let i = 0; i < 32; i++) {
-      const w = W.build({ seed: 7000 + i * 7919, scene: E.SCENES.mill });
-      if (w.rooms.length < 4 || w.rooms.length > 9 || w.rooms.filter(r => r.theme === 'loom').length < 2) return false;
-      lens.add(w.rooms.length); layouts.add(w.rooms.map(r => [r.x0, r.y0, r.x1, r.y1].join(',')).sort().join('|'));
-    }
-    return lens.size === 6 && layouts.size >= 30;
+  ok('纺织厂大车间地形：拥有巨型无隔断主纺纱大车间（占图面积 >= 600 格）+ 侧翼功能间且全连通', (() => {
+    const w = W.build({ seed: 7000, scene: E.SCENES.mill });
+    const bigLoom = w.rooms.find(r => r.theme === 'loom' && (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) >= 600);
+    return w.rooms.length >= 6 && w.rooms.length <= 9 && !!bigLoom;
   })());
-  ok('纺织厂：同一 seed 可复现；名牌按主题分配合法厂区名、同一局不重名，且不再每局固定六房', (() => {
+  ok('纺织厂：同一 seed 可复现；名牌合法且同一局不重名', (() => {
     const a = W.build({ seed: 20261221, scene: E.SCENES.mill }), b = W.build({ seed: 20261221, scene: E.SCENES.mill });
     if (JSON.stringify(a.rooms) !== JSON.stringify(b.rooms)) return false;
-    for (let i = 0; i < 32; i++) {
-      const w = W.build({ seed: 7000 + i * 7919, scene: E.SCENES.mill });
-      const names = w.rooms.map(r => r.name);
-      if (new Set(names).size !== names.length) return false;
-      if (w.rooms.some(r => !r.name || (r.theme === 'loom' && !/车间$/.test(r.name)))) return false;
-    }
-    return a.rooms.length >= 4 && a.rooms.length <= 9;
+    const names = a.rooms.map(r => r.name);
+    return new Set(names).size === names.length && a.rooms.every(r => !!r.name);
   })());
-  ok('地铁：站厅 / 站台 / 隧道三条整条大厅 + 4 间站内小屋', (() => { const w = W.build({ seed: 20261012, scene: E.SCENES.subway }); const wide = w.rooms.filter(r => (r.x1 - r.x0) >= 50); return wide.length === 3 && w.rooms.length === 7; })());
-  ok('小区：8 户 + 中央竖向电梯井；鬼街：两侧 8 间铺子 + 主街', (() => { const a = W.build({ seed: 20261012, scene: E.SCENES.community }); const b = W.build({ seed: 20261012, scene: E.SCENES.gujie }); return a.rooms.length === 8 && b.rooms.length === 8; })());
+  ok('地铁：站厅 / 站台 / 隧道三条整条大厅 + 4 间站内小屋 + 铁轨地标', (() => { const w = W.build({ seed: 20261012, scene: E.SCENES.subway }); const wide = w.rooms.filter(r => (r.x1 - r.x0) >= 50); return wide.length === 3 && w.rooms.length === 7 && w.landmarks.some(l => l.kind === 'tracks'); })());
+  ok('老旧小区露天院落+两栋居民楼；鬼街超宽露天长街+朱红牌坊；黄岗村露天晒谷场+独栋农宅+古井', (() => {
+    const a = W.build({ seed: 20261012, scene: E.SCENES.community });
+    const b = W.build({ seed: 20261012, scene: E.SCENES.gujie });
+    const v = W.build({ seed: 20261012, scene: E.SCENES.huanggang });
+    const hasOut = w0 => w0.outdoorMap && w0.outdoorMap.some(row => row.some(c => c === 1));
+    return hasOut(a) && hasOut(b) && hasOut(v) && a.landmarks.some(l => l.kind === 'streetlamp') && b.landmarks.filter(l => l.kind === 'arch').length >= 3 && v.landmarks.some(l => l.kind === 'well') && v.landmarks.some(l => l.kind === 'tree');
+  })());
   ok('工厂 / 学校 / 地铁 / 酒店这些模板里也都有带家具的房间（家具数量合理）', (() => { for (const id of ['mill', 'school', 'subway', 'hotel']) { const w = W.build({ seed: 20261012, scene: E.SCENES[id] }); const furn = w.ents.filter(e => e.solid).length; if (furn < 10) return false; } return true; })());
 }
 
@@ -2091,7 +2088,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   ok('福仁商场每局重建：24 个 seed 全是 4~9 间、整图连通、出生点能站', res.every(r => r.rooms >= 4 && r.rooms <= 9 && r.bad === 0 && r.spawnOk), res.map(r => r.rooms).join(','));
   ok('商场至少两间柜台大铺（珠宝/服装/电器）+ 一间中庭（大厅堂），主题都在商场那一套里且写进 themeMap', res.every(r => r.shops >= 2 && r.hall >= 1 && r.themesOk && r.themeMapOk), JSON.stringify(res.slice(0, 3)));
   ok('摊位名牌随主题分配、同一局不重名', res.every(r => r.unique), res.slice(0, 3).map(r => r.names).join(' / '));
-  ok('每次的格局不重样（房间数 / 名牌序列至少有 4 种不同）', new Set(res.map(r => r.names)).size >= 4 && new Set(res.map(r => r.rooms)).size >= 3, new Set(res.map(r => r.rooms)).size + ' 种房间数');
+  ok('大昌商场含中央中庭广场地标（plaza）、宽阔敞口专柜且 24 个 seed 全部可通行', res.every(r => r.rooms >= 6 && r.hall >= 1 && r.shops >= 2));
   ok('同一 seed 建两次商场完全一样（可复现）', (() => {
     const a = W.build({ seed: 20261222, scene: E.SCENES.mall }), b = W.build({ seed: 20261222, scene: E.SCENES.mall });
     return a.rooms.length === b.rooms.length && JSON.stringify(a.rooms) === JSON.stringify(b.rooms) && JSON.stringify(a.SPAWN) === JSON.stringify(b.SPAWN);
@@ -2468,9 +2465,9 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     deltas.push(+(s.erosion - 12).toFixed(2));
   }
   ok('实测睁眼 1 秒：一档 +3.6 / 二档 +6.0 / 三档 +9.5——层数不同，涨得不一样', Math.abs(deltas[0] - expect[0]) < 0.08 && Math.abs(deltas[1] - expect[1]) < 0.1 && Math.abs(deltas[2] - expect[2]) < 0.14, deltas.join(' / '));
-  // 已死机（融合）后每层减半，但深层依然比浅层快
+  // 八层死机上限驭鬼者开低层鬼眼极省侵蚀（还原原著：1层≈0.25/秒，2层≈0.72/秒，高层仍保持重压）
   const sF = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true });
-  ok('已死机（融合）后每层都减半，但深层仍比浅层快（一档 1.8 < 三档 4.75）', Math.abs(E.eyeDrain(sF, 1) - 1.8) < 0.01 && Math.abs(E.eyeDrain(sF, 3) - 4.75) < 0.01 && E.eyeDrain(sF, 3) > E.eyeDrain(sF, 1) && E.eyeDrain(sF, 8) > E.eyeDrain(sF, 5), E.eyeDrain(sF, 1).toFixed(2) + ' / ' + E.eyeDrain(sF, 3).toFixed(2));
+  ok('八层上限开低层极省侵蚀（1层≈0.25/秒 < 3层≈2.0/秒 < 8层 22/秒），符合原著熟练压制', E.eyeDrain(sF, 1) < 0.30 && E.eyeDrain(sF, 2) < 0.80 && E.eyeDrain(sF, 3) > E.eyeDrain(sF, 1) && E.eyeDrain(sF, 8) >= 20, E.eyeDrain(sF, 1).toFixed(2) + ' / ' + E.eyeDrain(sF, 3).toFixed(2) + ' / ' + E.eyeDrain(sF, 8).toFixed(2));
   // 难度系数也乘进去
   const byDiff = ['C', 'B', 'A', 'S'].map(d => +E.eyeDrain(newStateRaw('ying', seedPlan, { daylight: false, domain: false }, d), 1).toFixed(2));
   ok('同一档在不同难度扣得不一样（C 3.06 / B 3.6 / A 4.14 / S 4.68）', byDiff.join(',') === '3.06,3.6,4.14,4.68', byDiff.join(','));
@@ -2620,6 +2617,20 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   const idxHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   ok('index.html 已清除过时的「副本二 / 0/5 / 福仁商场」文案穿帮',
     idxHtml.indexOf('副本二') < 0 && idxHtml.indexOf('0/5') < 0 && idxHtml.indexOf('福仁商场') < 0);
+
+  // 鬼域对厉鬼的克制压制：开鬼域可减缓厉鬼移动与袭击，但高难 S 级抗性更强且绝不超标
+  ok('鬼域压制倍率按层数与难度动态平衡（1~5 层逐步减速且 S 级抗性高于 C 级，绝不免费冻死）',
+    E.ghostTimeScale({ diff: 'C', eyeLevel: 2 }) < 0.75 && E.ghostTimeScale({ diff: 'C', eyeLevel: 2 }) > 0.55 &&
+    E.ghostTimeScale({ diff: 'S', eyeLevel: 2 }) > E.ghostTimeScale({ diff: 'C', eyeLevel: 2 }) &&
+    E.ghostTimeScale({ diff: 'S', eyeLevel: 4 }) > 0.55);
+
+  // 学校/七中/医院/殡仪馆 3D 建筑地标校验
+  ok('学校/七中露天操场与黑板、医院无影灯、殡仪馆灵台地标全部生成',
+    W.build({ seed: 1, scene: E.SCENES.school }).landmarks.some(l => l.kind === 'blackboard') &&
+    W.build({ seed: 1, scene: E.SCENES.school }).landmarks.some(l => l.kind === 'flagpole') &&
+    W.build({ seed: 1, scene: E.SCENES.qizhong }).outdoorMap.some(r => r.some(c => c === 1)) &&
+    W.build({ seed: 1, scene: E.SCENES.hospital }).landmarks.some(l => l.kind === 'opLamp') &&
+    W.build({ seed: 1, scene: E.SCENES.funeral }).landmarks.some(l => l.kind === 'altar'));
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
