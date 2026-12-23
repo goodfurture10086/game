@@ -1,10 +1,9 @@
-/* 神秘复苏 · 第七中学：鬼敲门 —— 程序化像素美术（无任何外部素材） */
+﻿/* 神秘复苏 · 福仁商场：无头鬼影 —— 程序化像素美术（无任何外部素材） */
 window.MR = window.MR || {};
 
 MR.Sprites = (function () {
   'use strict';
 
-  // 把字符网格画成 offscreen canvas
   function make(rows, pal, scale) {
     scale = scale || 2;
     var h = rows.length, w = rows[0].length;
@@ -27,20 +26,20 @@ MR.Sprites = (function () {
     return c;
   }
 
-  // 正面（朝下）
+  // 杨间：深色外套、黑发、脸色发白、左眼一点暗红（朝下 / 正面）
   var FRONT = [
     '................',
     '.....hhhhhh.....',
     '....hhhhhhhh....',
     '....hssssssh....',
-    '....hsessesh....',
+    '....hsrsessh....',
     '....hssssssh....',
     '.....ssssss.....',
-    '....cccccccc....',
-    '...cwwwwwwwwc...',
-    '...cwcwwwwcwc...',
-    '...cwwwwwwwwc...',
-    '....cccccccc....',
+    '....jccjjccj....',
+    '...jccccccccj...',
+    '...jcwjccjwcj...',
+    '...jccccccccj...',
+    '....jjjjjjjj....',
     '.....pppppp.....',
     '.....pp..pp.....',
     '.....pp..pp.....',
@@ -56,31 +55,38 @@ MR.Sprites = (function () {
     '....hhhhhhhh....',
     '....hhhhhhhh....',
     '.....hhhhhh.....',
-    '....cccccccc....',
-    '...cccccccccc...',
-    '...cccccccccc...',
-    '...cccccccccc...',
-    '....cccccccc....',
+    '....jccccccj....',
+    '...jccccccccj...',
+    '...jccccccccj...',
+    '...jccccccccj...',
+    '....jjjjjjjj....',
     '.....pppppp.....',
     '.....pp..pp.....',
     '.....pp..pp.....',
     '....ddd..ddd....'
   ];
 
-  var PLAYER_PAL = { h: '#0b0c11', s: '#c8b69b', e: '#0e1016', c: '#1d2a46', w: '#ccd3d9', p: '#14161c', d: '#090a0c' };
-  var ZHANG_PAL  = { h: '#16130f', s: '#c2ad90', e: '#0e1016', c: '#3c2f4f', w: '#b9c0c7', p: '#191a20', d: '#090a0c' };
-  var ZHOU_PAL   = { h: '#1e1410', s: '#d2c0a6', e: '#0e1016', c: '#2e4038', w: '#c9cfd3', p: '#1b1c22', d: '#090a0c' };
+  var PLAYER_PAL = {
+    h: '#0a0b0f', s: '#cdb9a0', e: '#0e1016', r: '#b3453a',
+    c: '#20293a', j: '#121824', w: '#d7d6cf', p: '#15171d', d: '#08090b'
+  };
 
+  // 腿的三帧：站立 / 迈左 / 迈右（换掉最后 4 行）
+  var LEG_ROWS = {
+    stand: ['.....pppppp.....', '.....pp..pp.....', '.....pp..pp.....', '....ddd..ddd....'],
+    a: ['.....pppppp.....', '....pp....pp....', '....pp....pp....', '...ddd....ddd...'],
+    b: ['.....pppppp.....', '......pppp......', '......pppp......', '.....ddddd......']
+  };
+  function withLegs(rows, legs) { return rows.slice(0, rows.length - 4).concat(legs); }
   function build(pal) {
-    return { down: make(FRONT, pal), up: make(BACK, pal) };
+    return {
+      down: make(withLegs(FRONT, LEG_ROWS.stand), pal), downA: make(withLegs(FRONT, LEG_ROWS.a), pal), downB: make(withLegs(FRONT, LEG_ROWS.b), pal),
+      up: make(withLegs(BACK, LEG_ROWS.stand), pal), upA: make(withLegs(BACK, LEG_ROWS.a), pal), upB: make(withLegs(BACK, LEG_ROWS.b), pal)
+    };
   }
 
   return {
     make: make,
-    player: build(PLAYER_PAL),
-    npc: {
-      zhang: build(ZHANG_PAL),
-      zhou: build(ZHOU_PAL)
-    }
+    player: build(PLAYER_PAL)
   };
 })();

@@ -1,592 +1,3126 @@
-/* 神秘复苏 · 第七中学：鬼敲门 —— 规则、时间线、线索与结局（纯逻辑，可单独测试） */
+/* 神秘复苏 · 福仁商场（程序生成 · 调查版）——
+   5 种鬼（无头鬼影/哭坟鬼/鬼绳/敲门鬼/镜鬼）+ 隐藏规则（探测/问同行的人/看别人怎么死）+ 每局随机的幸存者 */
 window.MR = window.MR || {};
 
 MR.ENGINE = (function () {
   'use strict';
 
-  // ---------- 时间线（单位：游戏内秒，从 21:30:00 起算） ----------
-  var SEC = 3;        // 现实 1 秒 = 游戏 3 秒（21:30 → 21:45 共 5 分钟现实时间）
-  var T1 = 600;       // 21:40:00 第一声
-  var T2 = 660;       // 21:41:00 第二声（危险窗口开始）
-  var T3 = 720;       // 21:42:00 第三声
-  var T4 = 745;       // 21:42:25 结算（门开之后）
-  var EYE_RATE = 3.2; // 开鬼眼时每秒复苏值
-  var SAN_RATE = 2.0; // 开鬼眼时每秒理智
+  // ---------- 鬼眼档位：窥视 → 鬼域·展开 → 鬼域·凝缩 ----------
+  var EYE_LEVELS = [
+    { id: 0, name: '闭眼',        ts: 1,    cost: 0,   radius: 0,   seeR: 0 },
+    { id: 1, name: '睁眼 · 窥视',  ts: 0.62, cost: 3.6, radius: 0,   seeR: 170 },
+    { id: 2, name: '鬼域 · 展开',  ts: 0.45, cost: 6.0, radius: 175, seeR: 260 },
+    { id: 3, name: '鬼域 · 凝缩',  ts: 0.30, cost: 9.5, radius: 104, seeR: 99999 },
+    { id: 4, name: '鬼域 · 极限',  ts: 0.20, cost: 12.0, radius: 60 },
+    { id: 5, name: '鬼域 · 停时',  ts: 0.05, cost: 18.0, radius: 56 },
+    { id: 6, name: '鬼域 · 送走',  ts: 0.05, cost: 26.0, radius: 48 },
+    { id: 7, name: '鬼域 · 回溯',  ts: 0.05, cost: 34.0, radius: 48 },
+    { id: 8, name: '鬼域 · 大回溯', ts: 0.05, cost: 44.0, radius: 48 }   // 4~8 层：要先“死机”（融合第二只鬼 或 功勋兑换）才开得出来
+  ];
+  // 鬼眼「叠加」：按住 Q，每 0.6 秒多睁开一只鬼眼（一重→八重）；叠得越深越强，侵蚀也按叠出来的重数扣
+  var LEVEL2_T = 0.6;
+  var LEVEL3_T = 1.2;
+  var LEVEL4_T = 1.8;
+  var LEVEL5_T = 2.4;
+  var LEVEL6_T = 3.0;
+  var LEVEL7_T = 3.6;
+  var LEVEL8_T = 4.2;
+  var EYE_LOCK7 = 8;      // 用了七层「回溯自身」之后：鬼眼要闭 8 秒才能再睁
+  var EYE_LOCK8 = 18;     // 用了八层「大回溯」之后：鬼眼要闭 18 秒才能再睁
 
-  // ---------- 线索 ----------
-  var CLUE_ORDER = ['c_chalk', 'c_npc_zhang', 'c_npc_zhou', 'c_log', 'c_schedule', 'c_notice', 'c_mirror', 'c_door'];
-  var CLUES = {
-    c_chalk: {
-      name: '黑板上的字',
-      text: '黑板擦压住的灰被抹开，露出几个歪斜的粉笔字：「别应声。」下面还有一行被擦掉了一半：「……三下之后，门就开了。」'
+  // ---------- 数值 ----------
+  var REGEN = 0.45;
+  var MIN_EROSION = 5;
+  var INSIGHT_NEED = 2;       // 看透规矩要攒够 2 条凭据（尸检一处 / 一张记录 / 挨打没死 / 鬼镜 / 人皮纸 / 鬼眼盯 0.8 秒）
+  var HIT_DMG = 34;
+  var WATCH_LIMIT = 2.6;
+  var GHOST_SPEED = 132;
+  var PIN_TIME = 7;          // 钉住时长（秒；×难度 pin ÷鬼的 hard）——它一直在挣，7 秒是上限不是保底
+  var NAIL_RANGE = 92;      // 棺材钉够得着的距离（要睁着鬼眼；而且它得先被定住 / 发僵才扎得进）
+  var BOX_RANGE = 78;       // 黄金盒扣下去的距离
+  var BOX_HOLD = 0.75;      // 盒子扣下去要按住 0.75 秒：期间它挣开 / 你退开就白扣
+  var EYE_CTRL_T = 5;       // 开到 5~8 层：先给 5 秒「控制时间」——侵蚀不涨、时间停住、可以动手
+  var S_PIN_BREAK = 2.4;    // S 级：钉住 2.4 秒还没扣完盒，它会挣开
+  var CANDLE_R = 128;
+  var CANDLE_SECONDS = 75;    // 正常燃烧约 75 秒一支
+  var CANDLE_BASE = 1 / CANDLE_SECONDS;
+  var CANDLE_ATTACK = CANDLE_BASE * 8.5;
+  var DISOR_R = 140;
+  var TEAR_TIME = 3.0;
+  var TEAR_COST = 22;
+  var ESCALATE = [60, 120, 180];
+  var GRADE_S = 45, GRADE_A = 70;
+  var CRY_MAX = 235;           // 哭声圈最大半径
+  var CRY_CYCLE = 9.0, CRY_IDLE = 3.6;  // 哭 5.4 秒、歇 3.6 秒
+  var KNOCK_T = 2.4;           // 敲门鬼一次敲多久
+  var KNOCK_CYCLE0 = 7.5;      // 开局多久后第一次敲
+  var JING_SLOW = 30, JING_FAST = 150;  // 镜鬼：没被看时慢慢挪 / 被肉眼看时冲过来
+  var JING_WATCH_LIMIT = 1.35; // 用肉眼看它超过这么久 → 它开始追杀
+  // 追杀：触发规则后它会直接朝你过来（玩家 168px/s，它稍快一点），撑过 huntT 或打断它才算活下来
+  var HUNT_TIME = 10.5, HUNT_SPEED = 190;
+  var HUNT_QIAO_T = 12, QIAO_HUNT_SPEED = 202, HUNT_STILL_LOSE = 1.15;   // 敲门鬼：站着不动 0.9 秒才甩掉它
+  var HUNT_JING_T = 11, JING_HUNT_SPEED = 212, HUNT_JING_LOSE = 1.2;    // 镜鬼：不看它 1.4 秒 / 睁鬼眼 才甩掉
+
+  // ---------- 鬼域：有的鬼有，有的没有；有的大、有的小（半径 px；0 = 没有鬼域） ----------
+  var GHOST_DOMAINS = { ying: 150, ku: 235, sheng: 0, qiao: 280, jing: 190, guiying: 170, guicha: 0, jiaoming: 0, paijian: 0, kesou: 0, guihua: 200 };
+
+  // ---------- 难度 / 事件等级：C（低危）→ B → A → S（重大）＝“鬼的强度” ----------
+  // 鬼越强：蜡烛烧得越快（candle）；鬼眼要开到更深的档位才压得住它（suppressLv：二档压制 / 三档才行）；
+  // 棺材钉钉住的时间越短（pin）；它越快、鬼眼越烧人、鬼域收拢越急、追杀越久、一进来就在鬼域里的概率越大
+  var DIFF_ORDER = ['C', 'B', 'A', 'S'];
+  var DIFFS = {
+    C: { grade: 'C', name: '低危', speed: 0.85, eye: 0.85, escalation: [90, 180, 270], hunt: 0.8,  tempo: 1.25, watch: 1.35, candle: 0.75, suppressLv: 2, pin: 1.25, domainChance: 0.15, trapExtra: 0, trapHold: 9,
+         desc: '总部定级 C 级。灵异强度偏低，鬼烛燃烧慢，二层鬼域即可压制，棺材钉压制时间较长。' },
+    B: { grade: 'B', name: '常规', speed: 1.0,  eye: 1.0,  escalation: [60, 120, 180], hunt: 1.0,  tempo: 1.0,  watch: 1.0,  candle: 1.0,  suppressLv: 2, pin: 1.0,  domainChance: 0.3, trapExtra: 0, trapHold: 5,
+         desc: '总部定级 B 级。标准灵异事件，二层鬼域可压制，棺材钉可压制约 7 秒。' },
+    A: { grade: 'A', name: '高危', speed: 1.15, eye: 1.15, escalation: [45, 90, 135],  hunt: 1.15, tempo: 0.8,  watch: 0.8,  candle: 1.45, suppressLv: 3, pin: 0.75, domainChance: 0.4, trapExtra: 1, trapHold: 3.2, rage: true,
+         desc: '总部定级 A 级。鬼烛消耗极快（×1.45），二层鬼域已无法压制，须开到四层才能定身，且数秒后便会挣脱。鬼域扩张后袭击会全面加剧。' },
+    S: { grade: 'S', name: '重大', speed: 1.3,  eye: 1.3,  escalation: [30, 60, 90],   hunt: 1.3,  tempo: 0.65, watch: 0.65, candle: 2.0,  suppressLv: 3, pin: 0.55, domainChance: 0.5, trapExtra: 1, trapHold: 2.2, rage: true, breakPin: true,
+         desc: '总部最高定级 S 级。鬼烛燃烧如浇油（×2.0），三层以下鬼域无效，被棺材钉钉住后若未及时封盒仍会强行挣脱。进入封锁区时大概率已落入鬼域。' }
+  };
+  function diffOf(state) { return DIFFS[state.diff] || DIFFS.B; }
+  // 鬼眼睁到第几层，每秒侵蚀就按那一层扣（越深越快：一档 3.6 → 八档 44，再乘难度系数；已死机减半）
+  function eyeDrain(state, lv) {
+    var a = (lv == null) ? ((state && state.eyeLevel) || 0) : lv;
+    var l = EYE_LEVELS[a];
+    if (!l) return 0;
+    return l.cost * diffOf(state || {}).eye * (state && state.fused ? 0.5 : 1);
+  }
+  function candleAttackOf(state) { return CANDLE_ATTACK * diffOf(state).candle; }
+  // 鬼眼的鬼域压不压得住它：看这一难的鬼需要多深的档位（二档 / 三档）
+  function suppressedBy(state, dom) { return !!(dom && dom.inside && dom.lv >= diffOf(state).suppressLv); }
+
+  // ---------- 现场笔记（就是现场留下的纸，不教任何东西） ----------
+  var NOTE_ORDER = ['n1', 'n2', 'n3'];
+  var NOTES = {
+    n1: {
+      name: '保安值班记录',
+      text: '十月十二日，夜。灯灭了。岗亭里听见有人哭，走廊里有人走来走去。第二天点人数，少两个。'
     },
-    c_npc_zhang: {
-      name: '张伟的话',
-      text: '三层尽头那扇门没有编号，每晚 21:40 会敲三下。敲门时别应声、别回头、别开门；把门顶住，它敲不满三下就会走。门是从四楼搬下来的，门框上原本嵌着一块金子的东西。'
+    n2: {
+      name: '仓库盘点单',
+      text: '假人：无头 7 具，有头 12 具。……昨天记的无头是 6 具。'
     },
-    c_npc_zhou: {
-      name: '周晓的话',
-      text: '值班老师把楼梯门的锁换了，要 21:45 才会上来巡查。她说刚才走廊的灯闪了一下。'
-    },
-    c_log: {
-      name: '校工值班日志',
-      text: '「10 月 12 日。三层尽头的门没有编号，是早年间从四楼拆下来的。每晚 21:40 它会响，每晚三下。敲满三下，门就开了。」「门框上原本嵌着一块金质奖牌，后来被撬走了。要是还在，钉回去，门就敲不满三下。」'
-    },
-    c_schedule: {
-      name: '值班表',
-      text: '「21:30 锁闭三层楼梯间铁门。21:45 巡查三层教学楼。」在那之前，楼梯间是出不去的。'
-    },
-    c_notice: {
-      name: '寻人启事',
-      text: '张强、刘洋，男，高二（3）班，10 月 12 日晚 21:41—21:44 间于教学楼三层失踪。次日于三层走廊尽头发现遗体，头颅呈 180° 反转。备注：两名学生失踪时，均独自一人。'
-    },
-    c_mirror: {
-      name: '镜子上的字',
-      text: '镜面里的走廊尽头，那扇门是反着开的。镜子右下角有一行暗红色的字：「它敲门的时候，别照门缝。」'
-    },
-    c_door: {
-      name: '门框上的旧痕（鬼眼）',
-      text: '左眼看到的东西比肉眼多：门框下沿有一道金色的旧痕，形状像一块奖牌；门板背面，有五个发暗的指印。'
+    n3: {
+      name: '珠宝柜台便签',
+      text: '柜台底下还有一盒。老板留下的，纯金的。别问，也别碰。'
     }
   };
 
+  // ---------- 人皮纸（原著风：冷静、诡异、带诱导） ----------
+  var SKIN = [
+    '我叫杨间，当你看到这句话的时候我已经死了。',
+    '这起灵异事件的恐怖程度超出了总部的定级。',
+    '想要活下来，必须先摸清它的杀人规律，别轻信眼睛看到的任何东西。',
+    '记住，鬼是杀不死的，能对付鬼的只有鬼。'
+  ];
+
+  // ---------- 厉鬼档案（结算/图鉴可见） ----------
+  var GHOST_KINDS = ['ying', 'ku', 'sheng', 'qiao', 'jing', 'guiying', 'guicha', 'jiaoming', 'paijian', 'kesou', 'guihua'];
+  var GHOSTS = {
+    ying: { name: '无头鬼影', tier: 1, hard: 1, power: 5.2, solid: false, bodiless: false, form: '没有头颅的高大黑影，像从地上站起来的影子，断颈处不断逸散黑气。常钻入无头人台，借其躯壳行动。', rule: '触发条件：背对。切忌将后背暴露给它。它会在人台之间转移，借人台的头移动位置。' },
+    ku: { name: '哭坟鬼', tier: 1, hard: 1, power: 5.6, solid: false, bodiless: false, form: '身披麻衣白孝的枯瘦身影，高帽垂下遮脸布，布后是一片深不见底的漆黑。哭声随惨白雾气向四周扩散。', rule: '触发条件：滞留哭声范围。哭声形成周期性涨落的雾圈，久留必死；哭声持续期间棺材钉无法压制。' },
+    sheng: { name: '鬼绳', tier: 1, hard: 1, power: 4.6, solid: true, bodiless: false, form: '没有人体轮廓，仅是一截沾灰渗湿的暗红麻绳，半空悬垂着死结绳套，地面盘绕多圈残绳。', rule: '触发条件：踩中绳套。四周会不断垂下绳套，踏入即被锁定追杀；红鬼烛烛火可将其焚断。' },
+    qiao: { name: '敲门鬼', tier: 1, hard: 1, power: 8.2, solid: false, bodiless: false, form: '身穿黑色旧式长衫的干瘦老人，面部布满褐色尸斑，双目死灰浑浊。一只枯手悬在半空，有节奏地反复叩击。', rule: '触发条件：敲门声中移动或发出动静。听见敲门声须立刻静止；被追杀时原地停步不出手可脱离锁定。' },
+    jing: { name: '镜鬼', tier: 2, hard: 1, power: 6.0, solid: false, bodiless: false, form: '现实中并无实体，仅在镜面与黑水倒影里显现。影中人衣着动作与你完全一致，唯独双目空洞死寂。', rule: '触发条件：肉眼直视。盯视时间越长移动越快；移开视线或开启鬼眼可令其停滞。' },
+    guiying: { name: '鬼婴', tier: 2, hard: 1, power: 5.4, solid: true, bodiless: false, form: '通体青黑的畸形婴孩，四肢细长反折，眼眶全黑无瞳孔，指甲尖利如针，贴着墙面与地面高速爬行。', rule: '触发条件：移开视线并背对。正面盯住或开鬼眼时它不会动弹，一旦转身即高速扑杀。' },
+    paijian: { name: '拍肩鬼', tier: 2, hard: 1, power: 5.8, solid: false, bodiless: false, form: '没有完整身躯，仅有一截青灰枯瘦的小臂从背后黑暗中探出，掌心湿冷，指甲缝满是黑泥。', rule: '触发条件：被拍肩后回头。感到肩膀一沉时四秒内绝不可回头，背身拉开距离即可化解。' },
+    jiaoming: { name: '鬼叫名', tier: 3, hard: 1.1, power: 6.8, solid: false, bodiless: true, form: '没有固定形状，鬼眼视野中呈现不断变换男女老幼轮廓的模糊黑影，唯有一张开合的嘴和声波清晰可见。', rule: '触发条件：呼名时应声或操作。听见叫名期间禁止按 E、使用物品或点烛，保持静止沉默即可。' },
+    kesou: { name: '咳嗽鬼', tier: 3, hard: 1.15, power: 6.4, solid: false, bodiless: true, form: '没有身体，是一团夹杂棉絮与死灰的浓重灰雾，咳嗽时雾中隐约浮出暗红肺影与枯瘦指节。', rule: '触发条件：咳嗽声中移动或操作。听见两声干咳须立刻停步静止，一旦出声便会循声扑杀。' },
+    guihua: { name: '鬼画', tier: 3, hard: 1.2, power: 7.2, solid: false, bodiless: true, form: '不是人形，是一幅嵌在斑驳鎏金画框里的暗褐油画，画中荒野旧宅前立着一名模糊的红衣女子，久视之下画中会睁开双目。', rule: '触发条件：肉眼直视画作。直视会持续加深灵异侵蚀，移开视线则画作快速逼近；仅开鬼眼直视可免受诅咒。' },
+    guicha: { name: '鬼差', tier: 4, hard: 1.15, power: 7.6, solid: false, bodiless: false, form: '身着黑色旧制服的僵硬高大身影，帽檐压低，面色死灰，眼窝空洞，手持发黄名册，腰间拖着锈蚀铁链。', rule: '触发条件：落单。当身边没有其他活人同行时即发动必杀压制；带一名活人同行可压制其规律。' }
+  };
+  function pickGhost(grade, exclude) {
+    var lv = cfgDiffLv(grade || 'B');
+    var pool = [], weights = [], total = 0;
+    exclude = exclude || [];
+    for (var gi = 0; gi < GHOST_KINDS.length; gi++) {
+      var gk = GHOST_KINDS[gi], gg = GHOSTS[gk];
+      if ((gg.tier || 1) <= lv && exclude.indexOf(gk) < 0) {
+        // 高难更偏向高层厉鬼：S 容易遇到鬼差/鬼画，而不是永远抽到哭坟鬼
+        var w = grade === 'S' ? Math.pow(1.75, gg.tier || 1) : (grade === 'A' ? Math.pow(1.28, gg.tier || 1) : 1);
+        pool.push(gk); weights.push(w); total += w;
+      }
+    }
+    if (!pool.length) pool = GHOST_KINDS.slice();
+    if (!weights.length) return pool[Math.floor(Math.random() * pool.length)];
+    var roll = Math.random() * total;
+    for (var wi = 0; wi < pool.length; wi++) { roll -= weights[wi]; if (roll <= 0) return pool[wi]; }
+    return pool[pool.length - 1];
+  }
+  // 它这次以什么样子出现在你面前（不一定是实体）
+  var MANIFESTS = ['solid', 'solid', 'shadow', 'stain', 'noise'];
+
+  // ---------- 这一趟的环境：白天还是黑夜；有的副本一踏进去，就已经在它的鬼域里 ----------
+  var SITE = '大昌市，福仁商场';       // 副本地点（v2 商场版）
+  var CASE_NAME = '福仁商场';        // 结案时的写法
+  // 这一单的任务类型：seal 关押 / recover 回收（把现场那件灵异物品带出来）/ rescue 带人（带出一个活人）
+  var MISSIONS = ['seal', 'recover', 'rescue', 'hold'];
+  // 环境异变：常规 / 全区断电 / 阴雨渗水 / 暗雾渗透 / 幸存者求救
+  var MUT_POOL = ['normal', 'normal', 'power', 'rain', 'fog', 'help'];
+  var MUT_INFO = {
+    normal: { name: '常规封锁', desc: '' },
+    power: { name: '全区断电', desc: '全区断电——整栋楼停了电，顶灯全灭，手电也撑不了多久。' },
+    rain: { name: '阴雨渗水', desc: '外面下着雨——楼里到处是水，脚下一直有水声。' },
+    fog: { name: '暗雾渗透', desc: '起了雾——看不了多远，雾里总像站着什么。' },
+    help: { name: '幸存者求救', desc: '每隔一阵，黑暗深处有手电光晃一下——里面还有活人。' }
+  };
+  function pickMut() { return MUT_POOL[Math.floor(Math.random() * MUT_POOL.length)]; }
+  function makeEnv(diff) {
+    var dc = DIFFS[diff] || DIFFS.B;
+    var r = Math.random();
+    var mission = r < 0.25 ? 'rescue' : (r < 0.5 ? 'recover' : (r < 0.7 ? 'hold' : 'seal'));
+    return { daylight: Math.random() < 0.4, domain: Math.random() < dc.domainChance, mission: mission, scene: pickScene(diff), mut: pickMut() };
+  }
+  function briefFor(env, diff) {
+    var when = (env && env.daylight) ? '下午两点二十分' : '晚上九点以后';
+    var grade = (diff && DIFFS[diff]) ? diff : 'B';
+    var mission = (env && env.mission) || 'seal';
+    var sc = SCENES[env && env.scene] || SCENES.mall;
+    var lines = [
+      '「杨间，总部接线员。' + sc.site + '确认爆发 ' + grade + ' 级灵异事件，' + when + '起区域彻底失联。」',
+      '「监控画面全部中断，无线电只剩盲音，大概率已经形成了局部鬼域。」',
+      '「现场存活人数不明，你作为大昌市负责人立刻介入。」'
+    ];
+    if (mission === 'hold') {
+      lines.push('「总部指令：不需要强行处理，在封锁区内撑到天亮即可。天亮后灵异活跃度会回落。」');
+      lines.push('「不要硬拼，情况失控立刻用鬼域撕开缺口撤离。」');
+    } else if (mission === 'recover' || mission === 'rootOnly') {
+      lines.push('「总部指令：现场出现了一件异常灵异物品。找到并带出来，离开封锁区事件即可平息。」');
+      lines.push('「优先回收物品，非必要不要与源头厉鬼纠缠。」');
+    } else if (mission === 'rescue') {
+      lines.push('「总部指令：卫星定位显示里面仍有幸存者信号。尽量把人从南门带出去。」');
+      lines.push('「摸清它的杀人规矩再行动，保住自己的命比什么都重要。」');
+    } else {
+      lines.push('「总部指令：找到它，摸清它的杀人规矩，压制后关押进黄金盒。看不透规矩前，棺材钉无法压制。」');
+      lines.push('「鬼是杀不死的，能对付鬼的只有鬼。」');
+    }
+    lines.push('「红鬼烛、棺材钉、黄金盒已配发到位。保持卫星手机畅通。」');
+    return lines;
+  }
+
+  // ---------- 灵异事件现场（副本）：不同级别去的地方不一样，各有各的房间、陈设和怪毛病 ----------
+  // twist：elevator 两部电梯能互通 / bell 铃一响它会被引走 / broadcast 广播响它会愣一下 / train 末班车进站的风 / cold 这里冷，烛烧得慢
+  var SCENES = {
+    mall: {
+      name: '福仁商场', site: '大昌市福仁商场', caseName: '福仁商场', grades: ['C', 'B', 'A', 'S'],
+      floors: ['三楼', '四楼', '负一层', '二楼', '五楼', '一楼'],
+      names: ['服装区', '珠宝区', '钟表眼镜区', '仓库', '保安室', '试衣间', '电器区', '大厅', '中庭', '收银台', '童装区', '鞋包区'],
+      twist: '', note: '',
+      intros: [
+        '晚上九点多清场以后，{site}{floor}的卷帘门自己落了一半，保安上去看，再没下来。',
+        '打烊后的{site}只剩应急灯——可那晚{floor}的灯全亮着，一个人也没有。',
+        '{site}{floor}，监控从九点二十起全是雪花。最后一帧里，有人背对着镜头站在那儿。',
+        '清场时点过名，一个不少。再点一遍，{site}{floor}多了三个人——没人认得。'
+      ]
+    },
+    mill: {
+      name: '旧纺织厂', site: '大昌市城西，旧纺织厂', caseName: '旧纺织厂', grades: ['C', 'B', 'A', 'S'],
+      floors: ['一车间', '二车间', '成品仓库', '配电房', '更衣室', '门厅'],
+      names: ['纺纱车间', '织布车间', '成品仓库', '配电房', '更衣室', '门厅', '报废车间', '办公室', '锅炉房'],
+      twist: '', note: '',
+      intros: [
+        '夜班下工以后，{site}{floor}的机器又转了一整夜。',
+        '传达室的老头说，{site}{floor}里还有人在上工。可班表上那一栏，是空的。',
+        '电闸明明拉了，{site}{floor}的灯还亮着，纺车还响着。',
+        '巡夜的人打着手电进{site}{floor}，出来的时候手电还亮着，人不见了。'
+      ]
+    },
+    community: {
+      name: '光明小区 · 七号楼', site: '光明小区七号楼', caseName: '光明小区七号楼', grades: ['C', 'C', 'B', 'B'],
+      floors: ['三单元', '四单元', '五单元', '地下车库'],
+      names: ['客厅', '主卧', '次卧', '厨房', '卫生间', '阳台', '楼道', '门厅', '储物间', '电表间'],
+      twist: 'elevator', note: '楼里两部电梯还亮着灯，按下去，会从另一头开门',
+      intros: [
+        '晚上十点以后，{site}{floor}的灯一直亮到天亮，可敲哪一户都没人应。',
+        '{site}{floor}的声控灯没人跺脚，自己一层层亮上去，亮到一半就不灭了。',
+        '楼下遛弯的老太太说，{site}{floor}的窗户里，晚上有人在数人头。',
+        '物业拿着钥匙去开{site}{floor}的门。钥匙插进去，门从里面顶住了。'
+      ]
+    },
+    school: {
+      name: '第二中学 · 老教学楼', site: '第二中学老教学楼', caseName: '第二中学老教学楼', grades: ['C', 'C', 'B', 'A'],
+      floors: ['一楼', '二楼', '三楼', '西侧翼楼'],
+      names: ['教室', '办公室', '器材室', '图书室', '化学实验室', '广播室', '厕所', '走廊尽头', '门卫室', '音乐教室'],
+      twist: 'bell', note: '走廊尽头那口老铃，隔一阵子还会自己响',
+      intros: [
+        '晚自习散了以后，{site}{floor}还有一间教室亮着灯。',
+        '门卫巡楼到{site}{floor}，听见空教室里有人翻书。推门，粉笔灰还在飘。',
+        '{site}{floor}的花名册上多出来一个名字——那个座位已经空了一学期。',
+        '放学的铃响过以后，{site}{floor}里还有人在念课文，一遍一遍，念到后半夜。'
+      ]
+    },
+    hospital: {
+      name: '市第四人民医院 · 住院部', site: '市第四人民医院住院部', caseName: '市第四人民医院住院部', grades: ['B', 'B', 'A', 'S'],
+      floors: ['三楼病区', '五楼病区', '负一层', '急诊留观'],
+      names: ['病房', '护士站', '药房', '手术室', '太平间', '值班室', '输液室', 'CT室', '储藏间', '走廊尽头'],
+      twist: 'broadcast', note: '广播偶尔会自己响一声，念一段听不清的寻人启事',
+      intros: [
+        '晚上九点四十，{site}{floor}的呼叫铃响了三遍。值班护士上去看，再没下来。',
+        '{site}{floor}，监护仪响了一夜的直线，可那张床是空的。',
+        '查房的大夫说，{site}{floor}有两张床的被子是暖的，人不见了。',
+        '后门监控拍到有人往{site}{floor}走。走廊的灯，跟着他一步一步灭。'
+      ]
+    },
+    hotel: {
+      name: '青云酒店 · 十三层', site: '青云酒店十三层', caseName: '青云酒店十三层', grades: ['B', 'A', 'S', 'B'],
+      floors: ['十三层', '十四层', '顶层'],
+      names: ['客房', '走廊', '前台', '宴会厅', '后厨', '楼梯间', '布草间', '经理室', '杂物间', '休息区'],
+      twist: '', note: '这一层的门，有时候会自己开一条缝',
+      intros: [
+        '客房服务推着车上去{site}{floor}以后，就没再下来。',
+        '后半夜前台接到{site}{floor}打来的内线，接起来只有喘气声。',
+        '{site}的登记簿上，{floor}有一间房连住了七天。可那间房，一直是锁着的。',
+        '打扫{site}{floor}的阿姨说，有一间房的地毯上，一夜之间多了一圈脚印——从门口走到窗边，没出去。'
+      ]
+    },
+    funeral: {
+      name: '城西殡仪馆', site: '城西殡仪馆', caseName: '城西殡仪馆', grades: ['A', 'A', 'S'],
+      floors: ['告别厅', '停尸间', '骨灰堂', '冷藏区'],
+      names: ['告别厅', '停尸间', '骨灰寄存处', '化妆间', '冷藏室', '走廊', '值班室', '杂物间', '火化间后廊'],
+      twist: 'cold', note: '这里冷得邪门，红烛烧得比别处慢',
+      intros: [
+        '冷藏柜那天夜里自己开了一格——就在{site}{floor}。',
+        '守夜的老张说，{site}{floor}的花圈自己挪了位。',
+        '{site}{floor}的灯亮着。值班表上写着——今晚没人值班。',
+        '{site}火化间的炉子没点火，{floor}的烟囱却在冒烟。'
+      ]
+    },
+    qizhong: {
+      name: '大昌市第七中学（已封锁）', site: '大昌市第七中学', caseName: '大昌市第七中学', grades: ['C', 'B', 'A', 'S'],
+      floors: ['主教学楼三楼', '实验楼', '体育馆', '操场看台'],
+      names: ['教室', '走廊', '器材室', '门卫室', '医务室', '广播室', '楼梯间', '厕所', '实验室', '图书室'],
+      twist: 'bell', note: '封了以后，那口电铃隔一阵子还会自己响',
+      intros: [
+        '{site}{floor}的封条被人从里面撕开了。可这栋楼，上个月就清空了。',
+        '门卫巡到{site}{floor}，听见一间锁着的教室里有翻书声。推门，灯自己灭了。',
+        '{site}{floor}的花名册上多出来一个名字——那个座位已经空了一学期。',
+        '放学的铃早该拆了。可{site}{floor}里，还有人跟着铃念课文。'
+      ]
+    },
+    huanggang: {
+      name: '黄岗村', site: '黄岗村', caseName: '黄岗村', grades: ['B', 'A', 'A', 'S'],
+      floors: ['村东老屋', '祠堂', '晒谷场', '村西稻田'],
+      names: ['堂屋', '灶房', '祠堂', '柴房', '阁楼', '牛棚', '院井', '村口', '晒谷场'],
+      twist: 'cough', note: '夜里村子深处隔一阵子传来咳嗽声——咳的时候别动',
+      intros: [
+        '{site}{floor}的灯亮着。村里人说，那户人家去年就绝了。',
+        '进村的人都说，{site}{floor}那边半夜有人咳嗽，咳两声，停一停。',
+        '{site}{floor}的狗叫了一夜。天亮了去看，狗还在叫，就是不见人。',
+        '{site}{floor}的门是从里面闩上的。可屋里的人，一个也找不着了。'
+      ]
+    },
+    gujie: {
+      name: '鬼街 · 旧货市场', site: '老城区鬼街', caseName: '鬼街', grades: ['B', 'A', 'A', 'S'],
+      floors: ['棺材铺一条街', '纸扎铺', '香烛行', '当铺后巷'],
+      names: ['棺材铺', '纸扎铺', '香烛铺', '当铺', '旧货摊', '裁缝铺', '杂货铺', '后巷', '库房'],
+      twist: '', note: '街尾那盏灯笼，夜里自己会晃',
+      intros: [
+        '{site}{floor}的铺子半夜还开着。灯亮着，柜台后头没人。',
+        '打更的经过{site}{floor}，看见一家铺子门口摆着一口新棺材，盖没合严。',
+        '{site}{floor}的旧货摊上多了一件东西，摊主说不出是谁摆的。',
+        '有人进了{site}{floor}想买点东西。出来的时候，手里攥着东西，人是空的。'
+      ]
+    },
+    subway: {
+      name: '地铁三号线 · 末班车', site: '地铁三号线末班车', caseName: '地铁三号线末班车', grades: ['B', 'A', 'A', 'S'],
+      floors: ['站厅层', '站台层', '换乘通道'],
+      names: ['站厅', '站台', '闸机口', '隧道', '值班室', '站内商铺', '换乘通道', '设备间', '候车区'],
+      twist: 'train', note: '隧道里隔一阵子会灌进一股风，像有车要进站',
+      intros: [
+        '末班车过站没停，{site}{floor}的屏幕还亮着“本站不停靠”。',
+        '末班车进站以后，{site}{floor}的车门开了，没见人下来。',
+        '{site}{floor}，广播报站报到了终点站，车却一直没进站。',
+        '保洁员收车的时候，在{site}{floor}的座椅上捡到一只小孩的鞋。还温的。'
+      ]
+    }
+  };
+  var SCENE_LIST = ['mall', 'mill', 'community', 'school', 'hospital', 'hotel', 'funeral', 'subway', 'qizhong', 'huanggang', 'gujie'];
+  for (var _sid in SCENES) SCENES[_sid].id = _sid;   // 给每个现场带上自己的 id（world.js 按 id 选地图模板）
+  function sceneOf(state) { return SCENES[state && state.scene] || SCENES.mall; }
+  function pickScene(grade) {
+    if (typeof window !== 'undefined' && window.MR_SCENE_LOCK && SCENES[window.MR_SCENE_LOCK]) return window.MR_SCENE_LOCK;
+    var pool = [];
+    for (var i = 0; i < SCENE_LIST.length; i++) {
+      var sc = SCENES[SCENE_LIST[i]];
+      if (sc.grades.indexOf(grade || 'B') >= 0) pool.push(SCENE_LIST[i]);
+    }
+    if (!pool.length) pool = SCENE_LIST.slice();
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  // ---------- 任务列表：每趟打开游戏会生成一批“单子”——地点 / 情况 / 级别 / 任务 / 奖励 都写在上面 ----------
+  var FLOORS = ['三楼', '四楼', '负一层', '二楼', '五楼', '一楼'];
+  // 民间传闻（暗示是哪只鬼——玩家可以根据自己学会的规矩挑单子）
+  var GHOST_SIGN = {
+    ying: '假人堆里又多了一具没有头的。',
+    ku: '半夜有人在走廊里哭，找了半天没找到人。',
+    sheng: '门口拖着一根很细的线，谁也没敢去碰。',
+    qiao: '有人听见敲门声。敲三下，停一会儿，又三下。',
+    jing: '玻璃柜台的反光里站着个人，回头又什么都没有。',
+    guiying: '走廊里听见小孩子的哭声，一停一停的。',
+    paijian: '有人被从背后拍了一下肩，回头就再没回来。',
+    jiaoming: '半夜有人在你耳边叫名字，一声比一声近。',
+    kesou: '空屋里有人咳嗽，咳两声，停一停。',
+    guihua: '墙上多了一幅画，看久了画里的人会动。',
+    guicha: '门上贴着一张发黄的告示：单人不得入内。'
+  };
+  var TASK_VERSION = 4;
+  var TASK_GRADE_BAG = ['C', 'B', 'B', 'A', 'A', 'S'];
+  var TASK_BONUS = {
+    C: ['coin', 'white', 'incense'],
+    B: ['coin', 'charm', 'mirror', 'white', 'incense'],
+    A: ['doll', 'mirror', 'charm', 'white', 'porcelain', 'incense'],
+    S: ['doll', 'box', 'cloak', 'knife', 'music', 'white', 'porcelain']
+  };
+  function makeTask(i, forcedGrade) {
+    var grade = (forcedGrade && DIFFS[forcedGrade]) ? forcedGrade : TASK_GRADE_BAG[Math.floor(Math.random() * TASK_GRADE_BAG.length)];
+    // 高危 / 重大更可能一次性醒着 2~3 只不同的厉鬼；群鬼单优先是「关押」。
+    var ghostCount = 1;
+    if (grade === 'S') ghostCount = Math.random() < 0.42 ? 3 : 2;
+    else if (grade === 'A') ghostCount = Math.random() < 0.55 ? 2 : 1;
+    var mission = ghostCount > 1 ? 'seal' : MISSIONS[Math.floor(Math.random() * MISSIONS.length)];
+    var kind = pickGhost(grade);
+    var ghosts = [kind];
+    for (var ge = 1; ge < ghostCount; ge++) ghosts.push(pickGhost(grade, ghosts));
+    // 高难更常在夜里：S 只有 20% 是白天，C 有 45%
+    var dayChance = grade === 'C' ? 0.45 : (grade === 'B' ? 0.36 : (grade === 'A' ? 0.26 : 0.2));
+    var daylight = Math.random() < dayChance;
+    var dom = Math.random() < DIFFS[grade].domainChance;
+    var ti = TASK_INFO[mission];
+    // 卡面报酬与实际结算共用 rewardFor；群鬼/悬赏加成写入 task.reward，结算时按本单实际数字发。
+    var previewByMission = {
+      seal: { id: 'capture', info: { grade: 'B' } },
+      recover: { id: 'settle', info: {} },
+      hold: { id: 'settle', info: { held: true } },
+      rescue: { id: 'escape', info: { rescued: 1 } }
+    };
+    var pv = previewByMission[mission] || previewByMission.seal;
+    var rw = rewardFor(grade, pv.id, pv.info, mission);
+    var noteByMission = { seal: '', recover: '回收 ×0.8', hold: '守夜 ×0.8', rescue: '带人 ×0.6' };
+    var note = noteByMission[mission] || '', items = {};
+    for (var rk in rw.items) items[rk] = rw.items[rk];
+    var riskMul = 1 + (ghostCount - 1) * 0.55 + (grade === 'S' ? 0.15 : (grade === 'A' ? 0.06 : 0));
+    var pts = Math.round(rw.pts * riskMul);
+    // 每张单的额外悬赏不同：刷新副本时不仅等级会变，额外物品也会变。
+    var bonuses = [];
+    var bpool = TASK_BONUS[grade] || TASK_BONUS.C;
+    var bcount = ghostCount > 1 ? 2 : 1;
+    for (var bi = 0; bi < bcount; bi++) {
+      var bk = bpool[Math.floor(Math.random() * bpool.length)];
+      items[bk] = (items[bk] || 0) + 1;
+      if (bonuses.indexOf(bk) < 0) bonuses.push(bk);
+    }
+    var rewardNote = [note, ghostCount > 1 ? ghostCount + ' 鬼悬赏' : ''].filter(function (x) { return !!x; }).join(' · ');
+    var sceneId = pickScene(grade);
+    var sc = SCENES[sceneId];
+    var mut = pickMut();
+    var floor = sc.floors[Math.floor(Math.random() * sc.floors.length)];
+    var intro = sc.intros[Math.floor(Math.random() * sc.intros.length)].split('{site}').join(sc.site).split('{floor}').join(floor);
+    var blines = BRIEF_LINES[mission] || BRIEF_LINES.seal;
+    var br = blines[Math.floor(Math.random() * blines.length)];
+    var desc = '「' + intro + '」' + br + (sc.note ? sc.note + '。' : '') + (ghostCount > 1 ? '总部加急：里面不止一只厉鬼，至少要备好 ' + ghostCount + ' 份关押手段。' : '') + (mut !== 'normal' ? MUT_INFO[mut].desc : '');
+    return {
+      id: 't' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36) + i,
+      v: TASK_VERSION,
+      code: floor + ' · ' + (daylight ? '白天' : '夜里') + ' · ' + ti.name + '单',
+      grade: grade, mission: mission, kind: kind,
+      ghosts: ghosts, ghostCount: ghosts.length,
+      env: { daylight: daylight, domain: dom, mission: mission, scene: sceneId, mut: mut },
+      seed: Math.floor(Math.random() * 4294967296),
+      place: floor, sign: GHOST_SIGN[kind], scene: sceneId, sceneName: sc.name,
+      desc: desc,
+      reward: { pts: pts, items: items, note: rewardNote, basePts: rw.pts, riskMul: riskMul, bonuses: bonuses }
+    };
+  }
+  function makeTasks(n) {
+    n = n || 6;
+    if (n === 1) return [makeTask(0)];
+    var out = [], bag = [];
+    while (bag.length < n) bag = bag.concat(TASK_GRADE_BAG);
+    for (var b = bag.length - 1; b > 0; b--) { var j = Math.floor(Math.random() * (b + 1)); var tmp = bag[b]; bag[b] = bag[j]; bag[j] = tmp; }
+    for (var i = 0; i < n; i++) out.push(makeTask(i, bag[i]));
+    return out;
+  }
+
+  // ---------- 厂区里的「规矩触发物」：不同鬼对应不同物件与不同触发方式 ----------
+  // 巡逻/搜刮时碰到、盯到、弄出声音或伸手去碰，都会按对应厉鬼的杀人规律招来它。
+  // 每种物件有 trigger：touch 踩近 / gaze 直视 / noise 在附近移动或出手 / use 按 E。
+  var OMEN_INFO = {
+    ying: { names: ['断了头的试衣人台', '套着外套的空心假人'], trigger: 'use', r: 56, lines: ['手刚碰上去，身后颈骨位置传来一声脆响。'], sfx: 'creak' },
+    ku: { names: ['压在柜脚的纸钱', '半截烧剩的白幡'], trigger: 'touch', r: 30, lines: ['纸钱散了一地，低沉的哭声突然贴到耳后。'], sfx: 'whisper' },
+    sheng: { names: ['缠着红线的线轴', '打满死结的拖把布条'], trigger: 'touch', r: 30, lines: ['暗红麻线绷紧，冰冷的绳套顺着脚踝套了上来。'], sfx: 'creak' },
+    qiao: { names: ['贴了黄纸的旧门', '停摆的挂钟'], trigger: 'touch', r: 32, lines: ['咚、咚、咚。敲门声在几步之外骤然响起。'], sfx: 'knock' },
+    jing: { names: ['蒙尘的穿衣镜', '盛着黑水的搪瓷盆'], trigger: 'gaze', r: 300, lines: ['镜面里的倒影比你先转过了头。'], sfx: 'mirror' },
+    guiying: { names: ['褪色的布老虎', '积灰的摇篮'], trigger: 'noise', r: 104, lines: ['暗处响起一声尖细的咯咯声，有东西贴着地爬了过来。'], sfx: 'creak' },
+    guicha: { names: ['摊开的黄纸名册', '单人勿入的木牌'], trigger: 'use', r: 56, lines: ['黄纸名册无风自动，你落单了。'], sfx: 'whisper', safeLine: '名册合上了。身边有活人，它的压制没有触发。' },
+    jiaoming: { names: ['接通的商场广播', '摊开的值班点名册'], trigger: 'use', r: 56, lines: ['电流杂音里，有个声音清楚地叫出了你的名字。'], sfx: 'whisper' },
+    paijian: { names: ['搭着旧制服的椅背', '挂在墙上的褪色外套'], trigger: 'touch', r: 32, lines: ['肩膀一沉，一只冰冷的手搭了上来。'], sfx: 'thud' },
+    kesou: { names: ['积满灰尘的通风口', '停转的旧扶梯'], trigger: 'noise', r: 112, lines: ['咳、咳。灰雾深处传来两声压抑的干咳。'], sfx: 'thud' },
+    guihua: { names: ['蒙着白布的肖像', '被烟熏黑的油画'], trigger: 'gaze', r: 280, lines: ['画布里那双死灰的眼睛正对着你。'], sfx: 'whisper' }
+  };
+
+  // ---------- 总部任务奖励：按难度 / 结局给功勋 + 灵异物品（红鬼烛 / 棺材钉 / 黄金盒 / 替死娃娃）----------
+  function rewardFor(diff, id, info, mission, task) {
+    var d = DIFFS[diff] || DIFFS.B;
+    var base = { C: 12, B: 20, A: 32, S: 55 }[d.grade] || 20;
+    var items = {}, pts = 0, ok = false, note = '';
+    var ms = mission || 'seal';
+    if (ms === 'rootOnly') ms = 'recover';
+    info = info || {};
+    var fullItems = {};
+    if (d.grade === 'C') { fullItems.candle = 1; }
+    else if (d.grade === 'B') { fullItems.candle = 1; fullItems.nail = 1; fullItems.coin = 1; }
+    else if (d.grade === 'A') { fullItems.candle = 1; fullItems.doll = 1; fullItems.mirror = 1; fullItems.charm = 1; fullItems.white = 1; fullItems.porcelain = 1; }
+    else { fullItems.candle = 1; fullItems.doll = 1; fullItems.box = 1; fullItems.cloak = 1; fullItems.charm = 1; fullItems.skin = 1; fullItems.knife = 1; fullItems.music = 1; }
+
+    // 成功条件只看这一单的任务：别的任务目标做成了，不算这单办成。
+    if (ms === 'seal' && id === 'capture') {
+      ok = true;
+      pts = base + (info.grade === 'S' ? 15 : (info.grade === 'A' ? 8 : 0));
+      items = fullItems; note = '关押成功';
+    } else if (ms === 'seal' && id === 'banish') {
+      ok = true; pts = Math.round(base * 0.8); items = fullItems; note = '送走';
+    } else if (ms === 'recover' && id === 'settle' && !info.held) {
+      ok = true; pts = Math.round(base * 0.8); items = fullItems; note = '回收成功';
+    } else if (ms === 'hold' && id === 'settle' && info.held) {
+      ok = true; pts = Math.round(base * 0.8); items = fullItems; note = '守到天亮';
+    } else if (ms === 'rescue' && id === 'escape' && (info.rescued || 0) >= 1) {
+      ok = true; pts = Math.round(base * 0.6); items.candle = 1; note = '带出 ' + info.rescued + ' 人';
+    } else if (id === 'escape') {
+      pts = 4; note = '活着出来了，这单没办成';
+    } else if (id === 'capture' || id === 'settle' || id === 'banish') {
+      pts = 4; note = '目标不对，这单没办成';
+    } else {
+      pts = 0; note = '没回来';
+    }
+    // 任务单可以带本单专属悬赏（群鬼加成、随机额外物品）；成功时以卡面写明的数字为准。
+    if (ok && task && task.reward && task.reward.pts != null) {
+      pts = task.reward.pts;
+      items = {};
+      for (var trk in task.reward.items) items[trk] = task.reward.items[trk];
+    }
+    return { ok: ok, pts: pts, items: items, note: note };
+  }
+
+  // ---------- 回收单：现场多出来的那件灵异物品（每局随机一样、随机藏在一个房间里） ----------
+  // 拿走它：鬼域散一下、它愣 1.2 秒；回收单里拿走它过一会儿就算办成（事件平息）。其它单里拿走算顺手压侵蚀。
+  var RECOVER_ITEMS = [
+    { name: '裹尸布', look: '一卷发灰的粗布，叠得很整。展开来，正好裹得住一个人。布角绣着半行字，被血糊住了。' },
+    { name: '魂瓶', look: '一只旧瓷瓶，瓶口用黄蜡封着。凑近了能听见里面有很轻的响动，像有人在里面翻身。' },
+    { name: '被诅咒的八音盒', look: '一只小木盒，盖子上刻着跳舞的小人。没人上弦，它自己转着，转得很慢。' },
+    { name: '旧摆钟', look: '一座停了的座钟，钟摆歪在一边。可你凑近的时候，它“嗒”地走了一格。' },
+    { name: '鬼相机', look: '一台老式相机，取景器里黑得看不见东西。快门自己“咔”了一声，吐出一张空白相纸。' },
+    { name: '坟土', look: '一小袋湿土，扎口扎得很紧。袋子是凉的，贴着掌心，掌心就发麻。' },
+    { name: '鬼手指', look: '一截风干的手指，指节还能弯。指甲朝着这边的方向，一直指着什么。' }
+  ];
+
+  // ---------- 可以捡走的灵异残物（每趟随机 1~2 件，藏在房间里；捡到入图鉴、能压一点侵蚀） ----------
+  var RELICS = [
+    { name: '半截鬼烛', look: '烧剩半截的红烛，烛芯还是湿的。' },
+    { name: '一枚铜钱', look: '一枚发黑的铜钱，正面刻着头，反面什么也没有。' },
+    { name: '鬼镜碎片', look: '指甲盖大的一块镜片。照出来的人总慢半拍。' },
+    { name: '血衣布片', look: '沾着干血的一块粗布。闻着有铁锈味。' },
+    { name: '一截棺钉', look: '半截生锈的钉子。拿在手里沉得不像铁。' },
+    { name: '旧绣花鞋', look: '一只绣花鞋，鞋底沾着黄泥。只有一只。' },
+    { name: '半张人皮纸', look: '半张薄纸，摸上去像皮。上面有个字被抠掉了。' }
+  ];
+  var TASK_INFO = {
+    seal: { name: '关押', goal: '查明规律，压制并关押进黄金盒。', desc: '总部要求彻底关押，防止事件扩散。' },
+    recover: { name: '回收', goal: '找到现场异常灵异物品并带离封锁区。', desc: '回收源头物品即可平息此次事件。' },
+    hold: { name: '守夜', goal: '在封锁区内撑到天亮。', desc: '稳住局势至天亮，避免事态外溢。' },
+    rescue: { name: '带人', goal: '找到幸存者并带出南门封锁线。', desc: '优先搜救现场幸存人员。' }
+  };
+  TASK_INFO.rootOnly = TASK_INFO.recover;     // 旧存档兼容
+  var BRIEF_LINES = {
+    seal: [
+      '总部要求很明确：封进黄金盒，带出来。',
+      '前一批进场的人已经失联，这只鬼必须立刻关押。',
+      '曹延华在通讯里交代过，绝不能让它走出封锁线。',
+      '先摸清杀人规律，再动手关押。'
+    ],
+    recover: [
+      '现场多出了一件高危灵异物品，找到并带离现场。',
+      '不需要强行关押厉鬼，把东西带出来事件就会平息。',
+      '王教授在档案里注明过，这类灵异物品必须尽快回收封存。'
+    ],
+    hold: [
+      '总部评估关押风险过高，任务改为原地固守至天亮。',
+      '天亮后灵异活跃度会下降，熬过去就行，别硬拼。',
+      '接线员转达总部意见：保命第一，撑到天亮即结案。'
+    ],
+    rescue: [
+      '卫星定位显示里面还有活人信号，能带出来一个是一个。',
+      '先搜救幸存者，把人带出南门封锁线就算完成任务。',
+      '尽量避开厉鬼正面冲突，带人撤离。'
+    ]
+  };
+
+  // ---------- 里面的人：躲着的活人 & 已经倒下的人 ----------
+  var NPC_COUNT = 4, NPC_DEAD = 3;
+  // 倒在地上的人：说法五花八门，有些跟鬼一点关系都没有 → 别想从尸体上读出什么规则
+  var CORPSE_LINES = [
+    '脸色发青，嘴唇是紫的。看着像心口出了毛病。',
+    '倒在那儿，后脑磕在柜台角上。血不多。',
+    '脸上很平静，像是睡着了。',
+    '眼睛睁得很大，嘴也张着。吓死的也说不定。',
+    '手里攥着手机，屏幕还亮着。',
+    '手背上有一道抓痕，已经干了的血。',
+    '像是摔了一跤。脚边滚着一只鞋。',
+    '凑近了能闻见一股酒味。',
+    '看得出挣扎过。指甲缝里全是墙灰。',
+    '身体凉透了。旁边的货架被撞歪了一格。',
+    '没有外伤。像是忽然就不喘气了。',
+    '缩在角落里，膝盖还抱着。',
+    '脖子不自然地歪着。',
+    '嘴角有一点点白沫。',
+    '口袋里的钥匙掉出来半串。',
+    '人已经僵了。谁也说不清在这儿躺了多久。'
+  ];
+  // 每个活人：第一回搭话 / 再搭话 说点不一样的；闲着自己会嘟囔（bark）；act 是平时的姿势
+  var NPC_POOL = [
+    { id: 'zhou', name: '老周 · 总部调查员', act: 'peek', lines: ['老周把烟头在墙上按灭，手还在抖。「总部派来的，比你早到一天。」', '「我记录用。这单按 C 级记。」', '他顿了顿，压低声音：「你别当 C 级信。」'], lines2: ['「我在这层转过一圈了。别问我看见什么，我写了三页，自己都不敢再念。」', '「你是总部叫来的？……那你走前头。」'], bark: ['这层不对劲。', '我的本子呢……', '别离我太远。'] },
+    { id: 'baoan', name: '老李 · 夜班保安', act: 'crouch', lines: ['老李缩在立柱后头，制服上一层墙灰。「我值了十一年夜班。」', '「头一回觉得灯这玩意儿也不牢靠。」', '他把坏掉的对讲机举给你看，声音发干：「就剩这个。」'], lines2: ['「刚才走廊那头有人跑。我喊了一声，没应。」', '「……我钥匙串掉外边了。我不去捡。」'], bark: ['谁在那儿？', '灯呢……灯怎么不亮。', '十一年了……'] },
+    { id: 'xing', name: '小陈 · 店员', act: 'crouch', lines: ['小陈蹲在货架后面，工牌摘下来攥在手里，眼圈是红的。「我就上个夜班。」', '「你别站我边上。我腿软。」'], lines2: ['「我妈还等我回去吃饭。」', '她咽了口气，把工牌往兜里塞：「一会儿出去，能带我一段么？」'], bark: ['妈……', '我腿软。', '别过来别过来。'] },
+    { id: 'baojie', name: '王阿姨 · 保洁员', act: 'pace', lines: ['王阿姨把拖把横在身前，下巴抬着。「我在这层扫了十年地。」', '「什么脏东西没见过。今晚这个，不脏。」'], lines2: ['「拖把杆上个月才换的。你别说，握着还踏实点。」', '「你们年轻人跑得快，我跟着你走就行。」'], bark: ['地还没拖完呢。', '我这把老骨头。', '慢点……等等我。'] },
+    { id: 'waimai', name: '阿豪 · 送外卖的', act: 'peek', lines: ['黄马甲的小哥蹲在柱子后面，头盔还扣在脑袋上，手机屏幕碎了一角。', '「我就上来送个单。电梯门一开，外面黑得跟没电似的。」', '「我电动车还在楼下呢。超时要扣钱的。」'], lines2: ['「单子还剩两分钟……超时了。算了。」', '他把头盔摘下来又扣回去：「你听，是不是有人在哭？」'], bark: ['超时了超时了。', '这单我不送了。', '外卖放门口了啊。'] },
+    { id: 'jingli', name: '徐经理 · 楼层值班经理', act: 'pace', lines: ['徐经理把工牌攥得变了形，领带扯松了。「这层打烊以后不该有人。」', '「监控我盯着看的。看到一半，屏幕自己黑了。」'], lines2: ['「我想过去把总闸刀掰下来。走到一半，又走回来了。」', '「……你练过？你眼神不对。」'], bark: ['谁还在这儿？', '打烊了……打烊了。', '我这班是怎么值的。'] },
+    { id: 'weixiu', name: '老潘 · 维修工', act: 'pace', lines: ['老潘背着工具包，手电叼在嘴里，说话含糊。', '他把手电拿下来，光柱抖了一下：「配电箱我修了半辈子。今晚那一下，不是跳闸。」', '「该修的我修了。别的不会。」'], lines2: ['「工具包里就剩一卷胶带了。你说能缠住什么？」', '「要不咱俩搭个伴。我走你后头。」'], bark: ['这线不对。', '不是跳闸。', '有扳手吗……'] },
+    { id: 'lin', name: '小林 · 顾客', act: 'crouch', lines: ['角落里蹲着个姑娘，手机屏早就黑了，怀里抱着包。「我就进来躲个雨。」', '「雨还没停，灯先停了。」'], lines2: ['「我听见有人在哭，哭一会儿又不哭了。」', '她声音很轻：「我想回家。你能带我出去吗？」'], bark: ['雨停了吗……', '有人吗……', '我不动。我不动。'] },
+    { id: 'shouyin', name: '小唐 · 收银员', act: 'crouch', lines: ['小唐缩在收银台底下，零钱撒了一地，手里还捏着一张找零单。', '「我低头数钱。就那么一会儿没抬头，柜台外面就……」'], lines2: ['「外面那个人，我问他话，他没理我。他也没走。」', '「你说……是不是我数错了钱？」'], bark: ['三块五……', '我没抬头。', '有人结账吗……'] },
+    { id: 'kefu', name: '小苏 · 客服台', act: 'pace', lines: ['小苏把对讲机按在胸口，里头只剩电流声。', '「广播喊了三遍，让顾客到一楼集合。第三遍，声音不是我们的人。」'], lines2: ['「对讲机我换了三个频道了。每个频道都在喊我名字。」', '「你能带我出去吗？我跟着你，不说话也行。」'], bark: ['试音——试音——', '喂？喂？', '谁在喊我……'] },
+    { id: 'wuye', name: '老贺 · 物业电工', act: 'peek', lines: ['老贺拎着一串配电箱的钥匙，抖得叮当响。', '「总闸是我拉的。拉完照样亮。那就不是我这边的事。」', '「我是电工，不是道士。」'], lines2: ['「钥匙在这儿，你要敢去拉你拉。我不去。」', '「我干这行二十年，没见过灯自己亮的。」'], bark: ['总闸！总闸拉了！', '别碰那根线。', '……我的钥匙呢。'] },
+    { id: 'zhuangxiu', name: '大刘 · 装修工', act: 'pace', lines: ['大刘握着卷尺靠在墙上，安全帽都歪了。', '「我们下午还在里头干活。晚上就剩我一个了。」', '「我就想出去。」'], lines2: ['「脚手架上那轻钢龙骨是我钉的。现在我不敢抬头看。」', '「你走前头，我给你看着后边。」'], bark: ['图纸在哪儿……', '这墙谁砌的。', '咱出去抽烟。'] }
+  ];
+  // 吓着/躲着/一个人时自己嘟囔的话（飘在他头顶，不教任何东西）
+  var NPC_BARKS = ['别过来……', '谁——？', '……有人吗。', '我没事。我没事。', '听……什么声音。', '灯什么时候亮啊。', '我腿都软了。', '这边，这边有人。', '我不想死在这儿。', '妈呀……', '刚才还在这儿。', '手机怎么没信号。'];
+  var NPCS = {};
+  for (var _ni = 0; _ni < NPC_POOL.length; _ni++) NPCS[NPC_POOL[_ni].id] = NPC_POOL[_ni];
+
+  // 从 12 人里抽：4 个还活着（躲着，只会讲自己的话），3 个一进来就已经倒下（留个身份和一句可看的尸体描述）
+  // 顺便给这一局随机定一个“根”（它留在这一层的源头，藏在某个房间里，要自己找）
+  function makeNpcPlan() {
+    var pool = NPC_POOL.slice();
+    for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+    var nAlive = Math.min(NPC_COUNT, pool.length);
+    var list = [], dead = [];
+    for (var q = 0; q < nAlive; q++) list.push({ who: pool[q].id, name: pool[q].name });
+    for (var d = 0; d < NPC_DEAD && nAlive + d < pool.length; d++) {
+      var pp = pool[nAlive + d];
+      dead.push({ who: pp.id, name: pp.name, line: CORPSE_LINES[Math.floor(Math.random() * CORPSE_LINES.length)] });
+    }
+    var rt = RECOVER_ITEMS[Math.floor(Math.random() * RECOVER_ITEMS.length)];
+    // 这一趟盘踞着的“第二只鬼”（60% 出现）：把它按在左眼上 → 两只鬼死机融合 → 鬼眼能开到四档
+    var gl = Math.random() < 0.6 ? { name: '一团蜷着的鬼影', look: '它缩成一团，没有脸。你能感觉到左眼里那只在饿。' } : null;
+    // 房间里散落的灵异残物 1~2 件
+    var rp = RELICS.slice();
+    for (var si = rp.length - 1; si > 0; si--) { var sj = Math.floor(Math.random() * (si + 1)); var st = rp[si]; rp[si] = rp[sj]; rp[sj] = st; }
+    var relics = [];
+    var rn = rint0(1, 2);
+    for (var ri = 0; ri < rn && ri < rp.length; ri++) relics.push({ name: rp[ri].name, look: rp[ri].look });
+    return { list: list, dead: dead, recover: { name: rt.name, look: rt.look }, root: { name: rt.name, look: rt.look }, ghostling: gl, relics: relics };
+  }
+  function rint0(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+
   // ---------- 结局 ----------
-  var ENDING_ORDER = ['seal_gold', 'seal_eye', 'survive', 'answer', 'open_door', 'flashlight', 'turn', 'alone', 'lost'];
+  var ENDING_ORDER = ['capture', 'settle', 'banish', 'escape', 'revive', 'devoured'];
+  var FRAG = { ying: '影', ku: '哭', sheng: '绳', qiao: '叩', jing: '镜', guiying: '婴', paijian: '肩', jiaoming: '名', kesou: '咳', guihua: '画', guicha: '差' };
   var ENDINGS = {
-    seal_gold: {
-      dead: false, grade: 'S', kind: '生还 · 封印',
-      title: '金牌镇门',
+    capture: {
+      dead: false, kind: '关押成功', title: '黄金盒合死了',
       lines: [
-        '21:40，门后传来一声沉闷的撞击，像有什么东西扑在了门板上。',
-        '然后是一阵指甲抓挠木头的声音，很长，很慢。你背对着门，没有回头。',
-        '那晚的三下敲门，只响了一下。剩下的两下，被一张课桌和一块金牌，钉在了门里。',
-        '21:45，值班老师上来巡查，只看见走廊尽头那扇门上，多了一道金色的门缝。'
+        '黄金盒扣死的那一刻，盒壁沉闷地撞了两下，随后彻底安静下来。',
+        '纯金隔绝了灵异。那股阴冷的注视感消失了，周围的空气重新开始流动。',
+        '你提着沉重的箱子往外走，额头上的鬼眼缓缓闭合，皮下残留着灼烧般的刺痛。',
+        '卫星手机恢复了信号。接线员在电话那头登记归档：「' + CASE_NAME + '事件，确认关押，结案。」'
       ],
-      reward: '获得：拼图碎片【门】',
-      hint: '你找到了故事里的破绽：鬼敲门，需要有“门”。'
-    },
-    seal_eye: {
-      dead: false, grade: 'A', kind: '生还 · 以鬼制鬼',
-      title: '打断',
-      lines: [
-        '第二下刚响，你转过身，左眼里的东西替你看见了——',
-        '门板背面，一只青灰色的手正按在门内侧，指节一下，一下地叩着。',
-        '你抓住了它。敲击声戛然而止，像是被谁掐住了喉咙。',
-        '门没再响。回到教室时，张伟问你去了哪。你张了张嘴，发现自己不太想说话。'
+      linesDomain: [
+        '鬼域压制到了极限，猩红光线把厉鬼死死钉在原地。',
+        '不需要棺材钉，你直接把黄金盒扣了下去。盒盖合严，里面的撞击声很快停了。',
+        '红光散去，现场只剩下断电后的死寂。',
+        '卫星手机接通总部，接线员做完记录：「' + CASE_NAME + '事件，确认关押，结案。」'
       ],
-      reward: '获得：拼图碎片【手】 · 代价：鬼眼复苏 +15、理智 −10',
-      hint: '只有鬼能对抗鬼。但每一次动用它，它都会更靠近醒来一点。'
+      reward: '获得：灵异拼图',
+      hint: ''
     },
-    survive: {
-      dead: false, grade: 'B', kind: '生还',
-      title: '熬到值班老师上来',
+    settle: {
+      dead: false, kind: '任务完成', title: '物品已回收',
       lines: [
-        '第三下敲完，门开了一条缝。走廊的灯一盏一盏地灭下去。',
-        '你和张伟、周晓挤在讲台后面，谁也没有出声。门外的脚步声在走廊里来回走了三趟，停在教室门口，停了很久。',
-        '21:45，值班老师的钥匙声在楼梯口响起来。门外的脚步声不见了。',
-        '没有人知道，那扇门今晚为什么没有进来。'
+        '你将这件阴冷的灵异物品封好带离现场，它表面的异动很快平息了。',
+        '身后的黑暗松动下来，笼罩建筑的压抑感随之消退。',
+        '灯依然没有亮，但封锁区内的灵异活跃度已经降到安全线以下。',
+        '卫星手机响起，总部接线员确认登记：「' + CASE_NAME + '，物品已回收，结案。」'
       ],
-      reward: '什么也没得到，但你还活着。',
-      hint: '它找的是独自一人的人。下次试试找出它的破绽——封印它。'
+      reward: '事件平息',
+      hint: ''
     },
-    answer: {
-      dead: true, grade: '—', kind: '死亡',
-      title: '你应了一声',
+    banish: {
+      dead: false, kind: '任务完成', title: '鬼域放逐',
       lines: [
-        '走廊里，你应了一声。',
-        '门外安静了半秒。',
-        '然后，那扇门认出了你的声音。',
-        '（死亡档案：它在敲第二下和第三下之间，记住了每一个应声的人。）'
+        '六层鬼域瞬间扩张，猩红光线将厉鬼彻底吞没。',
+        '红光向内一收，那只厉鬼连同它的灵异影响被强行送离了这片空间。',
+        '额头皮下滚烫，但封锁区内已经空了。',
+        '卫星手机恢复通讯，总部接线员完成归档：「' + CASE_NAME + '，事件平息，结案。」'
+      ],
+      reward: '事件平息',
+      hint: ''
+    },
+    escape: {
+      dead: false, kind: '生还 · 撤离', title: '撕开鬼域',
+      lines: [
+        '鬼眼的红光硬生生切进了封锁线，厚重的阴霾像幕布一样被撕开一道口子。',
+        '你强顶着复苏反噬冲出了缺口，冷风灌进肺里，外面仍是正常的现实世界。',
+        '你活下来了，但' + CASE_NAME + '里的灵异事件并没有解决。'
+      ],
+      reward: '评级：C',
+      hint: ''
+    },
+    revive: {
+      dead: true, kind: '死亡 · 厉鬼复苏', title: '厉鬼复苏',
+      lines: [
+        '体内的平衡彻底崩塌了。',
+        '皮肤底下传来撕裂般的剧痛，一只又一只猩红的鬼眼不受控制地睁开，身体迅速变得冰冷僵硬。',
+        '意识沉入黑暗前的最后一刻，失控的红光吞没了整片空间。',
+        '大昌市负责人杨间，死于厉鬼复苏。'
       ],
       reward: '',
-      hint: '黑板上写着：别应声。'
+      hint: ''
     },
-    open_door: {
-      dead: true, grade: '—', kind: '死亡',
-      title: '你开了门',
+    devoured: {
+      dead: true, kind: '死亡 · 触犯规律', title: '死于灵异袭击',
       lines: [
-        '你握住了把手。',
-        '门没有锁——它从来没有锁过。',
-        '门开了一条缝。缝里有什么东西，也在看你。',
-        '（死亡档案：敲门声停下来之前，不要碰那扇门。）'
+        '刺骨的阴冷瞬间钻进了骨头缝里。',
+        '你触犯了它的杀人规律。几乎没有反抗的余地，灵异力量直接侵入了身体，意识在几秒内彻底中断。',
+        '四周重归死寂。卫星手机掉在地上，屏幕上的定位红点闪了两下，灭了。'
       ],
       reward: '',
-      hint: '门不是让你开的。'
-    },
-    flashlight: {
-      dead: true, grade: '—', kind: '死亡',
-      title: '你照了门缝',
-      lines: [
-        '你把手电凑近门缝，光束挤进那条窄窄的黑里。',
-        '门缝里，也有一只眼睛。',
-        '它眨了一下。',
-        '（死亡档案：它敲门的时候，别照门缝。）'
-      ],
-      reward: '',
-      hint: '镜子上的字写得很清楚。'
-    },
-    turn: {
-      dead: true, grade: '—', kind: '死亡',
-      title: '你回头了',
-      lines: [
-        '第二声还在走廊里回荡，你回了头。',
-        '你看见那扇没有编号的门正在看着你。',
-        '它敲门的时候不需要你开门。它只需要你回头。',
-        '（死亡档案：第二声到第三声之间，面向那扇门的人会被“应门”。）'
-      ],
-      reward: '',
-      hint: '背对着它。用鬼眼的话，是另一回事。'
-    },
-    alone: {
-      dead: true, grade: '—', kind: '死亡',
-      title: '独处',
-      lines: [
-        '第三下敲完，门开了。走廊的灯全灭了。',
-        '你一个人站在走廊里。',
-        '寻人启事上那句话是对的：它们失踪的时候，都独自一人。',
-        '（死亡档案：门开之后，不在教室、不和同学待在一起的人，都会被找到。）'
-      ],
-      reward: '',
-      hint: '听到第三声之后，回教室去。和人待在一起。'
-    },
-    lost: {
-      dead: true, grade: '—', kind: '死亡 · 失控',
-      title: '它醒了',
-      lines: [
-        '左眼里有什么东西醒了过来。',
-        '你听见有人在你身后轻声说：现在，换我看着。',
-        '理智：——',
-        '（死亡档案：鬼眼复苏到 100，它就会接管这具身体。关掉它，或者少用它。）'
-      ],
-      reward: '',
-      hint: 'G 可以关掉鬼眼。复苏值到 100 就再也关不掉了。'
+      hint: ''
     }
   };
 
   // ---------- 状态 ----------
-  function newState() {
+  function makeGhostState() {
     return {
-      t: 0,                 // 已流逝的现实秒数（暂停时不计）
-      phase: 0,             // 0 平静 / 1 第一声后 / 2 第二声后（危险窗口） / 3 第三声后
-      knocks: 0,
-      flags: {},
-      items: { gold: false },
-      carrying: null,       // 'desk'
-      doorBlocked: false,
-      goldUsed: false,
-      sealed: false,
-      clues: {},
-      sanity: 100,
-      eye: 0,
-      eyeOn: false,
-      flashlight: true,
-      exposure: 0,          // 面向门的暴露时间
-      ended: null,
-      pendingEnding: null,
-      endAt: 0
+      x: 0, y: 0, mode: 'hidden', mannequin: -1,
+      watchedT: 0, windT: 0, pinT: 0, vanishT: 0, vanishTarget: -1, vanishFrom: -1,
+      staggerT: 0, stuckAcc: 0, stuckCheck: 0,
+      cryT: 0, cryOn: false, cryR: 0, exposed: 0, hitCool: 0,
+      ropes: [], ropeT: 0.8, wanderT: 0, tx: 0, ty: 0, calmT: 0,
+      knockOn: false, knockT: 0, knockCycle: 4.0, marked: false,
+      watchT: 0, npcT: 0, huntT: 0, huntLoseT: 0,
+      preWarned: false, windGraceT: 0, pounceT: 0, severed: 0,
+      cryWarned: false, cryExposedWarned: false, watchWarned: false, watchWarned2: false,
+      aloneWarned: false, ropeWarnCd: 0,
+      trapT: 0, freeT: 0, looked: false, alone: false, callOn: false, callT: 0, callCycle: undefined, patOn: false, patT: 0, patCycle: undefined, coughOn: false, coughT: 0, coughCycle: undefined
+    };
+  }
+  // extra：仓库里存着的额外灵异物品（红鬼烛 / 棺材钉 / 黄金盒 / 替死娃娃），出勤时各带 1 件
+  // opts：{ eyeMax: 3 | 8, ghostKinds: ['ying', ...] } —— ghostKinds 多于一只时是高难「群鬼副本」，逐只苏醒
+  function newState(kind, npcPlan, env, diff, extra, opts) {
+    kind = (kind && GHOSTS[kind]) ? kind : 'ying';
+    diff = (diff && DIFFS[diff]) ? diff : 'B';
+    env = env || makeEnv(diff);
+    var dcfg = DIFFS[diff];
+    // 红鬼烛：手里先拿着的一根（candleFuel=1），items.candle 是“没点的备用烛”
+    var items = { candle: 0, nail: 1, box: 1, doll: 0, mirror: 0, cloak: 0, coin: 0, skin: 0, charm: 0, incense: 0, white: 0, knife: 0, music: 0, porcelain: 0 };
+    if (extra) for (var ek in items) if (extra[ek] > 0) items[ek] += extra[ek];
+    // 群鬼关押单由总部额外配发关押耗材：每多一只鬼，多发 1 钉、1 盒、1 备用烛（不占仓库，不退回）。
+    if (opts && opts.ghostKinds && opts.ghostKinds.length > 1) {
+      var issue = Math.min(2, opts.ghostKinds.length - 1);
+      items.box += issue; items.nail += issue; items.candle += issue;
+    }
+    return {
+      t: 0,
+      eyeMax: (opts && opts.eyeMax) ? Math.min(8, Math.max(1, opts.eyeMax | 0)) : 3,   // 鬼眼最高能开到第几层（成长：1→8；引擎旧单测默认 3）
+      fused: !!(opts && opts.fused),
+      eyeLockT: 0,                                   // 用了回溯之后鬼眼要闭一会儿（秒）
+      ctrlT: 0, ctrlLv: 0,                           // 开到 5~8 层的「控制时间」剩余秒数 / 是哪一层给的
+      twistT: 14,                                    // 副本怪毛病（广播 / 铃声 / 列车 / 咳嗽）下一次发作的倒计时
+      holdT: ((env.mission === 'hold') ? ({ C: 45, B: 55, A: 70, S: 85 }[diff] || 55) : 0),   // 守夜单：撑到天亮还要多久（秒）
+      scene: (env && env.scene && SCENES[env.scene]) ? env.scene : 'mall',
+      hist: [], histAcc: 0,
+      cloakT: 0, decoyT: 0, decoyX: 0, decoyY: 0, revealT: 0,
+      relics: [],                                    // 这一趟捡到的灵异残物
+      diff: diff,                                // 事件等级：C / B / A / S
+      escalate: dcfg.escalation.slice(),         // 鬼域收拢的三个时间点（按难度）
+      ghostKind: kind,
+      env: { daylight: !!env.daylight, domain: !!env.domain, scene: (env && env.scene) || 'mall', mut: (env && env.mut) || 'normal' },
+      mut: (env && env.mut) || 'normal',
+      hp: 100, maxHp: 100,                             // 血条：被袭击 / 柴刀反噬掉血（侵蚀另算）
+      musicT: 0,                                       // 八音盒：还剩多少秒（曲子放完会索命）
+      clueList: [],                                    // 尸检记下来的痕迹（推演面板用）
+      mission: (env.mission === 'rootOnly' ? 'recover' : (env.mission || 'seal')),   // 这一单的任务：seal 关押 / recover 回收 / rescue 带人
+      manifest: MANIFESTS[Math.floor(Math.random() * MANIFESTS.length)],   // 它这次以什么样子出现
+      brief: briefFor(env, diff),
+      aim: -Math.PI / 2,
+      eyeHeld: false, eyeHoldT: 0, eyeLevel: 0,
+      eyeFixed: false, eyeFixedLv: 0,                    // 轮盘选层：直接固定在指定层数，不再靠按住时长逐层涨
+      erosion: 12,
+      items: items,
+      notes: {},
+      npcPlan: npcPlan || makeNpcPlan(),
+      recoverName: (npcPlan && (npcPlan.recover || npcPlan.root)) ? (npcPlan.recover || npcPlan.root).name : RECOVER_ITEMS[0].name,   // 回收单要找的那件东西
+      understood: false,                             // 有没有看透它的规矩（没看透：钉不进 / 定不死 / 扣不住盒）
+      lookT: 0,                                      // 睁着鬼眼正面盯着它看了多久（0.8 秒 → 看透）
+      insight: 0,                                    // 凭据：挨打没死 / 验一具尸 / 读一张记录 各 1 条，满 INSIGHT_NEED 条才看透
+      boxCharge: 0, boxBy: '',                       // 黄金盒按住蓄力：还差几秒、靠钉住（nail）还是鬼域定死（domain）
+      // 有的副本一进去就已经在它的鬼域里（没有鬼域的鬼不触发）
+      domainOpen: !!(env.domain && (GHOST_DOMAINS[kind] || 0) > 0),
+      candleOn: false, candleFuel: 1,
+      disorient: false,
+      tear: 0,
+      ghost: makeGhostState(),
+      ghostKinds: (function () {
+        var list = (opts && opts.ghostKinds && opts.ghostKinds.length) ? opts.ghostKinds.slice() : [kind];
+        var out = [];
+        for (var gki = 0; gki < list.length && out.length < 3; gki++) {
+          var gk2 = list[gki];
+          if (GHOSTS[gk2] && out.indexOf(gk2) < 0) out.push(gk2);
+        }
+        var at = out.indexOf(kind);
+        if (at > 0) out.splice(at, 1);
+        if (at !== 0) out.unshift(kind);
+        return out.slice(0, 3);
+      })(),
+      ghostIndex: 0, ghostT0: 0, defeatedKinds: [], pendingNext: null,
+      hitSeq: 0, lastHit: null,
+      nailFxT: 0, nailFx: null,
+      knifeEquipped: false, knifeSwingT: 0, knifeSwingDur: 0.42, knifeCd: 0, knifeSwingSeq: 0,
+      knifeHitSeq: 0, lastKnifeHit: null, knifeFxT: 0, knifeFx: null,
+      escal: 0, ended: null, info: null, flags: {}
     };
   }
 
-  function pad(n) { return n < 10 ? '0' + n : '' + n; }
-
-  function clock(state) {
-    var total = 21 * 3600 + 30 * 60 + Math.floor(state.t * SEC);
-    var h = Math.floor(total / 3600) % 24;
-    var m = Math.floor((total % 3600) / 60);
-    var s = total % 60;
-    return pad(h) + ':' + pad(m) + ':' + pad(s);
+  function dist(ax, ay, bx, by) {
+    var dx = ax - bx, dy = ay - by;
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
-  function gameSec(state) { return state.t * SEC; }
-
-  // ---------- 规则推断（档案里显示） ----------
-  function inferredRules(state) {
-    var c = state.clues;
-    var out = [];
-    if (c.c_chalk || c.c_npc_zhang || c.c_log) {
-      out.push({ name: '显现', text: '它每晚 21:40 敲门，每晚三下。敲满三下，门就开了。' });
-    }
-    if (c.c_chalk || c.c_npc_zhang) {
-      out.push({ name: '杀人', text: '敲门时，别应声、别回头、别开门——被“应门”的人会死。' });
-    }
-    if (c.c_mirror) {
-      out.push({ name: '禁忌', text: '它敲门的时候，别用手电照门缝。' });
-    }
-    if (c.c_notice) {
-      out.push({ name: '目标', text: '它找的是独自一人的人。' });
-    }
-    if ((c.c_npc_zhang || c.c_log) && c.c_door) {
-      out.push({ name: '破绽', text: '鬼敲门需要有“门”：在第三下敲完之前，用课桌顶住门，把金牌嵌回门框——它就敲不满三下。' });
-    }
-    return out;
+  // 玩家与鬼的相对朝向（鬼影用）
+  function facing(state, ctx) {
+    var p = ctx.player, g = state.ghost;
+    var dx = g.x - p.x, dy = g.y - p.y;
+    var d = Math.sqrt(dx * dx + dy * dy) || 0.001;
+    var ax = Math.cos(state.aim), ay = Math.sin(state.aim);
+    var cos = (dx * ax + dy * ay) / d;
+    var los = d < 560 && ctx.los(p.x, p.y, g.x, g.y);
+    return { d: d, cos: cos, inCone: cos > 0.3 && los, behind: cos < -0.15 };
   }
 
-  // ---------- 内部工具 ----------
-  function addClue(state, id, ui) {
-    if (state.clues[id]) return;
-    state.clues[id] = true;
-    ui.clue(id);
-    ui.toast('已记入档案：' + CLUES[id].name + '（Tab 查看）');
+  function candleActive(state) { return !!(state.candleOn && state.candleFuel > 0); }
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  // 此刻的燃烧速率（燃料/秒）：没鬼 1/60；鬼靠近按距离+强度；要袭击/贴脸 ×8.5·强度
+  function candleRate(state, ctx) {
+    if (!candleActive(state)) return 0;
+    var g = state.ghost, p = ctx.player;
+    var d = dist(g.x, g.y, p.x, p.y);
+    var calm = (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish' || g.staggerT > 0);
+    var cm = diffOf(state).candle * (sceneOf(state).twist === 'cold' ? 0.8 : 1);   // 殡仪馆：冷，烛烧得慢两成
+    if (calm) return CANDLE_BASE * cm;
+    var strength = 1 + 0.25 * state.escal;
+    var menacing = g.mode === 'attack' || g.mode === 'hunt' || d < CANDLE_R + 12;
+    if (state.ghostKind === 'ku' && g.cryOn && d < g.cryR + 24) menacing = true;
+    if (state.ghostKind === 'sheng') {
+      for (var i = 0; i < g.ropes.length; i++) {
+        if (dist(g.ropes[i].x, g.ropes[i].y, p.x, p.y) < CANDLE_R + 40) { menacing = true; break; }
+      }
+    }
+    if (state.ghostKind === 'qiao' && g.knockOn) menacing = true;
+    if (state.ghostKind === 'jing' && g.watchT > 0.25) menacing = true;
+    if (menacing) return CANDLE_BASE * cm * (1 + 7.5 * strength);
+    var prox = clamp01((360 - d) / 300);      // 360px 外=0 → 近处的鬼越多越快
+    return CANDLE_BASE * cm * (1 + 7 * prox * strength);
   }
 
-  function end(state, id, ui) {
+  // 鬼域 / 鬼打墙：漆黑 + 原地踏步（只有鬼眼或鬼烛能看清路）
+  // 鬼域半径按鬼种不同（GHOST_DOMAINS）：鬼绳没有鬼域；鬼影 150 / 镜鬼 190 / 哭坟鬼 235（哭声圈）/ 敲门鬼 280（敲的时候）
+  function inGhostDomain(state, ctx) {
+    var g = state.ghost, p = ctx.player;
+    var kind = state.ghostKind;
+    if (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish' || g.staggerT > 0) return false;
+    if (state.domainOpen) return true;      // 这一趟一进来就在它的鬼域里：要么点烛/睁眼，要么把它按住
+    var r = GHOST_DOMAINS[kind] || 0;
+    if (!r) return g.mode === 'attack';     // 没有鬼域的鬼：只有它扑到你那一下眼前一黑
+    var d = dist(g.x, g.y, p.x, p.y);
+    if (kind === 'ku') return !!(g.cryOn && d < g.cryR);           // 哭声圈就是它的鬼域，会涨会落
+    if (kind === 'qiao') return d <= r && (g.knockOn || g.mode === 'hunt' || g.mode === 'attack');
+    if (kind === 'jing') return d <= r && (g.watchT > 0.5 || g.mode === 'hunt');
+    if (kind === 'ying') return d <= r && (g.mode === 'stalk' || g.mode === 'attack' || g.mode === 'hunt');
+    if (kind === 'guiying') return d <= r && !g.looked;
+    if (kind === 'guihua') return d <= r && g.watchT > 0.15;
+    return d <= r;
+  }
+
+  // 回溯用：找 secAgo 秒前的那个快照（没有就用最早的）
+  function histAt(state, secAgo) {
+    var target = state.t - secAgo;
+    var h = state.hist || [];
+    if (!h.length) return null;
+    var best = null;
+    for (var i = 0; i < h.length; i++) if (h[i].t <= target + 0.01) best = h[i];
+    return best || h[0];
+  }
+  // 事件等级的“高低”：C 1 / B 2 / A 3 / S 4（6 层送走只对 ≤2 即 C/B 有效）
+  function cfgDiffLv(d) { return d === 'S' ? 4 : d === 'A' ? 3 : d === 'B' ? 2 : 1; }
+
+  // 看懂它的规矩：钉得进、定得死、扣得住盒的前提（原著三句话：鬼杀不死，只有鬼能对付鬼——要动它，先看懂它的规矩）
+  function learnGhost(state, ctx, ui) {
+    if (!state || state.understood || state.ended) return;
+    state.understood = true;
+    state.domainOpen = false;
+    var g = state.ghost;
+    if (g && g.mode !== 'pinned' && g.mode !== 'trapped' && g.mode !== 'vanish') {
+      g.staggerT = Math.max(g.staggerT || 0, 1.2);
+      if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; g.calmT = 1.2; }
+    }
+    if (ui && ui.sfx) ui.sfx('whisper');
+    if (ui && ui.flash) ui.flash('gold');
+    if (ui && ui.toast) ui.toast('你看懂它的规矩了。');
+  }
+  // 凭据：挨它一下没死、验一具尸、读一张现场记录，各 +1；鬼镜 / 人皮纸一次 +2（直接看透）。
+  // 攒够 INSIGHT_NEED 条才算「看透它的规矩」——看透了才钉得进、定得住、扣得下盒。
+  function gainInsight(state, ctx, ui, n, src) {
+    if (!state || state.ended) return false;
+    if (state.understood) return true;
+    state.insight = Math.min(INSIGHT_NEED, (state.insight || 0) + (n == null ? 1 : n));
+    if (state.insight >= INSIGHT_NEED) { learnGhost(state, ctx, ui); return true; }
+    if (ui && ui.toast) ui.toast((src || '有点眉目了') + '——还差一条，还看不透它。');
+    if (ui && ui.sfx) ui.sfx('blip');
+    return false;
+  }
+  // 7 层「回溯自身」/ 8 层「大回溯」：到了 7/8 层先有 5 秒控制时间，按 R 才发动（每趟各一次）
+  function tryRewind(state, ctx, ui) {
+    if (state.ended) return false;
+    if (state.eyeLevel < 7) return false;
+    var g = state.ghost;
+    if (state.eyeLevel >= 8 && !state.flags.used8) {
+      state.flags.used8 = true;
+      var sn8 = histAt(state, 60);
+      state.t = Math.max(0, state.t - 60);
+      state.escal = 0;
+      if (sn8) {
+        state.erosion = Math.min(state.erosion, sn8.erosion);
+        if (sn8.hp) state.hp = Math.min(100, Math.max(1, sn8.hp));
+        // 大范围回溯：不只退回厉鬼，连你站的位置、整层活人、地上的残物一并退回 60 秒前
+        if (typeof sn8.x === 'number' && !ctx.blocked(sn8.x, sn8.y, 7)) { ctx.player.x = sn8.x; ctx.player.y = sn8.y; }
+        if (typeof sn8.aim === 'number') state.aim = sn8.aim;
+        g.x = sn8.gx; g.y = sn8.gy;
+        g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; g.staggerT = 0; g.calmT = 0.8;
+        g.pinT = 0; g.freeT = 0; g.trapT = 0; g.ropes = []; g.cryOn = false; g.cryR = 0; g.knockOn = false;
+        g.callOn = false; g.patOn = false; g.coughOn = false; g.preWarned = false; g.severed = sn8.severed || 0;
+        g.windGraceT = 0; g.pounceT = 0; g.cryWarned = false; g.cryExposedWarned = false; g.watchWarned = false; g.watchWarned2 = false; g.aloneWarned = false; g.ropeWarnCd = 0;
+        if (sn8.items) {
+          for (var k8 in sn8.items) if (state.items[k8] !== undefined) state.items[k8] = sn8.items[k8];
+          if (sn8.fuse != null) state.candleFuel = sn8.fuse;
+        }
+        // 地上的灵异残物：60 秒前还没拿的，连东西带账一起回到原处（死机融合不撤销，避免无限重复刷档）
+        if (sn8.taken && ctx.ents) {
+          var takenSet = {};
+          for (var ti8 = 0; ti8 < sn8.taken.length; ti8++) takenSet[sn8.taken[ti8]] = true;
+          for (var ei8 = 0; ei8 < ctx.ents.length; ei8++) {
+            var ee8 = ctx.ents[ei8];
+            if (ee8 && ee8.id && ee8.use && /^(relic:|recover:|root:|pick:)/.test(String(ee8.use))) ee8.taken = !!takenSet[ee8.id];
+          }
+        }
+        if (sn8.relics) state.relics = sn8.relics.slice();
+        // 活人：死没死、跟没跟着、站在哪儿，全部回到 60 秒前
+        if (sn8.npcs && ctx.npcs) {
+          for (var ni8 = 0; ni8 < ctx.npcs.length; ni8++) {
+            var nn8 = ctx.npcs[ni8], sN8 = null;
+            for (var si8 = 0; si8 < sn8.npcs.length; si8++) if (sn8.npcs[si8].who === nn8.who) { sN8 = sn8.npcs[si8]; break; }
+            if (sN8) { nn8.x = sN8.x; nn8.y = sN8.y; nn8.dead = sN8.dead; nn8.follow = sN8.follow; nn8._t = sN8._t; nn8.ghostKilled = sN8.ghostKilled; nn8.inspected = sN8.inspected; }
+          }
+        }
+      }
+      if (state.hist) for (var hh = 0; hh < state.hist.length; hh++) state.hist[hh].t -= 60;
+      state.musicT = 0; state.flags.rewound = true;     // 重启化解八音盒的必死诅咒
+      state.ctrlT = 0; state.eyeLockT = EYE_LOCK8;
+      state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0;
+      if (ui && ui.sfx) ui.sfx('eye_off');
+      if (ui && ui.flash) ui.flash('gold');
+      ui.shake(4, 0.45);
+      return true;
+    }
+    if (!state.flags.used7) {
+      state.flags.used7 = true;
+      // 回到「你睁开这只眼睛之前」的那一刻（没有那个记录就退 8 秒快照）
+      var sn7 = state.flags.eyeStart || histAt(state, 8);
+      if (sn7) {
+        state.erosion = sn7.erosion;
+        if (sn7.hp) state.hp = Math.max(1, Math.min(100, sn7.hp));
+        if (!ctx.blocked(sn7.x, sn7.y, 7)) { ctx.player.x = sn7.x; ctx.player.y = sn7.y; }
+        if (typeof sn7.aim === 'number') state.aim = sn7.aim;
+        // 只退回「自身」：自己的位置、血量、侵蚀、已用掉的道具；鬼、时间、其他人、地上的东西都不动
+        if (sn7.items) {
+          for (var k7 in sn7.items) if (state.items[k7] !== undefined && sn7.items[k7] > state.items[k7]) state.items[k7] = sn7.items[k7];
+          if (sn7.fuse > state.candleFuel) state.candleFuel = sn7.fuse;
+        }
+      }
+      state.musicT = 0; state.flags.rewound = true;     // 重启化解八音盒的必死诅咒
+      state.ctrlT = 0; state.eyeLockT = EYE_LOCK7;
+      state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0;
+      if (ui && ui.sfx) ui.sfx('eye_off');
+      if (ui && ui.flash) ui.flash('gold');
+      ui.shake(3, 0.3);
+      return true;
+    }
+    return false;
+  }
+
+  // 鬼眼鬼域对鬼的压制
+  function domain(state, ctx) {
+    var p = ctx.player, g = state.ghost;
+    var lv = state.eyeLevel;
+    if (lv < 2) return { lv: lv, radius: 0, inside: false, trapped: false };
+    var radius = EYE_LEVELS[lv].radius;
+    var d = dist(g.x, g.y, p.x, p.y);
+    var inside = d <= radius;
+    // 三档起能把它定死（A/S 级要四档）——但得先看懂它的规矩；定住了它还会挣（见 trapHoldTick）
+    var needLv = 3 + (diffOf(state).trapExtra || 0);     // A / S 级：三档定不死，得开到四档（极限）
+    var trapped = lv >= needLv && inside && state.understood === true && !(g.freeT > 0) && g.mode !== 'vanish' && g.mode !== 'pinned';
+    return { lv: lv, radius: radius, inside: inside, trapped: trapped };
+  }
+
+  // 侵蚀到 100 的统一死亡入口：八音盒曲子里只锁在 99，绝不能被某只鬼的分支绕过直接处死。
+  // 返回 true 表示本次已结算死亡；false 表示还没到 100，或八音盒把侵蚀压回了 99。
+  function guardErosionDeath(state, id, ui, info) {
+    if (state.erosion < 100) return false;
+    if (state.musicT > 0) { state.erosion = 99; return false; }
+    state.erosion = 100;
+    end(state, id || 'revive', ui, info || {});
+    return true;
+  }
+
+  function end(state, id, ui, info) {
     if (state.ended) return;
+    // 高难「群鬼副本」：关押/送走一只并不结案，下一只会接着醒来；所有鬼都处理完才真正结束。
+    if ((id === 'capture' || id === 'banish') && !(info && info._final) && state.ghostKinds &&
+        state.ghostIndex < state.ghostKinds.length - 1 && !state.pendingNext && !state.ended) {
+      state.defeatedKinds = state.defeatedKinds || [];
+      state.defeatedKinds.push(state.ghostKind);
+      state.pendingNext = { id: id, info: info || {} };
+      if (state.ghost) state.ghost.mode = 'vanish';
+      if (ui && ui.sfx) ui.sfx('whisper');
+      return;
+    }
+    // 替死娃娃：要死的时候替你死一次（侵蚀拉回 55、它被弹开、娃娃碎掉）
+    if ((id === 'revive' || id === 'devoured') && state.items && state.items.doll > 0 && !state.flags.dollUsed) {
+      state.flags.dollUsed = true;
+      state.items.doll--;
+      state.erosion = Math.min(state.erosion, 55);
+      state.hp = Math.max(state.hp || 0, 45);
+      var dg2 = state.ghost;
+      if (dg2) {
+        dg2.staggerT = Math.max(dg2.staggerT || 0, 3);
+        if (dg2.mode === 'hunt' || dg2.mode === 'attack') { dg2.mode = 'idle'; dg2.huntT = 0; dg2.huntLoseT = 0; }
+        dg2.calmT = 2;
+      }
+      if (state.eyeHeld) { state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0; }
+      if (ui && ui.toast) ui.toast('替死娃娃干裂碎开了，替你挡下一次必死袭击。');
+      if (ui && ui.sfx) ui.sfx('item_doll');
+      if (ui && ui.flash) ui.flash('gold');
+      return;
+    }
     state.ended = id;
-    ui.ending(id);
+    state.info = info || {};
+    ui.ending(id, state.info);
   }
 
-  function modal(ui, title, lines) {
-    ui.modal(title, lines, '按 E / Enter 关闭（时间已暂停）');
+  // 上一只被收押后：清掉它的规则状态，让下一只完整厉鬼在远处重新现世。
+  // 侵蚀、血、剩余道具、环境、任务都不重置——这就是群鬼副本真正的压力。
+  function awakenNextGhost(state, ctx, ui) {
+    state.pendingNext = null;
+    state.ghostIndex++;
+    var nextKind = state.ghostKinds[state.ghostIndex];
+    if (!GHOSTS[nextKind]) { state.ghostIndex = state.ghostKinds.length - 1; end(state, 'capture', ui, { _final: true }); return; }
+    state.ghostKind = nextKind;
+    state.ghost = makeGhostState();
+    state.manifest = MANIFESTS[Math.floor(Math.random() * MANIFESTS.length)];
+    state.understood = false; state.lookT = 0; state.clueList = [];
+    state.escal = 0; state.ghostT0 = state.t;
+    state.domainOpen = false;
+    state.hist = []; state.histAcc = 0;
+    state.flags.sentTry = false; state.flags.sentBite = false; state.flags.rageOn = false;
+    state.flags.pinStart = 0; state.flags.eyeStart = null;
+    spawnGhost(state, ctx);
+    if (ui && ui.toast) ui.toast('关押并未结束，现场还有下一只厉鬼苏醒。（' + (state.ghostIndex + 1) + ' / ' + state.ghostKinds.length + '）');
+    if (ui && ui.sfx) ui.sfx('windup');
+    if (ui && ui.flash) ui.flash('blood');
+    if (ui && ui.shake) ui.shake(6, 0.6);
   }
 
-  // ---------- 每帧时间线 ----------
+  // ---------- 出生 ----------
+  function spawnGhost(state, ctx) {
+    var g = state.ghost, p = ctx.player, ms = ctx.mannequins || [];
+    var kind = state.ghostKind;
+    g.calmT = 0.5; g.ropes = []; g.cryT = 0; g.cryOn = false; g.cryR = 0; g.exposed = 0; g.hitCool = 0;
+    g.preWarned = false; g.windGraceT = 0; g.pounceT = 0;
+    g.cryWarned = false; g.cryExposedWarned = false; g.watchWarned = false; g.watchWarned2 = false;
+    g.aloneWarned = false; g.ropeWarnCd = 0;
+    g.wanderT = 0; g.tx = 0; g.ty = 0;
+    g.knockOn = false; g.knockT = 0; g.knockCycle = KNOCK_CYCLE0 * (0.5 + Math.random() * 0.5) * diffOf(state).tempo; g.marked = false;
+    g.watchT = 0; g.npcT = 0; g.huntT = 0; g.huntLoseT = 0;
+    if (kind !== 'ying') {
+      // 哭坟鬼 / 鬼绳：在远处的空地上
+      var c2 = [];
+      for (var k = 0; k < ms.length; k++) {
+        var d2 = dist(ms[k].x, ms[k].y, p.x, p.y);
+        if (d2 > 320 && d2 < 900) c2.push(ms[k]);
+      }
+      var pick2 = c2.length ? c2[Math.floor(Math.random() * c2.length)] : (ms[0] || { x: p.x + 300, y: p.y - 300 });
+      g.x = pick2.x; g.y = pick2.y; g.tx = g.x; g.ty = g.y;
+      g.mannequin = -1; g.mode = 'idle'; g.watchedT = 0; g.pinT = 0; g.staggerT = 0; g.windT = 0;
+      return;
+    }
+    // 无头鬼影：藏进假人
+    var cand = [];
+    for (var i = 0; i < ms.length; i++) {
+      if (ms[i].gone) continue;
+      var d = dist(ms[i].x, ms[i].y, p.x, p.y);
+      if (d > 340 && d < 860) cand.push(i);
+    }
+    if (!cand.length) for (var j = 0; j < ms.length; j++) if (!ms[j].gone) cand.push(j);
+    var idx = cand.length ? cand[Math.floor(Math.random() * cand.length)] : -1;
+    g.mannequin = idx;
+    if (idx >= 0 && ms[idx]) { ms[idx].headless = true; g.x = ms[idx].x; g.y = ms[idx].y; }
+    else { g.x = p.x + 220; g.y = p.y - 220; }
+    g.mode = 'hidden'; g.watchedT = 0; g.windT = 0; g.pinT = 0; g.staggerT = 0;
+    g.vanishTarget = -1; g.vanishFrom = -1; g.stuckAcc = 0; g.stuckCheck = 0;
+  }
+
+  function takeMannequin(state, ctx) {
+    var g = state.ghost;
+    if (g.mannequin < 0) return;
+    var m = ctx.mannequins[g.mannequin];
+    if (m) m.gone = true;
+    if (ctx.onMannequinTaken) ctx.onMannequinTaken(g.mannequin);
+    g.mannequin = -1;
+  }
+
+  function pickMannequin(state, ctx) {
+    var g = state.ghost, p = ctx.player, ms = ctx.mannequins || [];
+    var ax = Math.cos(state.aim), ay = Math.sin(state.aim);
+    var best = -1, bestScore = -1e9;
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i];
+      if (m.gone || i === g.mannequin) continue;
+      var dx = m.x - p.x, dy = m.y - p.y, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 280) continue;
+      if (candleActive(state) && d < CANDLE_R + 40) continue;
+      var cos = (dx * ax + dy * ay) / (d || 1);
+      var score = Math.min(d, 700) - (cos > 0.2 ? 340 : 0) + Math.random() * 180;
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    if (best < 0) {
+      for (var j = 0; j < ms.length; j++) {
+        if (!ms[j].gone && j !== g.mannequin) { best = j; break; }
+      }
+    }
+    return best;
+  }
+
+  function startVanish(state, ctx, ui, dur) {
+    var g = state.ghost;
+    g.vanishFrom = g.mannequin;
+    g.vanishTarget = pickMannequin(state, ctx);
+    g.mannequin = -1;
+    g.mode = 'vanish';
+    g.vanishT = dur;
+    g.watchedT = 0;
+    g.stuckAcc = 0; g.stuckCheck = 0;
+    g.preWarned = false; g.windGraceT = 0; g.pounceT = 0;
+  }
+
+  function emerge(state, ctx) {
+    var g = state.ghost, ms = ctx.mannequins || [];
+    var idx = g.vanishTarget;
+    if (idx < 0 || !ms[idx]) idx = pickMannequin(state, ctx);
+    g.mannequin = idx;
+    if (idx >= 0 && ms[idx]) { ms[idx].headless = true; g.x = ms[idx].x; g.y = ms[idx].y; }
+    g.mode = 'hidden';
+    g.staggerT = 0;
+    g.watchedT = 0; g.stuckAcc = 0; g.stuckCheck = 0; g.vanishTarget = -1; g.vanishFrom = -1;
+  }
+
+  // 鬼是穿墙的：不撞墙、不走门，直接穿过去（只在世界边界内）
+  function moveGhost(g, mx, my, ctx) {
+    // 被柴刀肢解过的媒介撑不住 —— 它整个都慢下来（每肢解一处约慢 16%，最多三处）
+    var slow = Math.max(0.52, 1 - 0.16 * ((g && g.severed) || 0));
+    g.x = Math.max(40, Math.min(2008, g.x + mx * slow));
+    g.y = Math.max(40, Math.min(1112, g.y + my * slow));
+  }
+
+  // 记录一次“它真的碰到你了”：给 game 层做鬼种专属袭击演出/音效，不参与规则判定。
+  function noteAttack(state, kind, g, p) {
+    state.hitSeq = (state.hitSeq || 0) + 1;
+    state.lastHit = {
+      seq: state.hitSeq, kind: kind, x: g.x, y: g.y, px: p.x, py: p.y,
+      dx: p.x - g.x, dy: p.y - g.y, t: state.t, hp: state.hp
+    };
+  }
+
+  // ---------- 被它抓到（同一套结算，按鬼的种类收尾） ----------
+  function hitPlayer(state, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var kind = state.ghostKind;
+    g.huntT = 0; g.huntLoseT = 0;
+    if (candleActive(state)) {
+      g.staggerT = 1.3;
+      candleWard(state, g, ui);
+      ui.sfx('ward'); ui.flash('gold');
+      if (kind === 'ying') startVanish(state, ctx, ui, 0.9);
+      else { g.mode = 'idle'; g.cryOn = false; g.cryR = 0; g.cryT = 0; g.knockOn = false; g.knockT = 0; g.watchT = 0; }
+      return;
+    }
+    // 掉血（HP）：鬼瓷替伤（分担 65% 并碎掉一片）、八音盒曲子里不会死
+    var dmg = (36 * (diffOf(state).hunt || 1) * 0.85 + 8) * Math.max(0.55, 1 - 0.15 * ((g && g.severed) || 0));
+    if (state.items && state.items.porcelain > 0) {
+      state.items.porcelain--;
+      dmg *= 0.35;
+      if (ui && ui.toast) ui.toast('怀中鬼瓷咔嚓裂开，替你分担了大部分伤害。');
+      if (ui && ui.sfx) ui.sfx('item_porcelain');
+    }
+    state.hp = (state.hp === undefined ? 100 : state.hp) - dmg;
+    if (state.musicT > 0) state.hp = Math.max(1, state.hp);      // 曲子里不会死
+    var dx = p.x - g.x, dy = p.y - g.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    if (ctx.knock) ctx.knock(p, (dx / d) * 56, (dy / d) * 56);
+    noteAttack(state, kind, g, p);
+    if (ui.sfx) ui.sfx('strike_' + kind);
+    ui.shake(7, 0.45); ui.flash('blood');
+    if (state.erosion < 100 && state.hp > 0 && !state.understood) gainInsight(state, ctx, ui, 1, '挨了这一下，你摸到一点门道');   // 挨了一下没死：只算一条凭据，还看不透
+    if (state.hp <= 0) {
+      state.hp = 0;
+      end(state, 'devoured', ui, {});
+      return;
+    }
+    if (kind === 'ku') {
+      g.cryT = 0; g.cryOn = false; g.cryR = 0; g.exposed = 0; g.hitCool = 1.5; g.mode = 'idle';
+    } else if (kind === 'sheng') {
+      g.ropes = []; g.ropeT = 2.4; g.hitCool = 1.2; g.mode = 'idle';
+    } else if (kind === 'qiao') {
+      g.knockOn = false; g.knockT = 0; g.knockCycle = 6.5; g.marked = false; g.hitCool = 1.8; g.mode = 'idle';
+    } else if (kind === 'jing') {
+      g.watchT = 0; g.hitCool = 1.8; g.calmT = 1.5; g.mode = 'idle';
+    } else {
+      startVanish(state, ctx, ui, 1.5);
+    }
+  }
+
+  // 红鬼烛挡下一次袭击：按这只鬼的灵异强度扣掉一截蜡烛（越强的鬼扣得越多）
+  function candleWard(state, g, ui) {
+    var G = GHOSTS[state.ghostKind] || {};
+    var pw = G.power || 5.2;
+    var cost = 0.034 * pw * (0.7 + 0.3 * diffOf(state).candle);
+    state.candleFuel = Math.max(0, (state.candleFuel || 0) - cost);
+    state.candleWardT = 0.7;
+    if (state.candleFuel <= 0) { state.candleFuel = 0; state.candleOn = false; }
+  }
+  // 柴刀肢解过媒介之后：它散了架，钉子好钉了（每肢解一处 hard -20%，最低四成）
+  function ghostHard(state, kind) {
+    var h = (GHOSTS[kind] && GHOSTS[kind].hard) || 1;
+    var k = (state.ghost && state.ghost.severed) || 0;
+    return h * Math.max(0.4, 1 - 0.2 * k);
+  }
+
+  // A / S 级「翻脸」：鬼域收拢到一半之后它更快（A ×1.2 / S ×1.3）
+  function rageMul(state) {
+    if (!(state.flags && state.flags.rageOn)) return 1;
+    return state.diff === 'S' ? 1.3 : 1.2;
+  }
+
+  // ---------- 追杀：规则被触发后，它会真的朝你扑过来 ----------
+  function startHunt(state, ctx, ui, dur) {
+    var g = state.ghost;
+    g.mode = 'hunt'; g.huntT = (dur || HUNT_TIME) * diffOf(state).hunt; g.huntLoseT = 0; g.marked = false; g.staggerT = 0;
+    g.preWarned = false; g.windGraceT = 0; g.pounceT = 0;
+    // 袭击本身无声无息：不给泛用 windup 提示音、不震屏、不预警；命中那一刻才有 strike_ 与 hitFx。
+  }
+
+  function endHunt(state, ctx, ui) {
+    var g = state.ghost, p = ctx.player, kind = state.ghostKind;
+    g.huntT = 0; g.huntLoseT = 0; g.mode = 'idle'; g.watchT = 0; g.knockOn = false; g.knockT = 0;
+    g.preWarned = false; g.windGraceT = 0; g.pounceT = 0;
+    if (kind === 'ku') { g.cryT = 0; g.cryOn = false; g.cryR = 0; g.exposed = 0; }
+    if (kind === 'sheng') { g.ropes = []; g.ropeT = 1.6; }
+    if (kind === 'qiao') g.knockCycle = 4.5 + Math.random() * 2;
+    // 它退走，换去远处
+    var cs = ctx.mannequins || [], far = null;
+    for (var t = 0; t < 10; t++) {
+      var c = cs[Math.floor(Math.random() * cs.length)];
+      if (c && dist(c.x, c.y, p.x, p.y) > 320) { far = c; break; }
+    }
+    if (far) { g.x = far.x; g.y = far.y; g.tx = far.x; g.ty = far.y; }
+    g.calmT = 1.4;
+    if (ui.sfx) ui.sfx('vanish');
+  }
+
+  // 追杀的每一帧（哭坟鬼 / 鬼绳 / 敲门鬼 / 镜鬼共用；鬼影有自己的潜行-起手）
+  function huntStep(state, dt, ctx, ui, dom) {
+    var g = state.ghost, p = ctx.player, kind = state.ghostKind;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.huntT = 0; g.huntLoseT = 0; g.mode = 'idle';
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 150 * gdt, (sdy / sdl) * 150 * gdt, ctx);
+      return;
+    }
+    // 鬼烛的火烧到它 → 它被燎退，追杀中断
+    if (candle && dP < CANDLE_R + 12) {
+      g.staggerT = 1.25; g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0;
+      candleWard(state, g, ui);
+      ui.sfx('ward'); ui.flash('gold');
+      return;
+    }
+    if (kind === 'ku') { g.cryOn = false; g.cryR = 0; }
+    if (kind === 'guicha' && hasCompanion(state, ctx)) { endHunt(state, ctx, ui); return; }
+    if (kind === 'kesou') {
+      if (!ctx.moving && !ctx.acted) {
+        g.huntLoseT += dt;
+        if (g.huntLoseT > 1.6) { endHunt(state, ctx, ui); return; }
+      } else g.huntLoseT = 0;
+    }
+    var suppressed = suppressedBy(state, dom);
+    g.huntT -= gdt;
+    if (g.huntT <= 0) { endHunt(state, ctx, ui); return; }
+
+    var dspd = diffOf(state).speed * rageMul(state);
+    var speed = HUNT_SPEED * dspd;
+    if (kind === 'qiao') {
+      speed = QIAO_HUNT_SPEED * dspd;
+      // 敲门鬼靠“动静”找你：站着不动 1 秒，它就失去你
+      if (!ctx.moving && !ctx.acted) {
+        g.huntLoseT += dt;
+        if (g.huntLoseT > HUNT_STILL_LOSE) { endHunt(state, ctx, ui); return; }
+      } else {
+        g.huntLoseT = 0;
+      }
+    } else if (kind === 'jing') {
+      speed = JING_HUNT_SPEED * dspd;
+      if (state.eyeLevel >= 1) { g.watchT = 0; endHunt(state, ctx, ui); return; }   // 鬼眼一开，它就站住
+      var f = facing(state, ctx);
+      if (f.inCone) { g.watchT += dt; g.huntLoseT = 0; }
+      else {
+        g.watchT = Math.max(0, g.watchT - dt * 2);
+        g.huntLoseT += dt;
+        if (g.huntLoseT > HUNT_JING_LOSE) { endHunt(state, ctx, ui); return; }
+        speed = 0;   // 你不看它，它就不动
+      }
+    }
+    speed *= (suppressed ? 0.4 : 1) * (1 + 0.1 * state.escal);
+    if (speed > 0) {
+      var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+      moveGhost(g, (dx / dl) * speed * gdt, (dy / dl) * speed * gdt, ctx);
+      dP = dist(g.x, g.y, p.x, p.y);
+    }
+    // 被它够到——没有预警，直接撞上（无声无息才是它可怕的地方）
+    if (dP < 46 && !suppressed && !candle && g.hitCool <= 0) {
+      hitPlayer(state, ctx, ui);
+      return;
+    }
+  }
+
+  // 铜钱引路：鬼慢悠悠朝落点挪过去看
+  function ghostLure(state, dt, ctx) {
+    var g = state.ghost;
+    if (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish') return;
+    g.mode = 'idle';
+    var dx = state.decoyX - g.x, dy = state.decoyY - g.y;
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 26) return;
+    var sp = 95 * dt;
+    moveGhost(g, (dx / d) * sp, (dy / d) * sp, ctx);
+  }
+
+  // ---------- 鬼的调度 ----------
+  function ghostStep(state, dt, ctx, ui) {
+    if (state.ghostKind === 'ku') return ghostKu(state, dt, ctx, ui);
+    if (state.ghostKind === 'sheng') return ghostSheng(state, dt, ctx, ui);
+    if (state.ghostKind === 'qiao') return ghostQiao(state, dt, ctx, ui);
+    if (state.ghostKind === 'jing') return ghostJing(state, dt, ctx, ui);
+    if (state.ghostKind === 'guiying') return ghostGuiying(state, dt, ctx, ui);
+    if (state.ghostKind === 'guicha') return ghostGuicha(state, dt, ctx, ui);
+    if (state.ghostKind === 'jiaoming') return ghostJiaoming(state, dt, ctx, ui);
+    if (state.ghostKind === 'paijian') return ghostPaijian(state, dt, ctx, ui);
+    if (state.ghostKind === 'kesou') return ghostKesou(state, dt, ctx, ui);
+    if (state.ghostKind === 'guihua') return ghostGuihua(state, dt, ctx, ui);
+    return ghostYing(state, dt, ctx, ui);
+  }
+
+  // 被鬼按规矩带走的人：身上留下的痕迹（尸检）
+  var DEATH_CLUES = {
+    ying: ['倒下去的时候是脸朝下、背朝天的——它是从背后被按倒的。', '后颈上一圈发青的指印，衣服后背全湿透了。'],
+    ku: ['耳朵和鼻子都渗着血，嘴角还挂着笑。像是听着什么走的。', '人缩成一团，两手捂着耳朵。'],
+    sheng: ['脚踝上一道很深的勒痕，皮都翻开了。', '双手死死抓着自己的脖子，指缝里缠着几根黑线。'],
+    qiao: ['死的时候手还搭在门把上，指节敲得发白。', '嘴张着，像刚应了门外那一声。'],
+    jing: ['眼睛瞪得很大，瞳孔里还映着一点碎镜似的反光。', '脸朝着反光的那一侧，僵住了。'],
+    guiying: ['膝盖和手肘都磨破了，是被人从背后拖着走的。', '背上有几道小小的手印，像小孩的。'],
+    guicha: ['倒下的时候身边一个人也没有——孤零零的。', '手里攥着半截没来得及递给别人的东西。'],
+    jiaoming: ['嘴张着，像刚答应过谁一声。', '耳朵里塞着棉花，还是没听见有谁走近。'],
+    paijian: ['肩头一个发黑的手印，指印陷进肉里。', '人是往前扑倒的——像是被谁在背后拍了一下、回了头。'],
+    kesou: ['死时手还压在胸口，像想忍住咳。', '鞋底在灰里蹭出一道痕——死之前动过。'],
+    guihua: ['眼睛瞪得极大，瞳孔缩成一点，像看见了什么不该看的。', '脸朝着墙那一侧，表情定在惊骇上。']
+  };
+  // ---------- 里面的人被它带走了（只留一声闷响 + 地上多一具；尸体会留下痕迹） ----------
+  function killNpc(state, ctx, ui, npc, clue) {
+    if (!npc || npc.dead) return;
+    npc.dead = true;
+    npc.ghostKilled = true;
+    var arr = DEATH_CLUES[state.ghostKind];
+    npc.clue = clue || (arr ? arr[Math.floor(Math.random() * arr.length)] : '');
+    var p = ctx.player;
+    if (p && ui && ui.sfx && dist(npc.x, npc.y, p.x, p.y) < 480) ui.sfx('thud');
+  }
+
+  // ---------- 里面的人会自己动：躲着的人平时挪几步、蹲一会儿；鬼一近就跑；敲门声里吓得不敢动 ----------
+  function npcStep(state, dt, ctx) {
+    var list = ctx.npcs || [];
+    if (!list.length) return;
+    var g = state.ghost, kind = state.ghostKind;
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      if (n.dead) continue;
+      var dx = n.x - g.x, dy = n.y - g.y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      // 自己嘟囔（头顶飘一句，过几秒散掉）——纯人话，不提示任何东西
+      if (n.barkT === undefined) n.barkT = 2 + Math.random() * 6;
+      if (n.barkT > 0) n.barkT -= dt;
+      if (n.barkT <= 0 && !n.bark) {
+        n.barkT = 6 + Math.random() * 9;
+        var npb = NPCS[n.who];
+        var bpool = (npb && npb.bark && Math.random() < 0.6) ? npb.bark : NPC_BARKS;
+        n.bark = bpool[Math.floor(Math.random() * bpool.length)];
+        n.barkA = 0;
+      }
+      if (n.bark) { n.barkA = (n.barkA || 0) + dt; if (n.barkA > 2.8) { n.bark = null; n.barkA = 0; } }
+      // 敲门声里：附近躲着的人连动都不敢动
+      if (kind === 'qiao' && g.knockOn && d < 420) { n.moving = false; n.walk = 0; n.t = 0; n.frozen = true; n.act = 'crouch'; continue; }
+      n.frozen = false;
+      var danger = d < 70 || g.mode === 'hunt' || g.mode === 'attack';
+      if (danger && g.mode !== 'pinned' && g.mode !== 'trapped' && g.mode !== 'vanish') {
+        // 逃：往背离鬼的方向跑，撞墙就横着绕
+        var al = d || 1;
+        var sp = 96 * dt;
+        var mx = (dx / al) * sp, my = (dy / al) * sp;
+        var moved = false;
+        if (!ctx.blocked(n.x + mx, n.y, 9)) { n.x += mx; moved = true; }
+        else if (!ctx.blocked(n.x, n.y + (i % 2 ? sp : -sp), 9)) { n.y += (i % 2 ? sp : -sp); moved = true; }
+        if (!ctx.blocked(n.x, n.y + my, 9)) { n.y += my; moved = true; }
+        n.moving = moved; n.walk = 0; n.t = 0; n.act = 'run';
+        if (!n.barkRunT || n.barkRunT <= 0) { n.bark = '别过来——！'; n.barkA = 0; n.barkRunT = 5; }
+        n.barkRunT -= dt;
+      } else if (n.follow) {
+        // 跟在你后面（说过话的人会跟着走）：离太远就追上来
+        var pdx = ctx.player.x - n.x, pdy = ctx.player.y - n.y;
+        var pd = Math.sqrt(pdx * pdx + pdy * pdy);
+        if (pd > 46) {
+          var fsp = Math.min(pd - 40, 80 * dt);
+          var ox2 = n.x, oy2 = n.y;
+          if (!ctx.blocked(n.x + (pdx / pd) * fsp, n.y, 9)) n.x += (pdx / pd) * fsp;
+          if (!ctx.blocked(n.x, n.y + (pdy / pd) * fsp, 9)) n.y += (pdy / pd) * fsp;
+          n.moving = (n.x !== ox2 || n.y !== oy2);
+        } else { n.moving = false; }
+        n.act = n.moving ? 'pace' : 'peek';
+        n.walk = 0; n.t = 0;
+      } else {
+        // 平时：隔几秒走一小段，或者蹲着不动
+        if (n.t === undefined) { n.t = 1 + Math.random() * 2.5; n.walk = 0; }
+        n.t -= dt;
+        if (n.t <= 0) {
+          n.t = 2.0 + Math.random() * 3.5;
+          n.ta = Math.random() * Math.PI * 2;
+          n.walk = Math.random() < 0.6 ? 50 + Math.random() * 90 : 0;
+          // 平时的小动作：蹲着缩成一团 / 探着头听动静 / 挪几步
+          var ar = Math.random();
+          n.act = ar < 0.42 ? 'crouch' : (ar < 0.78 ? 'peek' : 'pace');
+          if (ar < 0.42 && !n.bark && Math.random() < 0.5) { n.bark = NPC_BARKS[Math.floor(Math.random() * NPC_BARKS.length)]; n.barkA = 0; }
+        }
+        if (n.walk > 0) {
+          var st = 30 * dt;
+          var tx = Math.cos(n.ta || 0) * st, ty = Math.sin(n.ta || 0) * st;
+          var ox = n.x, oy = n.y;
+          if (!ctx.blocked(n.x + tx, n.y, 9)) n.x += tx;
+          if (!ctx.blocked(n.x, n.y + ty, 9)) n.y += ty;
+          n.walk -= st;
+          n.moving = (n.x !== ox || n.y !== oy);
+          if (!n.moving) n.walk = 0;
+        } else {
+          n.moving = false;
+        }
+      }
+    }
+  }
+
+  function decayNpcT(npc, dt) {
+    if (npc._t === undefined) npc._t = 0;
+    npc._t = Math.max(0, npc._t - dt);
+  }
+
+  function npcDeaths(state, dt, ctx, ui) {
+    var list = ctx.npcs || [];
+    if (!list.length) return;
+    var g = state.ghost, kind = state.ghostKind;
+    var calm = (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish' || g.staggerT > 0);
+    for (var i = 0; i < list.length; i++) {
+      var npc = list[i];
+      if (npc.dead) continue;
+      if (npc._t === undefined) npc._t = 0;
+      var d = dist(npc.x, npc.y, g.x, g.y);
+      // 它正在追杀：路上撞见的人，顺手就没了
+      if (g.mode === 'hunt' && d < 110) { killNpc(state, ctx, ui, npc); return; }
+      if (kind === 'ying') {
+        if (!calm && (g.mode === 'stalk' || g.mode === 'attack') && d < 150) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 0.45) { killNpc(state, ctx, ui, npc); return; }
+      } else if (kind === 'ku') {
+        if (!calm && g.cryOn && d < g.cryR * 0.95) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 1.7) { killNpc(state, ctx, ui, npc); return; }
+      } else if (kind === 'sheng') {
+        if (!calm) {
+          for (var r = 0; r < g.ropes.length; r++) {
+            var rp = g.ropes[r];
+            if (rp.born > 0.35 && dist(npc.x, npc.y, rp.x, rp.y) < rp.r * 0.9) { killNpc(state, ctx, ui, npc); return; }
+          }
+        }
+      } else if (kind === 'jing') {
+        if (!calm && d < 340 && g.hitCool <= 0) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 2.2) { killNpc(state, ctx, ui, npc); return; }
+      } else if (kind === 'guiying') {
+        if (!calm && d < 130 && !g.looked) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 0.5) { killNpc(state, ctx, ui, npc); return; }
+      } else if (kind === 'guicha') {
+        if (!calm && d < 80) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 0.9) { killNpc(state, ctx, ui, npc); return; }
+      } else if (kind === 'jiaoming') {
+        if (!calm && g.callOn && d < 220) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 0.8) { killNpc(state, ctx, ui, npc); return; }
+      } else if (kind === 'paijian') {
+        if (!calm && g.patOn && d < 150) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 0.6) { killNpc(state, ctx, ui, npc); return; }
+      } else if (kind === 'kesou') {
+        if (!calm && g.coughOn && d < 240 && npc.moving) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 0.4) { killNpc(state, ctx, ui, npc); return; }
+      } else if (kind === 'guihua') {
+        if (!calm && d < 180) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 1.4) { killNpc(state, ctx, ui, npc); return; }
+      }
+      // qiao：在 ghostQiao 敲完的那一刻结算（应声的人）
+    }
+  }
+
+  // ============================================================
+  // 无头鬼影：藏在假人里、套着假人走；只杀背对着它的人
+  // ============================================================
+  function ghostYing(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var f = facing(state, ctx);
+    var speedMul = 1 + 0.12 * state.escal;
+    var dom = domain(state, ctx);
+    var candle = candleActive(state);
+    var dP = dist(g.x, g.y, p.x, p.y);
+
+    if (dom.trapped) {
+      g.mode = 'trapped'; g.watchedT = 0; g.stuckAcc = 0; g.stuckCheck = 0;
+      trapHoldTick(state, dt, ctx, ui, g);
+      return;
+    }
+    if (g.mode === 'trapped') { g.mode = 'stalk'; g.trapT = 0; } else if (g.mode !== 'pinned') g.trapT = 0;
+
+    if (g.mode === 'pinned') {
+      g.pinT -= dt;
+      if (g.pinT <= 0) {
+        ui.sfx('vanish');
+        startVanish(state, ctx, ui, 0.7);
+      }
+      return;
+    }
+
+    if (g.mode === 'vanish') {
+      g.vanishT -= gdt;
+      if (g.vanishT <= 0) { emerge(state, ctx); ui.sfx('whisper'); }
+      return;
+    }
+
+    // 它也会“追杀”（比如 S 级挣钉之后）
+    if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
+
+    if (g.staggerT > 0) {
+      g.staggerT -= dt;
+      g.mode = 'stalk';
+      takeMannequin(state, ctx);
+      g.watchedT = 0; g.stuckAcc = 0; g.stuckCheck = 0;
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 170 * gdt, (sdy / sdl) * 170 * gdt, ctx);
+      if (g.staggerT <= 0) g.staggerT = 0;
+      return;
+    }
+
+    var suppressed = suppressedBy(state, dom);
+
+    if (g.mode === 'attack') {
+      if (f.inCone) { g.mode = 'hidden'; g.mannequin = -1; g.watchedT = 0; ui.sfx('vanish'); return; }
+      if (candle) {
+        g.staggerT = 1.2; g.mode = 'stalk';
+        candleWard(state, g, ui);
+        ui.sfx('ward'); ui.flash('gold'); ui.shake(3, 0.25);
+        return;
+      }
+      if (suppressed) { g.mode = 'hidden'; g.mannequin = -1; g.watchedT = 0; ui.sfx('vanish'); return; }
+      g.windT -= gdt;
+      if (g.windT <= 0) {
+        if (f.behind && dP < 92) { hitPlayer(state, ctx, ui); return; }
+        g.mode = 'stalk';
+      }
+      return;
+    }
+
+    if (f.inCone) {
+      g.mode = 'hidden';
+      g.watchedT += dt;
+      g.stuckAcc = 0; g.stuckCheck = 0;
+      if (g.watchedT > WATCH_LIMIT && !suppressed) { ui.sfx('vanish'); startVanish(state, ctx, ui, 0.75); }
+      return;
+    }
+
+    g.watchedT = 0;
+    g.mode = 'stalk';
+    takeMannequin(state, ctx);
+
+    var ax = Math.cos(state.aim), ay = Math.sin(state.aim);
+    var tx = p.x - ax * 34, ty = p.y - ay * 34;
+    var dx = tx - g.x, dy = ty - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+    var vx = dx / dl, vy = dy / dl;
+    var sp = GHOST_SPEED * speedMul * (suppressed ? 0.45 : 1) * diffOf(state).speed * rageMul(state);
+
+    var ox = g.x, oy = g.y;
+    if (candle && dP < CANDLE_R + 14) {
+      vx = (g.x - p.x) / (dP || 1); vy = (g.y - p.y) / (dP || 1);
+      moveGhost(g, vx * 150 * gdt, vy * 150 * gdt, ctx);
+    } else if (candle && dP < CANDLE_R + 90) {
+      vx = -(g.y - p.y) / (dP || 1); vy = (g.x - p.x) / (dP || 1);
+      moveGhost(g, vx * sp * gdt, vy * sp * gdt, ctx);
+    } else {
+      moveGhost(g, vx * sp * gdt, vy * sp * gdt, ctx);
+    }
+
+    var moved = Math.sqrt((g.x - ox) * (g.x - ox) + (g.y - oy) * (g.y - oy));
+    g.stuckAcc += moved;
+    g.stuckCheck += dt;
+    if (g.stuckCheck > 1.0) {
+      if (g.stuckAcc < 10 && !suppressed) { ui.sfx('vanish'); startVanish(state, ctx, ui, 0.7); return; }
+      g.stuckAcc = 0; g.stuckCheck = 0;
+    }
+
+    dP = dist(g.x, g.y, p.x, p.y);
+    if (!candle && !suppressed && f.behind && dP < 62) {
+      g.mode = 'attack';
+      g.windT = 0.34;
+      g.preWarned = false;
+    }
+  }
+
+  // ============================================================
+  // 哭坟鬼：不追人，周期性“哭”——哭声是一圈会涨会落的雾；
+  // 在哭声圈里待久了会被它带走；它哭的时候棺材钉钉不进去
+  // ============================================================
+  function ghostKu(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'ku');
+    if (held) return;
+    if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.mode = 'idle'; g.cryOn = false; g.cryR = 0;
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 120 * gdt, (sdy / sdl) * 120 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    var candle = candleActive(state);
+    if (candle && dP < CANDLE_R + 10 && g.mode !== 'attack') {
+      g.staggerT = 1.0; g.mode = 'idle'; g.cryOn = false; g.cryR = 0; g.cryT = 0;
+      candleWard(state, g, ui);
+      ui.sfx('ward'); ui.flash('gold');
+      return;
+    }
+    var suppressed = suppressedBy(state, dom);   // 鬼域·展开压着 → 哭不出来
+
+    // 哭声循环
+    if (!suppressed) g.cryT += dt;
+    var phase = g.cryT % CRY_CYCLE;
+    if (suppressed || phase < CRY_IDLE) { g.cryOn = false; g.cryR = 0; g.cryWarned = false; g.cryExposedWarned = false; }
+    else {
+      g.cryOn = true;
+      var cp = (phase - CRY_IDLE) / (CRY_CYCLE - CRY_IDLE);
+      g.cryR = CRY_MAX * Math.pow(Math.sin(Math.min(1, cp) * Math.PI), 0.55);
+    }
+    // 听到哭声：待在圈里 → 侵蚀 + 被带走
+    if (g.cryOn && dP < g.cryR && !candle) {
+      g.exposed += dt;
+      state.erosion += (5.5 + 2.0 * state.escal) * dt;
+      if (state.erosion >= 100) {
+        if (guardErosionDeath(state, 'revive', ui, {}) || state.musicT > 0) return;
+      }
+      if (g.hitCool <= 0 && g.exposed > 1.25) {
+        g.exposed = 0;
+        startHunt(state, ctx, ui, HUNT_TIME);
+        return;
+      }
+    } else {
+      g.exposed = Math.max(0, g.exposed - dt * 2);
+    }
+    if (g.hitCool <= 0 && dP < 50 && !candle) { startHunt(state, ctx, ui, HUNT_TIME); return; }
+
+    // 停哭的时候慢慢挪一点
+    if (g.mode !== 'pinned' && g.mode !== 'trapped' && g.mode !== 'vanish') g.mode = 'idle';
+    if (!g.cryOn && g.calmT <= 0) {
+      var cands = ctx.mannequins || [];
+      if (!g.tx && !g.ty) { g.tx = g.x; g.ty = g.y; }
+      g.wanderT += gdt;
+      if (dist(g.x, g.y, g.tx, g.ty) < 20 || g.wanderT > 8) {
+        if (cands.length) { var pick = cands[Math.floor(Math.random() * cands.length)]; g.tx = pick.x; g.ty = pick.y; }
+        g.wanderT = 0;
+      }
+      var dx = g.tx - g.x, dy = g.ty - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+      var sp = 24 * (1 + 0.12 * state.escal) * (suppressed ? 0.45 : 1) * diffOf(state).speed * rageMul(state);
+      moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
+    }
+  }
+
+  // ============================================================
+  // 鬼绳：周围垂下一圈绳套（红线，睁鬼眼才看得清）；碰到绳套瞬间被吊
+  // ============================================================
+  function ghostSheng(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'sheng');
+    if (held) return;
+    if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.mode = 'idle';
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 140 * gdt, (sdy / sdl) * 140 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (candle && dP < CANDLE_R + 10) {
+      g.staggerT = 1.0; g.mode = 'idle'; g.ropes = [];
+      candleWard(state, g, ui);
+      ui.sfx('ward'); ui.flash('gold');
+      return;
+    }
+    var suppressed = suppressedBy(state, dom);
+
+    // 绳套：在它周围刷新
+    g.ropeT -= gdt;
+    if (g.ropeT <= 0 && g.ropes.length < 7) {
+      g.ropeT = 1.7 / (1 + 0.15 * state.escal);
+      for (var tries = 0; tries < 6; tries++) {
+        var ang = Math.random() * Math.PI * 2, rd = 60 + Math.random() * 190;
+        var rx = g.x + Math.cos(ang) * rd, ry = g.y + Math.sin(ang) * rd;
+        if (rx < 30 || ry < 30 || rx > 2018 || ry > 1122) continue;
+        if (ctx.blocked(rx, ry, 14)) continue;
+        if (candle && dist(rx, ry, p.x, p.y) < CANDLE_R + 24) continue;
+        if (dist(rx, ry, p.x, p.y) < 50) continue;
+        g.ropes.push({ x: rx, y: ry, r: 30, life: 7.5, born: 0 });
+        break;
+      }
+    }
+    // 更新绳套并检查“碰到绳套”
+    var keep = [];
+    for (var i = 0; i < g.ropes.length; i++) {
+      var rp = g.ropes[i];
+      rp.life -= dt; rp.born += dt;
+      if (rp.life <= 0) continue;
+      if (candle && dist(rp.x, rp.y, p.x, p.y) < CANDLE_R) continue;    // 烛火把绳套燎掉了
+      if (rp.born > 0.45 && dist(rp.x, rp.y, p.x, p.y) < rp.r && g.hitCool <= 0) {
+        g.ropes = [];
+        startHunt(state, ctx, ui, HUNT_TIME);
+        return;
+      }
+      keep.push(rp);
+    }
+    g.ropes = keep;
+
+    if (g.hitCool <= 0 && dP < 48 && !candle) { startHunt(state, ctx, ui, HUNT_TIME); return; }
+
+    g.mode = 'idle';
+    if (g.calmT > 0) { g.calmT -= dt; return; }
+    var cands = ctx.mannequins || [];
+    if (!g.tx && !g.ty) { g.tx = g.x; g.ty = g.y; }
+    g.wanderT += gdt;
+    if (dist(g.x, g.y, g.tx, g.ty) < 20 || g.wanderT > 7) {
+      if (cands.length) { var pick = cands[Math.floor(Math.random() * cands.length)]; g.tx = pick.x; g.ty = pick.y; }
+      g.wanderT = 0;
+    }
+    var dx = g.tx - g.x, dy = g.ty - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+    var sp = 36 * (1 + 0.12 * state.escal) * (suppressed ? 0.45 : 1) * diffOf(state).speed * rageMul(state);
+    moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
+  }
+
+  // ============================================================
+  // 敲门鬼：不追人，隔一阵就敲一次。敲门声里走动 / 应声的人会被它听见；
+  // 站着不动的人，它敲完就走。鬼域·展开压着 → 它敲不出来
+  // ============================================================
+  function ghostQiao(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'qiao');
+    if (held) return;
+    if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.knockOn = false; g.knockT = 0; g.mode = 'idle';
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (candle && dP < CANDLE_R + 10) {
+      g.staggerT = 1.0; g.mode = 'idle'; g.knockOn = false; g.knockT = 0; g.knockCycle = 2.2;
+      candleWard(state, g, ui);
+      ui.sfx('ward'); ui.flash('gold');
+      return;
+    }
+    var suppressed = suppressedBy(state, dom);   // 鬼域展开压着 → 它敲不出来
+    if (suppressed && g.knockOn) { g.knockOn = false; g.knockT = 0; g.marked = false; }
+    if (suppressed) g.knockCycle = Math.max(g.knockCycle, 0.6);
+
+    g.mode = 'idle';
+    if (!suppressed && g.calmT > 0) g.calmT -= dt;
+    // 不敲的时候慢慢挪步
+    if (!g.knockOn && g.calmT <= 0) {
+      var cands = ctx.mannequins || [];
+      if (!g.tx && !g.ty) { g.tx = g.x; g.ty = g.y; }
+      g.wanderT += gdt;
+      if (dist(g.x, g.y, g.tx, g.ty) < 20 || g.wanderT > 8) {
+        if (cands.length) { var pk = cands[Math.floor(Math.random() * cands.length)]; g.tx = pk.x; g.ty = pk.y; }
+        g.wanderT = 0;
+      }
+      var dx = g.tx - g.x, dy = g.ty - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+      var sp = 26 * (1 + 0.12 * state.escal) * (suppressed ? 0.45 : 1) * diffOf(state).speed * rageMul(state);
+      moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
+    }
+
+    if (g.hitCool > 0) return;
+    if (!g.knockOn) {
+      if (suppressed) return;
+      g.knockCycle -= gdt;
+      if (g.knockCycle <= 0) {
+        g.knockOn = true; g.knockT = KNOCK_T; g.marked = false;
+        ui.sfx('knock'); ui.shake(1.5, 0.35);
+      }
+      return;
+    }
+    // 正在敲：走动 / 应声 / 弄出动静都会被它记住
+    g.knockT -= dt;
+    if (ctx.moving || ctx.acted) g.marked = true;
+    if (g.knockT > 0) return;
+    g.knockOn = false;
+    g.knockCycle = (Math.max(5.0, 11 - 1.3 * state.escal) + Math.random() * 2.5) * diffOf(state).tempo;
+    // 应声的同行者
+    var list = ctx.npcs || [];
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      if (n.dead) continue;
+      if (dist(n.x, n.y, g.x, g.y) < 360) { killNpc(state, ctx, ui, n); break; }
+    }
+    if (g.marked) {
+      if (candle) { g.staggerT = 1.0; candleWard(state, g, ui); ui.sfx('ward'); return; }
+      // 它循着动静扑过来：先落在你附近（~300px 外，够你反应过来“站住”），然后一路追
+      var base = Math.atan2(g.y - p.y, g.x - p.x);
+      var placed = false;
+      for (var ta = 0; ta < 8 && !placed; ta++) {
+        var ang = base + (ta === 0 ? 0 : (Math.random() - 0.5) * 2.4);
+        var tx2 = p.x + Math.cos(ang) * 300, ty2 = p.y + Math.sin(ang) * 300;
+        if (!ctx.blocked(tx2, ty2, 10)) { g.x = tx2; g.y = ty2; placed = true; }
+      }
+      if (!placed) {
+        var ang2 = base + Math.PI;   // 退而求其次：放到另一边
+        var nx2 = p.x + Math.cos(ang2) * 220, ny2 = p.y + Math.sin(ang2) * 220;
+        if (!ctx.blocked(nx2, ny2, 10)) { g.x = nx2; g.y = ny2; }
+      }
+      startHunt(state, ctx, ui, HUNT_QIAO_T);
+      return;
+    }
+    // 没人应声：它换去别的地方
+    var cs = ctx.mannequins || [];
+    var far = null;
+    for (var t = 0; t < 8; t++) {
+      var c2 = cs[Math.floor(Math.random() * cs.length)];
+      if (c2 && dist(c2.x, c2.y, p.x, p.y) > 300) { far = c2; break; }
+    }
+    if (far) { g.x = far.x; g.y = far.y; g.tx = far.x; g.ty = far.y; }
+    ui.sfx('vanish');
+    g.calmT = 1.2;
+  }
+
+  // ============================================================
+  // 镜鬼：只在你“用肉眼看它”的时候过来；睁着鬼眼它就不动
+  // ============================================================
+  function ghostJing(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'jing');
+    if (held) return;
+    if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.watchT = 0; g.mode = 'idle';
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 140 * gdt, (sdy / sdl) * 140 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (candle && dP < CANDLE_R + 10) {
+      g.staggerT = 1.0; g.watchT = 0; g.mode = 'idle';
+      candleWard(state, g, ui);
+      ui.sfx('ward'); ui.flash('gold');
+      return;
+    }
+    var suppressed = suppressedBy(state, dom);
+    g.mode = 'idle';
+    if (state.eyeLevel >= 1 || suppressed) {
+      // 鬼眼看见它，不算“被它看见”：它只是站在那儿
+      g.watchT = Math.max(0, g.watchT - dt * 3);
+      g.watchWarned = false;
+      return;
+    }
+    var f = facing(state, ctx);
+    if (f.inCone) {
+      // 被肉眼盯着：它朝你过来，越看越快
+      g.watchT += dt;
+      var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+      var jf = JING_FAST * diffOf(state).speed * rageMul(state);
+      moveGhost(g, (dx / dl) * jf * gdt, (dy / dl) * jf * gdt, ctx);
+      if (g.watchT > JING_WATCH_LIMIT * diffOf(state).watch && g.hitCool <= 0 && !candle) {
+        startHunt(state, ctx, ui, HUNT_JING_T);
+        return;
+      }
+    } else {
+      g.watchT = Math.max(0, g.watchT - dt * 1.4);
+      if (g.calmT > 0) { g.calmT -= dt; return; }
+      // 没被看：慢慢挪（往玩家方向，但很慢）
+      var ax2 = p.x - g.x, ay2 = p.y - g.y, al = Math.sqrt(ax2 * ax2 + ay2 * ay2) || 1;
+      var jsp = JING_SLOW * (1 + 0.12 * state.escal) * diffOf(state).speed * rageMul(state);
+      moveGhost(g, (ax2 / al) * jsp * gdt, (ay2 / al) * jsp * gdt, ctx);
+      dP = dist(g.x, g.y, p.x, p.y);
+      if (g.hitCool <= 0 && dP < 42 && !candle) {
+        startHunt(state, ctx, ui, HUNT_JING_T);
+        return;
+      }
+    }
+  }
+
+  // ============================================================
+  // 鬼婴：只在你背对它的时候爬过来；正面看住它 / 睁开鬼眼，它就不动
+  // ============================================================
+  function ghostGuiying(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'guiying');
+    if (held) return;
+    if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.mode = 'idle'; g.looked = false;
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    var suppressed = suppressedBy(state, dom);
+    var f = facing(state, ctx);
+    g.mode = 'idle';
+    var rawWatch = f.inCone && state.eyeLevel === 0;
+    g.looked = rawWatch || state.eyeLevel >= 1 || suppressed;   // 被看着 / 睁着鬼眼：它缩着不动
+    if (g.looked) return;
+    // 没被看住：朝你爬——背对时爬得最快，从背后扑上来直接带走
+    var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+    var sp = (f.behind ? 152 : 72) * (1 + 0.12 * state.escal) * diffOf(state).speed * rageMul(state) * (suppressed ? 0.45 : 1);
+    moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
+    dP = dist(g.x, g.y, p.x, p.y);
+    // 背刺不预警：没看住的时候它爬到背后，同一帧直接带走
+    if (g.hitCool <= 0 && dP < 52 && !candle) {
+      if (f.behind) hitPlayer(state, ctx, ui);
+      else startHunt(state, ctx, ui, HUNT_TIME);
+      return;
+    }
+  }
+
+  // ============================================================
+  // 鬼差：落单必死——身边没有活人跟着的时候它才动手
+  // ============================================================
+  function hasCompanion(state, ctx) {
+    var p = ctx.player, list = ctx.npcs || [];
+    for (var i = 0; i < list.length; i++) {
+      var nn = list[i];
+      if (nn && !nn.dead && nn.follow && dist(nn.x, nn.y, p.x, p.y) < 260) return true;
+    }
+    return false;
+  }
+  function ghostGuicha(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'guicha');
+    if (held) return;
+    if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.mode = 'idle';
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    var suppressed = suppressedBy(state, dom);
+    g.mode = 'idle';
+    if (state.eyeLevel >= 1 || suppressed) { g.alone = false; g.aloneWarned = false; return; }
+    var withSomeone = hasCompanion(state, ctx);
+    g.alone = !withSomeone;
+    if (withSomeone) {
+      g.aloneWarned = false;
+      // 你身边有活人：按它的规矩它不能动手——只远远跟着
+      if (g.calmT > 0) { g.calmT -= dt; return; }
+      var fx = p.x - g.x, fy = p.y - g.y, fl = Math.sqrt(fx * fx + fy * fy) || 1;
+      if (fl > 320) moveGhost(g, (fx / fl) * 60 * gdt, (fy / fl) * 60 * gdt, ctx);
+      return;
+    }
+    // 落单：它真的会过来
+    var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+    var sp = 136 * (1 + 0.1 * state.escal) * diffOf(state).speed * rageMul(state);
+    moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
+    dP = dist(g.x, g.y, p.x, p.y);
+    if (g.hitCool <= 0 && dP < 54 && !candle) { startHunt(state, ctx, ui, HUNT_TIME); return; }
+  }
+
+  // ============================================================
+  // 鬼叫名：它喊你名字的时候不要应声（按 E / 用东西都算）——应了它就扑过来
+  // ============================================================
+  function ghostJiaoming(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'jiaoming');
+    if (held) { g.callOn = false; return; }
+    if (g.mode === 'hunt') { g.callOn = false; huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.mode = 'idle'; g.callOn = false; g.callT = 0;
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; g.callOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    var suppressed = suppressedBy(state, dom);
+    g.mode = 'idle';
+    if (g.callCycle === undefined) g.callCycle = 5 + Math.random() * 3;
+    if (!g.callOn) {
+      g.callCycle -= dt;
+      if (g.callCycle <= 0 && !suppressed && state.eyeLevel === 0) {
+        g.callOn = true; g.callT = 3.4;
+        if (ui && ui.toast) ui.toast('有人在叫你的名字……');
+        if (ui && ui.sfx) ui.sfx('pre_jiaoming');
+      } else {
+        var ax = p.x - g.x, ay = p.y - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
+        moveGhost(g, (ax / al) * 34 * diffOf(state).speed * gdt, (ay / al) * 34 * diffOf(state).speed * gdt, ctx);
+      }
+      return;
+    }
+    g.callT -= dt;
+    if (ctx.acted) {            // 应声了
+      g.callOn = false; g.callT = 0; g.callCycle = 8 + Math.random() * 4;
+      state.erosion = Math.min(100, state.erosion + 30);
+      noteAttack(state, 'jiaoming', g, p);
+      if (ui && ui.sfx) ui.sfx('strike_jiaoming');
+      ui.shake(6, 0.4); ui.flash('blood');
+      if (guardErosionDeath(state, 'devoured', ui, {})) return;
+      startHunt(state, ctx, ui, HUNT_TIME);
+      return;
+    }
+    if (g.callT <= 0) { g.callOn = false; g.callCycle = (8 + Math.random() * 4) * diffOf(state).tempo; }
+  }
+
+  // ============================================================
+  // 拍肩鬼：它总在你背后；每隔一阵拍你一下——被拍上了千万别回头看它，背着它走开
+  // ============================================================
+  function ghostPaijian(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'paijian');
+    if (held) { g.patOn = false; return; }
+    if (g.mode === 'hunt') { g.patOn = false; huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.mode = 'idle'; g.patOn = false;
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; g.patOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    var suppressed = suppressedBy(state, dom);
+    g.mode = 'idle';
+    if (suppressed || state.eyeLevel >= 1) { g.patOn = false; return; }   // 鬼眼开着：它拍不上
+    if (g.patCycle === undefined) g.patCycle = 6 + Math.random() * 3;
+    var f = facing(state, ctx);
+    if (!g.patOn) {
+      g.patCycle -= dt;
+      // 平时它总往你背后那个点挪
+      var bx = p.x - Math.cos(state.aim) * 70, by = p.y - Math.sin(state.aim) * 70;
+      var ax = bx - g.x, ay = by - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
+      if (al > 12) moveGhost(g, (ax / al) * 88 * diffOf(state).speed * gdt, (ay / al) * 88 * diffOf(state).speed * gdt, ctx);
+      if (g.patCycle <= 0 && dist(g.x, g.y, p.x, p.y) < 150) {
+        g.patOn = true; g.patT = 4.5;
+        if (ui && ui.toast) ui.toast('肩膀一沉——');
+        if (ui && ui.sfx) ui.sfx('pre_paijian');
+        if (ui && ui.shake) ui.shake(2, 0.2);
+      }
+      return;
+    }
+    g.patT -= dt;
+    if (f.inCone && dist(g.x, g.y, p.x, p.y) < 320) {   // 回头了
+      g.patOn = false; g.patCycle = (9 + Math.random() * 4) * diffOf(state).tempo;
+      var pdmg = 32;
+      if (state.items && state.items.porcelain > 0) { state.items.porcelain--; pdmg *= 0.35; if (ui && ui.sfx) ui.sfx('item_porcelain'); if (ui && ui.toast) ui.toast('怀中鬼瓷咔嚓裂开，替你分担了大部分伤害。'); }
+      state.hp = (state.hp === undefined ? 100 : state.hp) - pdmg;
+      if (state.musicT > 0) state.hp = Math.max(1, state.hp);
+      if (state.hp <= 0) { state.hp = 0; end(state, 'devoured', ui, {}); return; }
+      noteAttack(state, 'paijian', g, p);
+      if (ui && ui.sfx) ui.sfx('strike_paijian');
+      ui.shake(7, 0.45); ui.flash('blood');
+      if (guardErosionDeath(state, 'devoured', ui, {})) return;
+      startHunt(state, ctx, ui, HUNT_TIME);
+      return;
+    }
+    if (g.patT <= 0) { g.patOn = false; g.patCycle = (9 + Math.random() * 4) * diffOf(state).tempo; }
+  }
+
+  // ============================================================
+  // 咳嗽鬼：它咳的那两声是在听动静——咳的时候别动、别出手
+  // ============================================================
+  function ghostKesou(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'kesou');
+    if (held) { g.coughOn = false; return; }
+    if (g.mode === 'hunt') { g.coughOn = false; huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.mode = 'idle'; g.coughOn = false;
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; g.coughOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    var suppressed = suppressedBy(state, dom);
+    g.mode = 'idle';
+    if (g.coughCycle === undefined) g.coughCycle = 4 + Math.random() * 3;
+    if (!g.coughOn) {
+      g.coughCycle -= dt;
+      if (g.coughCycle <= 0 && !suppressed && state.eyeLevel === 0) {
+        g.coughOn = true; g.coughT = 2.4;
+        if (ui && ui.toast) ui.toast('屋里有人咳嗽了两声。');
+        if (ui && ui.sfx) ui.sfx('pre_kesou');
+      } else {
+        var ax = p.x - g.x, ay = p.y - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
+        moveGhost(g, (ax / al) * 30 * diffOf(state).speed * gdt, (ay / al) * 30 * diffOf(state).speed * gdt, ctx);
+      }
+      return;
+    }
+    g.coughT -= dt;
+    if (ctx.moving || ctx.acted) {       // 它听见了
+      g.coughOn = false; g.coughT = 0; g.coughCycle = (6 + Math.random() * 4) * diffOf(state).tempo;
+      ui.sfx('creak');
+      if (g.mode !== 'pinned' && g.mode !== 'trapped') startHunt(state, ctx, ui, HUNT_TIME);
+      return;
+    }
+    if (g.coughT <= 0) { g.coughOn = false; g.coughCycle = (7 + Math.random() * 4) * diffOf(state).tempo; }
+  }
+
+  // ============================================================
+  // 鬼画：直视那幅画就中咒（侵蚀往上涨）；不看它，它挪得快；睁鬼眼看不中咒
+  // ============================================================
+  function ghostGuihua(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = EYE_LEVELS[state.eyeLevel].ts;
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    var candle = candleActive(state);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'guihua');
+    if (held) return;
+    if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.mode = 'idle'; g.watchT = 0;
+      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; g.watchT = 0; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    var suppressed = suppressedBy(state, dom);
+    g.mode = 'idle';
+    if (suppressed) { g.watchT = 0; return; }
+    var f = facing(state, ctx);
+    if (f.inCone) {
+      g.watchT += dt;
+      // 鬼眼只免直视诅咒，不会把它定住；开着眼却背对它，它照样逼近。
+      if (state.eyeLevel >= 1) { g.watchT = 0; return; }
+      state.erosion = Math.min(100, state.erosion + 3.6 * diffOf(state).eye * dt);
+      if (guardErosionDeath(state, 'revive', ui, {})) return;
+      if (g.watchT > 6.5 * diffOf(state).watch && g.hitCool <= 0) startHunt(state, ctx, ui, HUNT_TIME);
+      return;
+    }
+    g.watchT = Math.max(0, g.watchT - dt * 1.5);
+    var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+    var sp = 96 * (1 + 0.12 * state.escal) * diffOf(state).speed * rageMul(state);
+    moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
+    dP = dist(g.x, g.y, p.x, p.y);
+    if (g.hitCool <= 0 && dP < 46 && !candle) startHunt(state, ctx, ui, HUNT_TIME);
+  }
+
+  // 钉住 / 定身 的通用前置（哭坟鬼、鬼绳、敲门鬼、镜鬼 + 新鬼共用）：返回 true 表示这一帧已被占用
+  // 被鬼域定住的时候：定满 trapHold 秒它会挣开（A 3.2s / S 2.2s / B 5s / C 9s），然后 1.8 秒内定不住
+  function trapHoldTick(state, dt, ctx, ui, g) {
+    var hold = (diffOf(state).trapHold || 5) / Math.max(0.7, 1 - 0.12 * ((g && g.severed) || 0));
+    g.trapT = (g.trapT || 0) + dt;
+    if (g.trapT < hold) return true;
+    g.trapT = 0; g.freeT = 1.8; g.mode = 'idle'; g.staggerT = 0; g.calmT = 0.2;
+    state.erosion = Math.min(100, state.erosion + 8);
+    if (ui && ui.toast) ui.toast('它挣开了你的鬼域。');
+    if (ui && ui.sfx) ui.sfx('creak');
+    if (ui && ui.shake) ui.shake(4, 0.35);
+    var p = ctx.player, dx = g.x - p.x, dy = g.y - p.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+    moveGhost(g, (dx / dl) * 180, (dy / dl) * 180, ctx);
+    return false;
+  }
+
+  function pinHold(state, dt, ctx, ui, g, dom, kind) {
+    if (dom.trapped) {
+      g.mode = 'trapped'; g.watchedT = 0; g.cryOn = false; g.cryR = 0;
+      if (kind === 'sheng') g.ropes = [];
+      if (kind === 'qiao') { g.knockOn = false; g.knockT = 0; }
+      if (kind === 'jing' || kind === 'gua' || kind === 'guihua') g.watchT = 0;
+      g.callOn = false; g.patOn = false; g.coughOn = false; g.looked = false;
+      if (!trapHoldTick(state, dt, ctx, ui, g)) return false;
+      return true;
+    }
+    if (g.mode === 'trapped') { g.mode = 'idle'; g.trapT = 0; }
+    else if (g.mode !== 'pinned') g.trapT = 0;
+    if (g.mode === 'pinned') {
+      g.pinT -= dt;
+      if (g.pinT <= 0) {
+        g.mode = 'idle'; g.calmT = 1.2; ui.sfx('vanish');
+        if (kind === 'ku') { g.cryT = 0; }
+        else if (kind === 'sheng') { g.ropes = []; g.ropeT = 1.0; }
+        else if (kind === 'qiao') { g.knockCycle = 1.6; g.knockOn = false; g.knockT = 0; }
+        else if (kind === 'jing') { g.watchT = 0; }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function eyeStopPrev(state) { return !!(state && state.eyeLevel >= 5 && state.ctrlT <= 0); }
+
+  // ---------- 规矩触发物 ----------
+  function placeGhostAt(ctx, g, x, y) {
+    if (!ctx.blocked(x, y, 12)) { g.x = x; g.y = y; }
+    g.tx = x; g.ty = y; g.calmT = 0; g.hitCool = 0; g.staggerT = 0;
+  }
+  function tripOmen(state, ctx, ui, o, fromUse) {
+    if (!state || state.ended || !o || o.armed === false) return false;
+    if (o.ghostKind !== state.ghostKind) return false;
+    if (state.eyeLevel >= 5 && state.ctrlT > 0) return false;          // 停时里物件也静止
+    var g = state.ghost, p = ctx.player, kind = state.ghostKind;
+    if (!g || g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish' || g.mode === 'hunt' || g.mode === 'attack' || g.staggerT > 0) return false;
+    if (state.cloakT > 0) return false;
+    if (kind === 'guicha' && hasCompanion(state, ctx)) {
+      if (ui && ui.toast) ui.toast(o.safeLine || '身边有活人，它没有动。');
+      o.cooldown = 2.2;
+      return false;
+    }
+    o.armed = false; o.activeT = 2.4; o.cooldown = 0;
+    state.omenT = (state.omenT || 0) + 1;
+    if (ui && ui.toast) ui.toast(o.line || '有什么东西被触动了。');
+    if (ui && ui.sfx) ui.sfx(o.sfx || 'creak');
+    if (ui && ui.shake) ui.shake(3, 0.25);
+    g.mode = 'idle';
+    if (kind === 'ying') {
+      startHunt(state, ctx, ui, HUNT_TIME * 0.8);
+    } else if (kind === 'ku') {
+      placeGhostAt(ctx, g, o.x, o.y); g.cryT = CRY_IDLE + 0.25; g.cryOn = false; g.cryR = 0;
+    } else if (kind === 'sheng') {
+      placeGhostAt(ctx, g, o.x, o.y);
+      g.ropes = [{ x: p.x + Math.cos(state.aim + 1.2) * 26, y: p.y + Math.sin(state.aim + 1.2) * 26, r: 36, life: 8, born: 0 }];
+      g.ropeT = 1.2;
+    } else if (kind === 'qiao') {
+      placeGhostAt(ctx, g, o.x, o.y); g.knockOn = false; g.knockT = 0; g.knockCycle = 0.08;
+    } else if (kind === 'jing') {
+      placeGhostAt(ctx, g, o.x, o.y); g.watchT = JING_WATCH_LIMIT * diffOf(state).watch + 0.08;
+    } else if (kind === 'guiying') {
+      var gx2 = p.x - Math.cos(state.aim) * 88, gy2 = p.y - Math.sin(state.aim) * 88;
+      if (!ctx.blocked(gx2, gy2, 12)) { g.x = gx2; g.y = gy2; } else placeGhostAt(ctx, g, o.x, o.y);
+      g.looked = false; g.calmT = 0; g.hitCool = 0;
+    } else if (kind === 'guicha') {
+      placeGhostAt(ctx, g, o.x, o.y); g.alone = true;
+    } else if (kind === 'jiaoming') {
+      g.callOn = true; g.callT = 3.4; g.callCycle = 6;
+    } else if (kind === 'paijian') {
+      var px2 = p.x - Math.cos(state.aim) * 74, py2 = p.y - Math.sin(state.aim) * 74;
+      if (!ctx.blocked(px2, py2, 12)) { g.x = px2; g.y = py2; } else placeGhostAt(ctx, g, o.x, o.y);
+      g.patOn = true; g.patT = 4.5; g.patCycle = 0; g.hitCool = 0;
+    } else if (kind === 'kesou') {
+      g.coughOn = true; g.coughT = 2.4;
+    } else if (kind === 'guihua') {
+      placeGhostAt(ctx, g, o.x, o.y); g.watchT = 6.5 * diffOf(state).watch;
+    }
+    return true;
+  }
+
+  function omensStep(state, dt, ctx, ui) {
+    var list = ctx.omens || [];
+    if (!list.length) return;
+    var p = ctx.player, kind = state.ghostKind;
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
+      if (o.activeT > 0) o.activeT = Math.max(0, o.activeT - dt);
+      if (o.cooldown > 0) { o.cooldown -= dt; continue; }
+      if (!o.armed || o.ghostKind !== kind || o.trigger === 'use') continue;
+      var dx = o.x - p.x, dy = o.y - p.y, d = Math.sqrt(dx * dx + dy * dy);
+      var hit = false;
+      if (o.trigger === 'touch') hit = d <= (o.r || 30);
+      else if (o.trigger === 'noise') hit = d <= (o.r || 100) && (ctx.moving || ctx.acted);
+      else if (o.trigger === 'gaze' && d <= (o.r || 280)) {
+        var dot = (dx * Math.cos(state.aim) + dy * Math.sin(state.aim)) / (d || 1);
+        if (dot > 0.48) hit = true;
+      }
+      if (hit) tripOmen(state, ctx, ui, o, false);
+    }
+  }
+
+  // ---------- 每帧 ----------
   function tick(state, dt, ctx, ui) {
     if (state.ended) return;
     state.t += dt;
-    var gs = gameSec(state);
+    if (state.pendingNext) { awakenNextGhost(state, ctx, ui); if (state.ended) return; }
+    if (state.knifeSwingT > 0) state.knifeSwingT = Math.max(0, state.knifeSwingT - dt);
+    if (state.knifeCd > 0) state.knifeCd = Math.max(0, state.knifeCd - dt);
+    // 黄金盒扣下去要按住 BOX_HOLD 秒：期间它得一直被钉住 / 被鬼域定死，你也得贴在跟前；它一挣开这盒就白扣
+    if (state.boxCharge > 0 && !state.ended) {
+      var gbx = state.ghost, pbx = ctx.player;
+      var dbx = Math.sqrt((gbx.x - pbx.x) * (gbx.x - pbx.x) + (gbx.y - pbx.y) * (gbx.y - pbx.y));
+      var boxHeld = (state.boxBy === 'domain')
+        ? (gbx.mode === 'trapped' && dbx <= EYE_LEVELS[3].radius + 16)
+        : (gbx.mode === 'pinned' && dbx < BOX_RANGE + 14);
+      if (boxHeld && state.items.box > 0) {
+        state.boxCharge -= dt;
+        if (state.boxCharge <= 0) {
+          state.boxCharge = 0;
+          state.items.box--;
+          var bxGrade = state.erosion <= GRADE_S ? 'S' : state.erosion <= GRADE_A ? 'A' : 'B';
+          end(state, 'capture', ui, { grade: bxGrade, by: state.boxBy, reward: '获得：拼图碎片【' + (FRAG[state.ghostKind] || '影') + '·残】' });
+          return;
+        }
+      } else {
+        state.boxCharge = 0; state.boxBy = '';
+        if (ui && ui.toast) ui.toast('盒子扣了个空——它挣开了。');
+        if (ui && ui.sfx) ui.sfx('vanish');
+      }
+    }
 
-    // 鬼眼消耗
-    if (state.eyeOn) {
-      state.eye += EYE_RATE * dt;
-      state.sanity = Math.max(0, state.sanity - SAN_RATE * dt);
-      if (state.eye >= 60 && !state.flags.eye60) {
-        state.flags.eye60 = true;
-        ui.toast('左眼里有什么东西翻了个身。');
-        ui.sfx('warn');
+    // 守夜单：撑到天亮（时间到它自己就走）
+    if (state.mission === 'hold' && state.holdT > 0) {
+      state.holdT -= dt;
+      if (state.holdT <= 0) { state.holdT = 0; end(state, 'settle', ui, { held: true }); return; }
+    }
+    if (state.ghost.freeT > 0) state.ghost.freeT = Math.max(0, state.ghost.freeT - dt);
+    // 八音盒：曲子里侵蚀锁 99（不涨死）；曲子放完 → 索命（除非这期间已经通关、用了 7/8 层重启、或替死娃娃）
+    if (state.musicT > 0) {
+      state.musicT = Math.max(0, state.musicT - dt);
+      if (state.erosion >= 100) state.erosion = 99;
+      if (state.musicT <= 0 && !state.flags.rewound && !state.ended) {
+        state.hp = 0;
+        end(state, 'devoured', ui, { curse: true });
+        return;
       }
-      if (state.eye >= 85 && !state.flags.eye85) {
-        state.flags.eye85 = true;
-        ui.toast('它快醒了——把左眼关上！（G）');
-        ui.sfx('warn');
+    }
+    // 黄岗村：咳嗽声——咳的时候你动了/出手了，它就循声过来
+    if (state.coughT > 0) {
+      state.coughT -= dt;
+      if (ctx.moving || ctx.acted) {
+        state.coughT = 0;
+        var cg = state.ghost;
+        if (cg.mode !== 'pinned' && cg.mode !== 'trapped' && cg.mode !== 'vanish') {
+          state.decoyX = ctx.player.x; state.decoyY = ctx.player.y; state.decoyT = 3.0;
+          cg.staggerT = 0; cg.calmT = 0;
+        }
+        if (ui && ui.toast) ui.toast('它听见了。');
       }
-      if (state.eye >= 100) {
-        state.eye = 100;
-        end(state, 'lost', ui);
+    }
+    // 回收单：那件东西被拿走之后过一会儿，楼里就静下来了
+    if (state.flags.rootDoneT > 0) {
+      state.flags.rootDoneT -= dt;
+      if (state.flags.rootDoneT <= 0) { state.flags.rootDoneT = 0; end(state, 'settle', ui, {}); return; }
+    }
+    // 睁着鬼眼、正面盯着它看清 0.8 秒 → 看懂它的规矩（距离：一档 150 / 二档 175 / 三档起 240）
+    if (!state.understood && state.eyeHeld && state.eyeLevel >= 1 && !eyeStopPrev(state)) {
+      var lg = state.ghost, lp = ctx.player;
+      var ldx = lg.x - lp.x, ldy = lg.y - lp.y, ld = Math.sqrt(ldx * ldx + ldy * ldy) || 1;
+      var lax = Math.cos(state.aim), lay = Math.sin(state.aim);
+      var lcos = (ldx * lax + ldy * lay) / ld;
+      var lrange = state.eyeLevel >= 3 ? 240 : (state.eyeLevel === 2 ? EYE_LEVELS[2].radius : 150);
+      var lseen = lcos > 0.25 && ld <= lrange && lg.mode !== 'vanish' && (!ctx.los || ctx.los(lp.x, lp.y, lg.x, lg.y));
+      if (lseen) {
+        state.lookT = (state.lookT || 0) + dt;
+        if (state.lookT >= 0.8) { state.lookT = 0; learnGhost(state, ctx, ui); }
+      } else {
+        state.lookT = 0;
+      }
+    }
+
+    // 记住“睁开这只眼睛之前的那一刻”——七层「回溯自身」就是回到这里（位置 / 侵蚀 / 手里的东西）
+    if (state.eyeHeld && !state.flags.eyeStart) {
+      var esItems = {};
+      for (var esi in state.items) esItems[esi] = state.items[esi];
+      state.flags.eyeStart = {
+        t: state.t, x: ctx.player.x, y: ctx.player.y, erosion: state.erosion, hp: state.hp, fuse: state.candleFuel,
+        aim: state.aim, items: esItems
+      };
+    } else if (!state.eyeHeld && state.ctrlT <= 0 && !state.eyeLockT) {
+      state.flags.eyeStart = null;
+    }
+    // 鬼眼
+    if (state.eyeLockT > 0) {            // 用了七 / 八层回溯之后：鬼眼要闭一会儿才能再睁
+      state.eyeLockT = Math.max(0, state.eyeLockT - dt);
+      if (state.eyeHeld) { state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0; }
+    }
+    if (state.ctrlT > 0) {
+      // 五~八层的「控制时间」：这 5 秒里侵蚀不涨、时间停住（鬼/活人/域/烛都不动）、按住计时也停在原地；
+      // 玩家可以走动、用道具、钉、扣盒——到点之后才回到“还按着就继续往上开 / 松手就闭眼”。
+      state.ctrlT = Math.max(0, state.ctrlT - dt);
+      state.eyeLevel = state.ctrlLv || state.eyeLevel;   // 这 5 秒里层数不掉（松手也不掉，时间照样停着）
+      if (state.ctrlT <= 0) {
+        if (state.eyeHeld) {
+          if (state.eyeFixed) {
+            state.eyeLevel = Math.min(state.eyeMax || 3, state.eyeFixedLv || 1);
+          } else {
+            var lvA = state.eyeHoldT >= LEVEL8_T ? 8 : state.eyeHoldT >= LEVEL7_T ? 7 : state.eyeHoldT >= LEVEL6_T ? 6 : state.eyeHoldT >= LEVEL5_T ? 5 : state.eyeHoldT >= LEVEL4_T ? 4 : state.eyeHoldT >= LEVEL3_T ? 3 : state.eyeHoldT >= LEVEL2_T ? 2 : 1;
+            if (lvA > state.eyeMax) lvA = state.eyeMax;
+            state.eyeLevel = lvA;
+          }
+        } else {
+          state.eyeHoldT = 0; state.eyeLevel = 0;
+        }
+      }
+    } else if (state.eyeHeld) {
+      if (state.eyeFixed) {
+        // 轮盘选层：层数固定，不随时间继续加深；侵蚀照常按所选那层扣。
+        state.eyeLevel = Math.min(state.eyeMax || 3, state.eyeFixedLv || 1);
+      } else {
+        state.eyeHoldT += dt;
+        var lv = state.eyeHoldT >= LEVEL8_T ? 8 : state.eyeHoldT >= LEVEL7_T ? 7 : state.eyeHoldT >= LEVEL6_T ? 6 : state.eyeHoldT >= LEVEL5_T ? 5 : state.eyeHoldT >= LEVEL4_T ? 4 : state.eyeHoldT >= LEVEL3_T ? 3 : state.eyeHoldT >= LEVEL2_T ? 2 : 1;
+        if (lv > state.eyeMax) lv = state.eyeMax;        // 没死机：最多三层
+        if (lv > state.eyeLevel) {
+          state.eyeLevel = lv; ui.sfx('eye_up');
+          if (lv >= 5) {
+            // 一到五~八层：白给 5 秒控制时间（侵蚀不涨）
+            state.ctrlT = EYE_CTRL_T; state.ctrlLv = lv;
+            if (ui && ui.flash) ui.flash('gold');
+            if (ui && ui.toast) ui.toast(['', '', '', '', '', '停时——五秒，够你动手。', '六层·送走——五秒，够你做事。', '七层·回溯——五秒，按 R 才回溯。', '八层·大回溯——五秒，按 R 才回溯。'][lv] || '时间停住了。');
+          }
+        }
+      }
+      // 死机融合之后：两只鬼互相掐着，鬼眼能撑得更久（侵蚀减半）——这才是融合的意义
+      // 每秒侵蚀严格按当前档位来：eyeDrain(state) = 该层 cost × 难度系数 × 死机 0.5
+      if (state.ctrlT <= 0) state.erosion += eyeDrain(state) * dt;
+    } else {
+      state.erosion = Math.max(MIN_EROSION, state.erosion - REGEN * dt);
+    }
+    // 五层起「停时」：时间停住——它不动、域不涨、烛不烧、人也不动
+    var eyeStop = state.eyeLevel >= 5;
+
+    // ---- 6 层「送走」（自动）：只对 A 级以下（C / B 级）有效——根断了、它就在收拢的域里 → 直接送走 ----
+    if (state.eyeLevel >= 6) {
+      var dm6 = domain(state, ctx);
+      if (!state.flags.sentTry && state.understood && cfgDiffLv(state.diff) <= 2) {
+        if (dm6.inside) { state.flags.sentTry = true; end(state, 'banish', ui, { sent: true }); return; }
+      }
+      // 送不走的（A / S 级）：反噬——侵蚀 +18、它立刻追杀。每趟只咬一次
+      if (!state.flags.sentBite && cfgDiffLv(state.diff) >= 3 && dm6.inside) {
+        state.flags.sentBite = true;
+        state.erosion = Math.min(100, state.erosion + 18);
+        if (ui && ui.toast) ui.toast('……送不走。');
+        var gs6 = state.ghost;
+        if (gs6.mode !== 'pinned' && gs6.mode !== 'vanish') {
+          gs6.mode = 'idle'; gs6.staggerT = 0; gs6.calmT = 0;
+          startHunt(state, ctx, ui, HUNT_TIME);
+        }
+      }
+    }
+    // 每 0.5 秒记一个快照（位置 / 侵蚀 / 鬼在哪 / 手里的东西），给 7、8 层回溯用；最多留 75 秒
+    state.histAcc = (state.histAcc || 0) + dt;
+    if (state.histAcc >= 0.5) {
+      state.histAcc = 0;
+      if (!state.hist) state.hist = [];
+      var snapItems = {};
+      for (var hik in state.items) snapItems[hik] = state.items[hik];
+      var pickTaken = [];
+      if (ctx.ents) for (var pei = 0; pei < ctx.ents.length; pei++) {
+        var pee = ctx.ents[pei];
+        if (pee && pee.id && pee.taken && pee.use && /^(relic:|recover:|root:|pick:)/.test(String(pee.use))) pickTaken.push(pee.id);
+      }
+      state.hist.push({
+        t: state.t, x: ctx.player.x, y: ctx.player.y, erosion: state.erosion, hp: state.hp, gx: state.ghost.x, gy: state.ghost.y,
+        aim: state.aim, items: snapItems, fuse: state.candleFuel, severed: state.ghost.severed || 0,
+        taken: pickTaken, relics: (state.relics || []).slice(),
+        npcs: (ctx.npcs || []).map(function (nn) { return { who: nn.who, x: nn.x, y: nn.y, dead: !!nn.dead, follow: !!nn.follow, _t: nn._t || 0, ghostKilled: !!nn.ghostKilled, inspected: !!nn.inspected }; })
+      });
+      if (state.hist.length > 150) state.hist.shift();
+    }
+
+    // 红鬼烛（停时里火也定住了，不烧）
+    if (state.candleOn && !eyeStop) {
+      state.candleFuel -= candleRate(state, ctx) * dt;
+      if (state.candleFuel <= 0) {
+        state.candleFuel = 0;
+        state.candleOn = false;
+        ui.sfx('eye_off');
+      }
+    }
+    if (state.nailFxT > 0) state.nailFxT = Math.max(0, state.nailFxT - dt);
+    if (state.candleWardT > 0) state.candleWardT = Math.max(0, state.candleWardT - dt);
+    if (state.knifeFxT > 0) state.knifeFxT = Math.max(0, state.knifeFxT - dt);
+
+    // 鬼域收拢（时间点按难度：state.escalate）——停时里也停住
+    var stage = 0;
+    var escT = state.escalate || ESCALATE;
+    if (!eyeStop) {
+      for (var i = 0; i < escT.length; i++) if ((state.t - (state.ghostT0 || 0)) >= escT[i]) stage = i + 1;
+      if (stage > state.escal) {
+        state.escal = stage;
+        ui.sfx('creak');
+        ui.shake(3, 0.5);
+        // A / S 级「翻脸」：收拢到第二阶段起它更快（S 级还会挣钉）
+        if (stage >= 2 && diffOf(state).rage && !state.flags.rageOn) {
+          state.flags.rageOn = true;
+          if (ui && ui.toast) ui.toast(state.diff === 'S' ? '它不装了。' : '它翻脸了。');
+          ui.shake(5, 0.55);
+        }
+      }
+    }
+
+    // 副本的怪毛病：广播 / 铃 / 末班车
+    var scn = sceneOf(state);
+    if (!eyeStop && scn.twist && scn.twist !== 'elevator' && scn.twist !== 'cold') {
+      state.twistT -= dt;
+      if (state.twistT <= 0) {
+        var gg = state.ghost;
+        var freeGhost = gg.mode !== 'pinned' && gg.mode !== 'trapped' && gg.mode !== 'vanish' && gg.mode !== 'hunt' && gg.mode !== 'attack';
+        if (scn.twist === 'broadcast') {
+          state.twistT = 16 + Math.random() * 8;
+          if (ui && ui.toast) ui.toast('医院的广播响了一声：「请……到……。」');
+          if (freeGhost) gg.staggerT = Math.max(gg.staggerT || 0, 1.2);
+        } else if (scn.twist === 'train') {
+          state.twistT = 22 + Math.random() * 8;
+          if (ui && ui.toast) ui.toast('隧道里灌进来一股风——末班车进站了。');
+          ui.shake(3, 0.5);
+          if (freeGhost) gg.staggerT = Math.max(gg.staggerT || 0, 0.8);
+        } else if (scn.twist === 'cough') {
+          state.twistT = 16 + Math.random() * 8;
+          if (ui && ui.toast) ui.toast('村子深处传来两声咳嗽。');
+          state.coughT = 2.4;
+        } else if (scn.twist === 'bell') {
+          state.twistT = 18 + Math.random() * 8;
+          if (ui && ui.toast) ui.toast('下课铃响了。');
+          if (freeGhost) {
+            // 它被铃声叫走了：朝远处铃响的方向挪一会儿
+            var p0 = ctx.player;
+            var ang = Math.atan2(gg.y - p0.y, gg.x - p0.x) || 0.7;
+            state.decoyX = Math.max(60, Math.min(1988, p0.x + Math.cos(ang) * 300));
+            state.decoyY = Math.max(60, Math.min(1092, p0.y + Math.sin(ang) * 300));
+            state.decoyT = 2.4;
+          }
+        }
+      }
+    }
+
+    // S 级「挣钉」：钉住满 5 秒还没扣盒，它会自己挣开（一趟一次；挣开后再钉时间 ×0.7）
+    if (!eyeStop && diffOf(state).breakPin && !state.flags.brokePin && state.ghost.mode === 'pinned' && state.flags.pinStart != null && (state.t - state.flags.pinStart) >= S_PIN_BREAK) {
+      state.flags.brokePin = true;
+      state.flags.pinWeak = true;
+      var gb = state.ghost;
+      gb.mode = 'idle'; gb.pinT = 0; gb.staggerT = 0; gb.calmT = 0;
+      state.erosion = Math.min(100, state.erosion + 8);
+      if (ui && ui.toast) ui.toast('钉子松了——它挣开了。');
+      ui.shake(5, 0.4);
+      startHunt(state, ctx, ui, 6);
+    }
+
+    if (state.erosion >= 100) {
+      if (state.musicT > 0) { state.erosion = 99; }
+      else {
+        state.erosion = 100;
+        end(state, 'revive', ui, {});
         return;
       }
     }
 
-    // 延迟结算（金牌封门）
-    if (state.endAt && state.t >= state.endAt) {
-      end(state, state.pendingEnding, ui);
-      return;
+    if (state.revealT > 0 && !eyeStop) state.revealT = Math.max(0, state.revealT - dt);
+    if (!eyeStop) {
+      omensStep(state, dt, ctx, ui);
+      if (state.ended) return;
+      if (state.cloakT > 0) {
+        // 血衣：它闻不到 / 看不见你——原地打转，不追也不打
+        state.cloakT = Math.max(0, state.cloakT - dt);
+        if (state.ghost.mode === 'hunt' || state.ghost.mode === 'attack') { state.ghost.mode = 'idle'; state.ghost.huntT = 0; state.ghost.huntLoseT = 0; }
+        if (state.ghost.mode !== 'pinned' && state.ghost.mode !== 'trapped') { state.ghost.mode = 'idle'; state.ghost.calmT = Math.max(state.ghost.calmT || 0, 0.4); }
+      } else if (state.decoyT > 0) {
+        // 铜钱：它被引去查看
+        state.decoyT = Math.max(0, state.decoyT - dt);
+        ghostLure(state, dt, ctx);
+      } else {
+        ghostStep(state, dt, ctx, ui);
+        if (state.ended) return;
+      }
+      npcStep(state, dt, ctx);
+      npcDeaths(state, dt, ctx, ui);
     }
 
-    // 敲门时间线
-    if (!state.flags.k1 && gs >= T1) {
-      state.flags.k1 = true;
-      state.knocks = 1;
-      state.phase = 1;
-      ui.onKnock(1);
-    }
-    if (!state.flags.k2 && gs >= T2) {
-      state.flags.k2 = true;
-      state.knocks = 2;
-      state.phase = 2;
-      ui.onKnock(2);
-    }
-    if (!state.flags.k3 && gs >= T3) {
-      state.flags.k3 = true;
-      state.knocks = 3;
-      state.phase = 3;
-      ui.onKnock(3);
-    }
-    if (!state.flags.res && gs >= T4) {
-      state.flags.res = true;
-      if (ctx.inClassroom()) end(state, 'survive', ui);
-      else end(state, 'alone', ui);
+    // 鬼域 / 鬼打墙（无声切换，只留一点音效）
+    var dom2 = inGhostDomain(state, ctx);
+    if (dom2 !== state.disorient) {
+      state.disorient = dom2;
+      if (dom2) ui.sfx('whisper');
     }
   }
 
-  // ---------- 第二声~第三声之间的“回头”判定 ----------
-  function facingCheck(state, dt, ctx, ui) {
-    if (state.ended || state.phase !== 2) {
-      state.exposure = Math.max(0, state.exposure - dt * 2);
-      return;
+  // ---------- 鬼眼开关 ----------
+  // 新操作：长按 Q 打开选层轮盘，松开后把鬼眼直接固定到选中的层数；点按 Q 闭眼。
+  // 下面的 setEyeHold 保留为旧的“按住逐层加深”引擎接口（旧规则测试仍会使用）。
+  function openEyeAt(state, level, ui) {
+    if (!state || state.ended) return false;
+    if (state.eyeLockT > 0) {
+      if (ui && ui.toast) ui.toast('鬼眼还在回气，再等 ' + Math.ceil(state.eyeLockT) + ' 秒。');
+      return false;
     }
-    var p = ctx.player;
-    var nearDoor = p.x > 52 * 32;              // 走廊靠门一侧
-    var facingDoor = p.face === 'right';
-    if (nearDoor && facingDoor && !state.eyeOn) {
-      state.exposure += dt;
-      if (state.exposure > 0.02 && !state.flags.faceWarn) {
-        state.flags.faceWarn = true;
-        ui.toast('它在看着你——背对它！（往左走）');
-        ui.sfx('warn');
+    var maxLv = Math.min(8, Math.max(1, state.eyeMax || 3));
+    var lv = Math.max(1, Math.min(maxLv, level | 0));
+    var sameActive = !!(state.eyeHeld && state.eyeFixed && state.eyeLevel === lv);
+    state.eyeHeld = true;
+    state.eyeFixed = true;
+    state.eyeFixedLv = lv;
+    state.eyeHoldT = 0;
+    state.eyeLevel = lv;
+    if (!sameActive) {
+      state.ctrlT = 0; state.ctrlLv = 0;
+      if (ui && ui.sfx) ui.sfx('eye_up');
+    }
+    if (lv >= 5 && !sameActive) {
+      // 和原来的规则一致：到五~八层先给 5 秒控制时间，侵蚀与鬼都停住；之后继续睁着眼才按该层扣侵蚀。
+      state.ctrlT = EYE_CTRL_T;
+      state.ctrlLv = lv;
+      if (ui && ui.flash) ui.flash('gold');
+      if (ui && ui.toast) ui.toast(['', '', '', '', '', '停时——五秒，够你动手。', '六层·送走——五秒，够你做事。', '七层·回溯——五秒，按 R 才回溯。', '八层·大回溯——五秒，按 R 才回溯。'][lv] || '时间停住了。');
+    }
+    return true;
+  }
+
+  // ===== 鬼眼叠加（游戏里按住 Q 用）=====
+  // 开始叠：闭着就睁开第一只；已经睁着（松手锁住过）就接着往上叠（eyeHoldT 接到当前重数的阈值上）。
+  function eyeStackStart(state, ui) {
+    if (!state || state.ended) return false;
+    if (state.eyeLockT > 0) {
+      if (ui && ui.toast) ui.toast('鬼眼还在回气，再等 ' + Math.ceil(state.eyeLockT) + ' 秒。');
+      return false;
+    }
+    if (state.eyeHeld && state.eyeLevel >= 1) {
+      if (state.eyeFixed) {
+        state.eyeFixed = false; state.eyeFixedLv = 0;
+        state.eyeHoldT = state.eyeLevel >= 8 ? LEVEL8_T : state.eyeLevel >= 7 ? LEVEL7_T : state.eyeLevel >= 6 ? LEVEL6_T : state.eyeLevel >= 5 ? LEVEL5_T : state.eyeLevel >= 4 ? LEVEL4_T : state.eyeLevel >= 3 ? LEVEL3_T : state.eyeLevel >= 2 ? LEVEL2_T : 0;
       }
-      if (state.exposure > 0.45) {
-        end(state, 'turn', ui);
-      }
+      return true;
+    }
+    if (state.eyeHeld) return true;
+    state.eyeHeld = true; state.eyeFixed = false; state.eyeFixedLv = 0;
+    state.eyeHoldT = 0; state.eyeLevel = 1;
+    if (ui && ui.sfx) ui.sfx('eye_on');
+    return true;
+  }
+  // 松手：停在当前叠出来的重数（眼睛还睁着，继续按这一重的速度扣侵蚀）；要继续叠再按住 Q，要全闭点按 Q。
+  function eyeStackStop(state, ui) {
+    if (!state || state.ended) return;
+    if (!state.eyeHeld || state.eyeLevel < 1) return;
+    state.eyeFixed = true; state.eyeFixedLv = state.eyeLevel;
+  }
+
+  function closeEye(state, ui) {
+    if (!state || state.ended) return;
+    if (!state.eyeHeld && state.eyeLevel <= 0) return;
+    state.eyeHeld = false;
+    state.eyeFixed = false;
+    state.eyeFixedLv = 0;
+    state.eyeHoldT = 0;
+    state.eyeLevel = 0;
+    state.ctrlT = 0;
+    state.ctrlLv = 0;
+    if (ui && ui.sfx) ui.sfx('eye_off');
+  }
+
+  function setEyeHold(state, held, ui) {
+    if (state.ended) return;
+    if (held && state.eyeLockT > 0) return;      // 用了七 / 八层回溯之后：鬼眼要先闭一会儿才能再睁
+    if (state.eyeHeld === held) return;
+    state.eyeHeld = held;
+    state.eyeFixed = false; state.eyeFixedLv = 0;
+    if (held) {
+      state.eyeHoldT = 0;
+      state.eyeLevel = 1;
+      if (ui && ui.sfx) ui.sfx('eye_on');
     } else {
-      state.exposure = Math.max(0, state.exposure - dt * 2);
+      state.eyeHoldT = 0;
+      state.eyeLevel = 0;
+      if (ui && ui.sfx) ui.sfx('eye_off');
     }
   }
 
-  // ---------- 交互 ----------
+  // ---------- 道具 ----------
+  // 老旧柴刀：可重复使用；持刀时能看见鬼的“媒介”，劈中媒介＝肢解厉鬼（削弱它），代价是九成血反噬。
+  function knifeSwing(state, ctx, ui) {
+    var p = ctx.player, g = state.ghost, kind = state.ghostKind;
+    state.knifeSwingT = state.knifeSwingDur || 0.42;
+    state.knifeCd = 0.46;
+    state.knifeSwingSeq = (state.knifeSwingSeq || 0) + 1;
+    if (ui && ui.sfx) ui.sfx('knife_swing');
+    var f = facing(state, ctx);
+    if (g.mode === 'vanish') { if (ui && ui.toast) ui.toast('……刀从影子里穿了过去。'); return; }
+    if (f.d > 108 || f.cos < 0.12) {
+      if (ui && ui.toast) ui.toast(f.d > 108 ? '太远了——够不到它的媒介。' : '刀锋落空——朝它的媒介劈。');
+      return;
+    }
+    if ((g.severed || 0) >= 3) { if (ui && ui.toast) ui.toast('它的媒介已经碎成三截，再砍只剩空壳。'); return; }
+    g.severed = (g.severed || 0) + 1;
+    state.flags.knife = (state.flags.knife || 0) + 1;
+    g.staggerT = Math.max(g.staggerT || 0, 4.5);
+    if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; g.preWarned = false; }
+    state.knifeFxT = 0.62; state.knifeFx = { x: g.x, y: g.y, cut: g.severed, kind: kind };
+    state.knifeHitSeq = (state.knifeHitSeq || 0) + 1;
+    state.lastKnifeHit = { seq: state.knifeHitSeq, kind: kind, x: g.x, y: g.y, cut: g.severed, px: p.x, py: p.y, t: state.t };
+    // 反噬：扣最大生命的九成。鬼瓷可分担 65%；八音盒锁住不死；替死娃娃在 end() 里替死。
+    var dmg = (state.maxHp || 100) * 0.9, porcelainHit = false, musicSaved = false;
+    if (state.items && state.items.porcelain > 0) { state.items.porcelain--; dmg *= 0.35; porcelainHit = true; }
+    state.hp = (state.hp === undefined ? 100 : state.hp) - dmg;
+    if (state.musicT > 0) { musicSaved = true; state.hp = Math.max(1, state.hp); }
+    if (ui) {
+      if (ui.sfx) { ui.sfx('knife_cut'); ui.sfx('knife_backlash'); if (porcelainHit) ui.sfx('item_porcelain'); }
+      ui.shake(8, 0.55); ui.flash('blood');
+    }
+    if (state.hp <= 0) { state.hp = 0; end(state, 'devoured', ui, { cause: 'knife' }); return; }
+    var learned = false;
+    if (state.flags.knife >= 2 && !state.understood) { learnGhost(state, ctx, ui); learned = true; }
+    if (ui && ui.toast) {
+      var msg = '柴刀斩中媒介（' + g.severed + '/3），目标灵异被肢解削弱。';
+      if (porcelainHit) msg += '怀中鬼瓷裂开，分担了大半反噬。';
+      else if (musicSaved) msg += '八音盒的旋律死死吊住了你的命。';
+      else msg += '等价反噬带走了你九成生命。';
+      if (learned) msg += '同时你已看透它的杀人规律。';
+      ui.toast(msg);
+    }
+  }
+
+  function useItem(state, slot, ctx, ui) {
+    if (state.ended) return;
+    var p = ctx.player, g = state.ghost;
+    var f = facing(state, ctx);
+    var kind = state.ghostKind;
+    if (slot !== 11 && state.knifeEquipped) state.knifeEquipped = false;
+
+    if (slot === 1) { // 红鬼烛：点着 / 按一下吹灭（没烧完还能再点） / 烧完了自动换下一根
+      if (state.candleOn) {          // 熄灭：把火吹灭，剩下的烛身留着
+        state.candleOn = false;
+        ui.sfx('candle_out');
+        return;
+      }
+      if (state.candleFuel <= 0) {   // 手里那根烧完了：从备用里拿一根新的
+        if (state.items.candle <= 0) return;
+        state.items.candle--;
+        state.candleFuel = 1;
+      }
+      state.candleOn = true;
+      state.flags.candleBlock = false;
+      ui.sfx('ignite'); ui.flash('gold'); ui.shake(2, 0.2);
+      if (g.mode === 'attack') {
+        g.staggerT = 1.1;
+        if (kind === 'ying') g.mode = 'stalk'; else { g.mode = 'idle'; g.cryOn = false; g.cryR = 0; g.cryT = 0; g.knockOn = false; g.knockT = 0; g.watchT = 0; }
+        state.flags.candleBlock = true;
+        ui.sfx('ward');
+      }
+      return;
+    }
+
+    if (slot === 2) { // 棺材钉：睁着鬼眼 → 贴近 96px → 根断了才钉得进
+      if (state.items.nail <= 0) return;
+      if (g.mode === 'pinned') return;
+      if (g.mode === 'vanish') return;
+      if (state.eyeLevel < 1) { ui.toast('……扎了个空。'); return; }
+      if (f.d > NAIL_RANGE) { ui.toast('太远了。'); return; }
+      if (kind === 'ku' && g.cryOn) { ui.toast('……钉不进去。'); return; }
+      // 没看懂它的规矩之前钉不住它：钉子像扎进一团雾里（不消耗）
+      if (!state.understood) { ui.toast('……看不透它，钉不进去。'); return; }
+      // 它动得飞快的时候钉子扎不进：得先把它定住 / 镇僵 / 被鬼眼看死（哭坟鬼不哭的那一刻是窗口）
+      var nailWin = (g.staggerT || 0) >= 0.3 || g.mode === 'trapped' || (g.trapT || 0) > 0 || state.eyeLevel >= 5;
+      if (kind === 'ku') nailWin = !g.cryOn;
+      if (!nailWin) { ui.toast('钉不进去——它动得太快。先把它定住（鬼域定身 / 镇魂符 / 烛火燎退 / 看懂规矩那一僵 / 五层停时）再钉。'); return; }
+      state.items.nail--;
+      g.mode = 'pinned'; g.pinT = PIN_TIME * diffOf(state).pin * (state.flags.pinWeak ? 0.7 : 1) / ghostHard(state, kind); g.watchedT = 0; g.patOn = false; g.callOn = false; g.coughOn = false; g.coughT = 0; g.freeT = 0; g.trapT = 0;
+      state.flags.pinStart = state.t;
+      g.cryOn = false; g.cryR = 0; g.ropes = [];
+      g.knockOn = false; g.knockT = 0; g.watchT = 0;
+      state.nailFxT = 0.55;
+      state.nailFx = { x: g.x, y: g.y, ang: Math.atan2(g.y - p.y, g.x - p.x) };
+      ui.sfx('stab'); ui.shake(5, 0.35); ui.flash('white');
+      return;
+    }
+
+    if (slot === 4) { // 鬼镜：照一下——镜子里看清它（看懂它的规矩）、无视距离看见它 8 秒，它被照得愣 1.5 秒
+      if (state.items.mirror <= 0) return;
+      state.items.mirror--;
+      state.revealT = 8;
+      if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
+      g.staggerT = Math.max(g.staggerT || 0, 1.5);
+      learnGhost(state, ctx, ui);
+      ui.sfx('mirror'); ui.flash('white');
+      return;
+    }
+    if (slot === 5) { // 血衣：披上 9 秒——它闻不到 / 看不见你
+      if (state.items.cloak <= 0) return;
+      state.items.cloak--;
+      state.cloakT = 9;
+      if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
+      g.calmT = 2;
+      ui.sfx('item_cloak'); ui.flash('gold');
+      if (ui.toast) ui.toast('披上血衣，阴冷气息暂时遮蔽了活人特征（9 秒）。');
+      return;
+    }
+    if (slot === 6) { // 铜钱：朝面前扔出去——它会被引过去看 6 秒
+      if (state.items.coin <= 0) return;
+      state.items.coin--;
+      state.decoyT = 6;
+      state.decoyX = p.x + Math.cos(state.aim) * 150;
+      state.decoyY = p.y + Math.sin(state.aim) * 150;
+      if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
+      ui.sfx('item_coin'); ui.shake(1.5, 0.2);
+      if (ui.toast) ui.toast('古铜钱掷向前方，清脆响声引走了厉鬼（6 秒）。');
+      return;
+    }
+    if (slot === 7) { // 人皮纸：读一行字——直接看懂它的规矩（它愣 2 秒、侵蚀退一点）
+      if (state.items.skin <= 0) return;
+      state.items.skin--;
+      var hadKnown = state.understood;
+      learnGhost(state, ctx, ui);
+      state.domainOpen = false;
+      var gs7 = state.ghost;
+      if (gs7.mode !== 'pinned' && gs7.mode !== 'trapped' && gs7.mode !== 'vanish') gs7.staggerT = Math.max(gs7.staggerT || 0, 2.0);
+      if (gs7.mode === 'hunt' || gs7.mode === 'attack') { gs7.mode = 'idle'; gs7.huntT = 0; gs7.huntLoseT = 0; }
+      state.erosion = Math.max(MIN_EROSION, state.erosion - 12);
+      ui.flash('gold'); ui.sfx('item_skin'); ui.shake(3, 0.3);
+      if (ui.toast) ui.toast(hadKnown ? '人皮纸上的墨迹淡去了。' : '人皮纸渗出一行歪斜字迹，你摸清了它的杀人规律。');
+      return;
+    }
+    if (slot === 8) { // 镇魂符：睁着鬼眼、贴近 70px 贴在它身上 → 定住 4.5 秒（能上去钉 / 扣盒）
+      if (state.items.charm <= 0) return;
+      if (state.eyeLevel < 1) { ui.toast('未开鬼眼，符纸贴了个空。'); return; }
+      if (f.d > 70) { ui.toast('距离太远，贴不上。'); return; }
+      if (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish') { ui.toast('当前状态无法贴符。'); return; }
+      state.items.charm--;
+      g.staggerT = Math.max(g.staggerT || 0, 4.5);
+      if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
+      state.charmFxT = 0.7; state.charmFx = { x: g.x, y: g.y };
+      ui.sfx('item_charm'); ui.flash('gold'); ui.shake(3, 0.3);
+      if (ui.toast) ui.toast('镇魂符贴实，厉鬼行动停滞 4.5 秒。');
+      return;
+    }
+    if (slot === 9) { // 引魂香：插在面前 110px——烟把鬼引过去 14 秒，这期间它不追你
+      if (state.items.incense <= 0) return;
+      state.items.incense--;
+      state.decoyT = 14;
+      state.decoyX = Math.max(40, Math.min(2008, p.x + Math.cos(state.aim) * 110));
+      state.decoyY = Math.max(40, Math.min(1112, p.y + Math.sin(state.aim) * 110));
+      if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
+      ui.sfx('item_incense'); ui.flash('gold');
+      if (ui.toast) ui.toast('引魂香燃起青烟，厉鬼被吸引至前方（14 秒）。');
+      return;
+    }
+    if (slot === 12) { // 八音盒：35 秒内不会死、侵蚀锁 99%、硬开到 6 层；曲子放完会索命（通关 / 7·8 层重启 / 替死娃娃化解）
+      if (state.items.music <= 0) return;
+      state.items.music--;
+      state.musicT = 35;
+      state.flags.rewound = false;              // 每次开曲独立计算；上一次回溯化解不了这一次
+      if (ui.toast) ui.toast('八音盒打开了，诡异的旋律替你吊住了性命（35 秒，曲终索命）。');
+      ui.sfx('item_musicbox'); ui.flash('gold');
+      return;
+    }
+    if (slot === 13) { // 鬼瓷：被动挡伤，不用按
+      if (ui.toast) ui.toast(state.items.porcelain > 0 ? '鬼瓷随身携带，受到袭击或反噬时自动开裂分担伤害。' : '身上没有鬼瓷。');
+      return;
+    }
+    if (slot === 10) { // 白鬼烛：黑火苗——把全场厉鬼都引过来、逼它们现形（12 秒）
+      if (state.items.white <= 0) return;
+      state.items.white--;
+      state.revealT = Math.max(state.revealT || 0, 12);
+      state.decoyT = 6; state.decoyX = p.x; state.decoyY = p.y;
+      if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
+      ui.sfx('item_white_candle'); ui.flash('gold'); if (ui.toast) ui.toast('白鬼烛点燃，漆黑火苗正在吸引周围所有厉鬼现形（12 秒）。');
+      return;
+    }
+    if (slot === 11) { // 老旧柴刀：可重复使用。按一次握刀（看见并锁定鬼的媒介），再按 / 左键挥刀；劈中媒介肢解鬼、自身反噬 90% 血
+      if (state.items.knife <= 0) { if (ui && ui.toast) ui.toast('身上没有老旧柴刀。'); return; }
+      if (!state.knifeEquipped) {
+        state.knifeEquipped = true;
+        state.knifeSwingT = 0; state.knifeCd = 0;
+        if (ui && ui.sfx) ui.sfx('knife_draw');
+        if (ui && ui.toast) ui.toast('握紧老旧柴刀，已能窥见厉鬼媒介。左键挥刀，反噬极重。');
+        return;
+      }
+      if (state.knifeCd > 0) return;
+      knifeSwing(state, ctx, ui);
+      return;
+    }
+    if (slot === 3) { // 黄金盒：只扣得下被钉住 / 被鬼域定死的鬼，而且要按住 0.75 秒（期间它挣开就白扣）
+      if (state.items.box <= 0) return;
+      if (state.boxCharge > 0) return;
+      if (g.mode === 'pinned' && f.d < BOX_RANGE) {
+        state.boxCharge = BOX_HOLD; state.boxBy = 'nail';
+        if (ui.toast) ui.toast('黄金盒正在合盖封锁，按住别松手。');
+        ui.sfx('box_hold');
+        return;
+      }
+      if (g.mode === 'trapped' && f.d <= EYE_LEVELS[3].radius + 12) {
+        state.boxCharge = BOX_HOLD; state.boxBy = 'domain';
+        if (ui.toast) ui.toast('黄金盒正在合盖封锁，按住别松手。');
+        ui.sfx('box_hold');
+        return;
+      }
+      if (g.mode === 'pinned' || g.mode === 'trapped') { ui.toast('距离太远，贴近后按住扣盒。'); return; }
+      ui.toast('盖不住。必须先用棺材钉钉死或鬼域定身才能装盒。');
+      return;
+    }
+  }
+
+  // ---------- 拾取 / 阅读 / 说话 ----------
   function interact(state, ent, ctx, ui) {
     if (state.ended || !ent || !ent.use) return;
-    switch (ent.use) {
-
-      // ===== 教室 =====
-      case 'blackboard':
-        addClue(state, 'c_chalk', ui);
-        modal(ui, '黑板', [
-          '你抹开黑板擦压住的那层灰。几个歪斜的粉笔字露出来：',
-          '「别应声。」',
-          '下面还有一行，被擦掉了一半：「……三下之后，门就开了。」'
-        ]);
-        break;
-
-      case 'podium':
-        modal(ui, '讲台', [
-          '讲台抽屉里只有半截粉笔和一张皱巴巴的课程表。',
-          '10 月 12 日，晚自习，21:30 结束。'
-        ]);
-        break;
-
-      case 'npc_zhang':
-        addClue(state, 'c_npc_zhang', ui);
-        modal(ui, '张伟', [
-          '「你也听到了吧？」张伟压低声音，「我奶奶以前讲过这栋楼的事。」',
-          '「三层尽头那扇门没有编号。晚上九点四十，它会敲门，每晚三下。」',
-          '「敲门的时候，别应声，别回头，别开门。还有——」他顿了顿，「把门顶住。它敲不满三下，就走了。」',
-          '「对了，那扇门是从四楼搬下来的。门框上原本嵌着一块金子的东西，后来被人撬走了。要是能找回来嵌回去……」'
-        ]);
-        break;
-
-      case 'npc_zhou':
-        addClue(state, 'c_npc_zhou', ui);
-        modal(ui, '周晓', [
-          '「值班老师把楼梯门的锁换了，说 21:45 才会上来巡查。」',
-          '她看了一眼走廊的方向：「刚才……走廊的灯是不是闪了一下？」'
-        ]);
-        break;
-
-      case 'desk_pick':
-        if (state.carrying) { ui.toast('你手里已经抱着一张课桌了。'); break; }
-        state.carrying = 'desk';
-        ent.taken = true;
-        ui.sfx('step2');
-        ui.toast('你抱起一张课桌——走得更慢了。把它搬到走廊尽头那扇门前（对着门按 E）。');
-        break;
-
-      // ===== 办公室 =====
-      case 'log':
-        addClue(state, 'c_log', ui);
-        modal(ui, '校工值班日志', [
-          '摊开的值班日志上，有一页被翻得很旧：',
-          '「10 月 12 日。三层尽头的门没有编号，是早年间从四楼拆下来的。每晚 21:40 它会响，每晚三下。敲满三下，门就开了。」',
-          '「门框上原本嵌着一块金质奖牌，后来被撬走了。要是还在，钉回去，门就敲不满三下。」'
-        ]);
-        break;
-
-      case 'schedule':
-        addClue(state, 'c_schedule', ui);
-        modal(ui, '值班表', [
-          '墙上贴着一张打印的值班表：',
-          '「21:30 锁闭三层楼梯间铁门。」',
-          '「21:45 巡查三层教学楼。」',
-          '所以在那之前，楼梯间是出不去的。'
-        ]);
-        break;
-
-      case 'cabinet':
-        if (!state.items.gold) {
-          state.items.gold = true;
-          ui.sfx('seal');
-          modal(ui, '文件柜', [
-            '最底下的抽屉卡了一下，然后开了。',
-            '里面躺着一枚沉甸甸的奖牌，背面刻着：大昌市第七中学 · 校长奖。',
-            '你掂了掂。是真金。'
-          ]);
-          ui.toast('获得：黄金奖牌');
-        } else {
-          modal(ui, '文件柜', ['柜子里只剩一摞受潮的试卷。', '没有别的东西了。']);
-        }
-        break;
-
-      case 'cooler':
-        modal(ui, '饮水机', [
-          '水桶早就空了。',
-          '出水口下面压着一小滩暗色的水渍，一直流到门边。'
-        ]);
-        break;
-
-      // ===== 厕所 =====
-      case 'mirror':
-        addClue(state, 'c_mirror', ui);
-        modal(ui, '镜子', [
-          '洗手台上方的镜子里，映着走廊。镜面里的走廊尽头，那扇门是反着开的。',
-          '镜子右下角，有人用指尖蘸着暗红色的东西写了一行字：',
-          '「它敲门的时候，别照门缝。」'
-        ]);
-        break;
-
-      case 'sink':
-        ui.toast('水龙头拧不紧，一滴，一滴。');
-        break;
-
-      case 'stall':
-        modal(ui, '隔间', ['隔间里很黑。', '没有人。']);
-        break;
-
-      // ===== 走廊 =====
-      case 'notice':
-        addClue(state, 'c_notice', ui);
-        modal(ui, '布告栏', [
-          '一张寻人启事被图钉钉在最上面：',
-          '「张强、刘洋，男，高二（3）班，10 月 12 日晚 21:41—21:44 间于教学楼三层失踪。」',
-          '「次日于三层走廊尽头发现遗体，头颅呈 180° 反转。」',
-          '备注栏有一行小字：两名学生失踪时，均独自一人。'
-        ]);
-        break;
-
-      case 'hydrant':
-        modal(ui, '消防栓', [
-          '玻璃后面的水带已经干了。',
-          '玻璃上映着走廊尽头的门。你不想多看。'
-        ]);
-        break;
-
-      case 'lswitch':
-        ui.sfx('click');
-        modal(ui, '灯开关', [
-          '你按了一下开关。',
-          '开关纹丝不动，像被什么东西从里面黏住了。'
-        ]);
-        break;
-
-      case 'gate':
-        modal(ui, '楼梯间铁门', [
-          '铁门上挂着一把崭新的挂锁。',
-          '值班老师 21:45 才会上来开门。'
-        ]);
-        break;
-
-      case 'door':
-        useDoor(state, ui);
-        break;
-
-      default:
-        break;
+    if (ent.dead && String(ent.use).indexOf('look:') !== 0) return;   // 倒下的人还能看一眼（尸检）
+    var u = ent.use;
+    if (u.indexOf('pick:') === 0) {
+      var id = u.slice(5);
+      if (!(id in state.items)) return;
+      state.items[id]++;
+      ent.taken = true;
+      var names = { candle: '红鬼烛', nail: '棺材钉', box: '黄金盒' };
+      ui.sfx('blip');
+      ui.toast('拿到：' + names[id]);
+      return;
     }
-  }
-
-  // ---------- 无编号的门：所有分支都在这里 ----------
-  function useDoor(state, ui) {
-    if (state.ended) return;
-
-    // 第二声 ~ 第三声（危险窗口）
-    if (state.phase === 2) {
-      if (state.eyeOn) {
-        state.eye += 15;
-        state.sanity = Math.max(0, state.sanity - 10);
-        end(state, 'seal_eye', ui);
-        return;
+    if (u.indexOf('note:') === 0) {
+      var nid = u.slice(5);
+      var n = NOTES[nid];
+      if (!n) return;
+      state.notes[nid] = true;
+      ui.modal(n.name, [n.text], '按 E / Enter 关闭（时间已暂停）');
+      if (!state.understood) gainInsight(state, ctx, ui, 1, '这一页上记的事');
+      return;
+    }
+    if (u.indexOf('elev:') === 0) {
+      // 小区的电梯：按一下，直接到另一头那部电梯口
+      var side = u.slice(5) === '0' ? 'elev:1' : 'elev:0';
+      var target = null, list = ctx.ents || [];
+      for (var ei = 0; ei < list.length; ei++) if (list[ei] && list[ei].use === side && !list[ei].dead) { target = list[ei]; break; }
+      if (!target) return;
+      var px2 = target.x, py2 = target.y + 34;
+      if (ctx.blocked(px2, py2, 7)) py2 = target.y - 34;
+      if (ctx.blocked(px2, py2, 7)) { px2 = target.x + 34; py2 = target.y; }
+      if (ctx.blocked(px2, py2, 7)) { px2 = target.x - 34; py2 = target.y; }
+      ctx.player.x = px2; ctx.player.y = py2;
+      ui.sfx('blip'); ui.toast('电梯到了——门开在另一头。');
+      return;
+    }
+    if (u.indexOf('fuse:') === 0) {
+      // 第二只鬼：把手按上去 → 两只鬼死机融合 → 鬼眼往前顶开一档（每趟只此一次；存进档案后长期有效）
+      if (ent.taken) return;
+      ent.taken = true;
+      if (state.eyeMax < 8) {
+        var oldMax = state.eyeMax;
+        state.eyeMax = Math.min(8, state.eyeMax + 1);
+        state.fused = state.eyeMax >= 4;
+        var tierNames = ['', '一', '二', '三', '四', '五', '六', '七', '八'];
+        var gainLines = ['它很快就凉了。', '左眼里那两只鬼互相掐住了——谁也动不了，这叫死机。'];
+        gainLines.push('鬼眼往前顶开一档：从' + (tierNames[oldMax] || oldMax) + '档到' + (tierNames[state.eyeMax] || state.eyeMax) + '档。');
+        if (state.eyeMax >= 4) gainLines.push('睁眼侵蚀减半；再攒功勋，一步步把它推到第八层。');
+        else gainLines.push('还没到四档死机——继续做副本攒功勋，把鬼眼一层层解开。');
+        ui.modal(ent.name || '一团蜷着的鬼影', gainLines, '按 E / Enter 关闭');
+        ui.sfx('eye_on'); ui.shake(3, 0.4); ui.flash('gold');
+      } else {
+        state.erosion = Math.max(5, state.erosion - 12);
+        ui.modal(ent.name || '一团蜷着的鬼影', ['左眼里的两只东西又咬了一口。', '侵蚀退回去一点。'], '按 E / Enter 关闭');
+        ui.sfx('blip');
       }
-      if (state.flashlight) { end(state, 'flashlight', ui); return; }
-      end(state, 'open_door', ui);
       return;
     }
-    if (state.phase >= 3) {
-      ui.toast('门轴正在转动——太晚了。');
+    if (u.indexOf('relic:') === 0) {
+      // 灵异残物：捡走 → 入图鉴（存档），顺手压一点侵蚀
+      if (ent.taken) return;
+      ent.taken = true;
+      var rnm = ent.name || '灵异残物';
+      if (state.relics.indexOf(rnm) < 0) state.relics.push(rnm);
+      state.erosion = Math.max(5, state.erosion - 8);
+      ui.sfx('blip');
+      ui.toast('拿到：' + rnm);
       return;
     }
-
-    // 平静期 / 第一声之后
-    if (state.carrying === 'desk') {
-      state.carrying = null;
-      state.doorBlocked = true;
-      ui.sfx('thud');
-      ui.shake(2, 0.25);
-      modal(ui, '无编号的门', [
-        '你把课桌斜着顶在门板后面。',
-        '门后安静了一瞬，像是在听。'
-      ]);
+    if (u.indexOf('recover:') === 0 || u.indexOf('root:') === 0) {
+      // 现场多出来的那件灵异物品：拿走
+      if (ent.taken) return;
+      var rname = ent.name || '一件东西';
+      var rlook = '看不出是什么。';
+      for (var ri = 0; ri < RECOVER_ITEMS.length; ri++) if (RECOVER_ITEMS[ri].name === rname) { rlook = RECOVER_ITEMS[ri].look; break; }
+      ent.taken = true;
+      if (state.relics.indexOf(rname) < 0) state.relics.push(rname);
+      state.domainOpen = false;
+      var rg = state.ghost;
+      if (rg.mode !== 'pinned' && rg.mode !== 'trapped' && rg.mode !== 'vanish') {
+        rg.staggerT = Math.max(rg.staggerT || 0, 1.2);
+        if (rg.mode === 'hunt') { rg.mode = 'idle'; rg.huntT = 0; rg.huntLoseT = 0; rg.calmT = 1.2; }
+      }
+      ui.modal(rname, [rlook, '你把它拿在手里。它凉得不正常。'], '按 E / Enter 关闭');
+      ui.sfx('whisper'); ui.shake(3, 0.4);
+      // 回收单：东西一拿走，这栋楼过一会儿就静下来了
+      if (state.mission === 'recover' || state.mission === 'rootOnly') state.flags.rootDoneT = 1.6;
       return;
     }
-    if (state.doorBlocked && state.items.gold && !state.goldUsed) {
-      state.goldUsed = true;
-      state.sealed = true;
-      ui.sfx('seal');
-      ui.flash('gold');
-      modal(ui, '无编号的门', [
-        '你把金牌按进门框下沿的凹槽——正正好好，像是它本来就该在那里。',
-        '金牌嵌进去的一瞬间，门后传来细碎的刮擦声，像是有什么东西在往后退。',
-        '你退后两步，背对着那扇门。'
-      ]);
-      state.pendingEnding = 'seal_gold';
-      state.endAt = state.t + 1.6;
+    if (u.indexOf('look:') === 0) {
+      // 已经倒下的人：只能看看，问不出话了
+      var lw = u.slice(5);
+      var lb = null, planD = state.npcPlan && state.npcPlan.dead;
+      if (planD) for (var dd = 0; dd < planD.length; dd++) if (planD[dd].who === lw) lb = planD[dd];
+      var lp = NPCS[lw];
+      var lname = (lb && lb.name) || (lp && lp.name) || ent.name || '不认识的人';
+      var lline = ent.clue || (lb && lb.line) || CORPSE_LINES[0];
+      var exLines = [];
+      if (ent.ghostKilled && ent.clue && !ent.inspected) {
+        ent.inspected = true;
+        state.clues = (state.clues || 0) + 1;
+        if (!state.clueList) state.clueList = [];
+        state.clueList.push(lline);
+        exLines.push('（尸体上的痕迹你记下了。这是第 ' + state.clues + ' 处。按 Tab 打开档案可以在「推演」里对一遍。）');
+        if (!state.understood) { var learnedNow = gainInsight(state, ctx, ui, 1, '这一处痕迹对上了'); if (learnedNow) exLines.push('（痕迹对上了——你看透了它的规矩。）'); }
+      }
+      ui.modal(lname, [lline].concat(exLines), '按 E / Enter 关闭（时间已暂停）');
       return;
     }
-    if (state.doorBlocked && !state.items.gold) {
-      modal(ui, '无编号的门', [
-        '门被课桌顶住了。你低头看了看门框下沿——那里有一道浅浅的长方形凹痕，像是原本嵌着什么金子的东西。',
-        '（还差一块能嵌进去的东西。）'
-      ]);
-      return;
+    if (u.indexOf('talk:') === 0) {
+      // 普通人：只会讲自己那点话。不知道就是不知道——不会给你任何“规则提示”
+      var who = u.slice(5);
+      var npc = NPCS[who];
+      if (!npc) return;
+      if (!ent.dead) {
+        ent.follow = true;                  // 说上话之后，他会跟着你走（想带人出去就带上他）
+        ent.talked = (ent.talked || 0) + 1;
+        ent.bark = null;
+        ent.barkT = 0;
+      }
+      var tlines = (ent.talked > 1 && npc.lines2) ? npc.lines2 : npc.lines;
+      ui.modal(npc.name, tlines, '按 E / Enter 关闭（时间已暂停）');
     }
-    if (state.eyeOn && !state.clues.c_door) {
-      addClue(state, 'c_door', ui);
-      modal(ui, '无编号的门（鬼眼）', [
-        '左眼看到的东西比肉眼多。',
-        '门框下沿有一道金色的旧痕，形状像一块奖牌。',
-        '门板背面，有五个发暗的指印。'
-      ]);
-      return;
-    }
-    if (state.phase === 1) {
-      modal(ui, '无编号的门', [
-        '第一声已经响过了。',
-        '门后安静得过分。你隐约觉得，第二声响起之前，不该碰这扇门。'
-      ]);
-      return;
-    }
-    modal(ui, '无编号的门', [
-      '一扇没有编号的门，锁着。',
-      '门板上有很多细细的划痕，都是从里面抓出来的。'
-    ]);
   }
 
-  // ---------- 玩家动作 ----------
-  function respond(state, ui) {
+  // ---------- 撕开鬼域（逃生） ----------
+  function tearTick(state, dt, ctx, ui, holdingE) {
     if (state.ended) return;
-    if (state.flags.k1 && !state.flags.res) {
-      end(state, 'answer', ui);
-      return;
+    if (holdingE && state.eyeLevel >= 1 && ctx.nearExit()) {
+      state.tear += dt;
+      if (state.tear >= TEAR_TIME) {
+        state.tear = 0;
+        state.erosion += TEAR_COST;
+        if (guardErosionDeath(state, 'revive', ui, {})) return;
+        // 数一数：跟着你、还活着、就在门口附近的活人（带人这一单要看这个）
+        var rescued = 0, nl = ctx.npcs || [];
+        var pl = ctx.player;
+        for (var ri2 = 0; ri2 < nl.length; ri2++) {
+          var nn = nl[ri2];
+          if (!nn.dead && nn.follow && dist(nn.x, nn.y, pl.x, pl.y) < 320) rescued++;
+        }
+        end(state, 'escape', ui, { rescued: rescued });
+      }
+    } else {
+      state.tear = Math.max(0, state.tear - dt * 1.6);
     }
-    ui.sfx('blip');
-    ui.toast('你喊了一声。走廊里只有回音。');
   }
 
-  function toggleEye(state, ui) {
-    if (state.ended) return;
-    state.eyeOn = !state.eyeOn;
-    ui.sfx(state.eyeOn ? 'eye_on' : 'eye_off');
-    ui.toast(state.eyeOn
-      ? '左眼发烫——走廊里的东西变清楚了。（鬼眼复苏在涨，理智在掉）'
-      : '左眼慢慢冷了下来。');
+  function countNotes(state) {
+    var n = 0;
+    for (var k in state.notes) if (state.notes[k]) n++;
+    return n;
   }
-
-  function toggleFlash(state, ui) {
-    if (state.ended) return;
-    state.flashlight = !state.flashlight;
-    ui.sfx('click');
-  }
-
   return {
-    SEC: SEC, T1: T1, T2: T2, T3: T3, T4: T4,
-    CLUES: CLUES, CLUE_ORDER: CLUE_ORDER,
-    ENDINGS: ENDINGS, ENDING_ORDER: ENDING_ORDER,
-    newState: newState,
-    clock: clock,
-    inferredRules: inferredRules,
-    tick: tick,
-    facingCheck: facingCheck,
-    interact: interact,
-    useDoor: useDoor,
-    respond: respond,
-    toggleEye: toggleEye,
-    toggleFlash: toggleFlash
+    EYE_LEVELS: EYE_LEVELS, LEVEL2_T: LEVEL2_T, LEVEL3_T: LEVEL3_T,
+    REGEN: REGEN, HIT_DMG: HIT_DMG, WATCH_LIMIT: WATCH_LIMIT,
+    PIN_TIME: PIN_TIME, CANDLE_R: CANDLE_R, CANDLE_SECONDS: CANDLE_SECONDS, CANDLE_BASE: CANDLE_BASE, CANDLE_ATTACK: CANDLE_ATTACK,
+    BOX_HOLD: BOX_HOLD, INSIGHT_NEED: INSIGHT_NEED,
+    DISOR_R: DISOR_R, CRY_MAX: CRY_MAX, CRY_CYCLE: CRY_CYCLE, CRY_IDLE: CRY_IDLE,
+    candleActive: candleActive, candleRate: candleRate, inGhostDomain: inGhostDomain,
+    TEAR_TIME: TEAR_TIME, TEAR_COST: TEAR_COST, GRADE_S: GRADE_S, GRADE_A: GRADE_A,
+    NOTE_ORDER: NOTE_ORDER, NOTES: NOTES, SKIN: SKIN,
+    GHOST_KINDS: GHOST_KINDS, GHOSTS: GHOSTS, GHOST_DOMAINS: GHOST_DOMAINS, MANIFESTS: MANIFESTS,
+    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeDrain: eyeDrain, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE,
+    RECOVER_ITEMS: RECOVER_ITEMS, ROOTS: RECOVER_ITEMS, learnGhost: learnGhost, gainInsight: gainInsight, DEATH_CLUES: DEATH_CLUES, ghostHard: ghostHard, candleWard: candleWard, RELICS: RELICS, TASK_INFO: TASK_INFO, MISSIONS: MISSIONS, GHOST_SIGN: GHOST_SIGN, makeTask: makeTask, makeTasks: makeTasks, TASK_VERSION: TASK_VERSION,
+    SCENES: SCENES, SCENE_LIST: SCENE_LIST, sceneOf: sceneOf, pickScene: pickScene, BRIEF_LINES: BRIEF_LINES, pickGhost: pickGhost, MUT_INFO: MUT_INFO, pickMut: pickMut,
+    rewardFor: rewardFor, makeEnv: makeEnv, briefFor: briefFor,
+    LEVEL4_T: LEVEL4_T, LEVEL5_T: LEVEL5_T, LEVEL6_T: LEVEL6_T, LEVEL7_T: LEVEL7_T, LEVEL8_T: LEVEL8_T,
+    EYE_LOCK7: EYE_LOCK7, EYE_LOCK8: EYE_LOCK8, EYE_CTRL_T: EYE_CTRL_T, NAIL_RANGE: NAIL_RANGE, BOX_RANGE: BOX_RANGE, S_PIN_BREAK: S_PIN_BREAK,
+    tryRewind: tryRewind,
+    NPCS: NPCS, NPC_POOL: NPC_POOL, NPC_COUNT: NPC_COUNT, NPC_DEAD: NPC_DEAD, CORPSE_LINES: CORPSE_LINES, NPC_BARKS: NPC_BARKS, makeNpcPlan: makeNpcPlan,
+    KNOCK_T: KNOCK_T, JING_WATCH_LIMIT: JING_WATCH_LIMIT,
+    HUNT_TIME: HUNT_TIME, HUNT_SPEED: HUNT_SPEED, HUNT_QIAO_T: HUNT_QIAO_T, HUNT_JING_T: HUNT_JING_T, startHunt: startHunt, endHunt: endHunt,
+    ENDING_ORDER: ENDING_ORDER, ENDINGS: ENDINGS,
+    newState: newState, spawnGhost: spawnGhost, facing: facing, domain: domain,
+    tick: tick, setEyeHold: setEyeHold, openEyeAt: openEyeAt, eyeStackStart: eyeStackStart, eyeStackStop: eyeStackStop, closeEye: closeEye, useItem: useItem, interact: interact,
+    tearTick: tearTick, countNotes: countNotes, OMEN_INFO: OMEN_INFO, tripOmen: tripOmen, omensStep: omensStep
   };
 })();
