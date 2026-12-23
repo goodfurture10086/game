@@ -1403,7 +1403,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   ok('A 级在六层静止鬼域 2.5 秒时仍处于压制中（足够钉死/装盒或按 R 重启）', s6a.flags.staticBroke === false, String(s6a.staticT));
   run(s6a, ui, ctx, 3.2);
   ok('A 级在六层静止鬼域满 5.5 秒后强行破域：staticBroke=true 并触发追杀与侵蚀反噬', s6a.flags.staticBroke === true && (s6a.ghost.mode === 'hunt' || s6a.ghost.mode === 'attack'), s6a.flags.staticBroke + '/' + s6a.ghost.mode);
-  // 七层「重启自身」：按 R 复原自身伤势/位置并清掉叠层累积侵蚀，精准归位至 16% / 28% / 42%（每局至多 3 次，不动鬼与时间、不返还已用道具）
+  // 七层「重启自身」：按 R 原地复原自身伤势（位置不变！）并清掉叠层累积侵蚀，精准归位至 16% / 28% / 42%（每局至多 3 次，不动鬼与时间、不返还已用道具）
   const s7 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s7);
   s7.ghost.x = 600; s7.ghost.y = 300; s7.ghost.mode = 'pinned'; s7.ghost.pinT = 9999; s7.ghost.staggerT = 0; s7.ghost.hitCool = 9;
   s7.items.white = 1; s7.items.incense = 1; s7.erosion = 12;
@@ -1418,7 +1418,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   p.x = homeX7; p.y = homeY7; s7.hp = 36; s7.erosion = 72;
   const gx7 = s7.ghost.x, gy7 = s7.ghost.y, t7 = s7.t;
   const did7 = E.tryRewind(s7, ctx, ui);
-  ok('七层按 R「重启自身」：即便叠层烧到 72%，重启后满血倒回且侵蚀精准归位 16%（不再飙到 70%+）', did7 === true && s7.flags.selfRewindCount === 1 && Math.abs(p.x - openX7) < 2 && Math.abs(p.y - openY7) < 2 && s7.hp === 100 && Math.abs(s7.erosion - 16) < 0.05, did7 + ' hp=' + s7.hp + ' e=' + s7.erosion.toFixed(1));
+  ok('七层按 R「重启自身」：位置保持原地不变、血量回满 100 且侵蚀精准回落 16%', did7 === true && s7.flags.selfRewindCount === 1 && p.x === homeX7 && p.y === homeY7 && s7.hp === 100 && Math.abs(s7.erosion - 16) < 0.05, did7 + ' pos=' + p.x + ',' + p.y + ' hp=' + s7.hp + ' e=' + s7.erosion.toFixed(1));
   ok('七层「重启自身」反赖皮：已消耗的白鬼烛 / 引魂香绝不返还，鬼与世界时间不动', s7.items.white === 0 && s7.items.incense === 0 && s7.ghost.x === gx7 && s7.ghost.y === gy7 && s7.ghost.mode === 'pinned' && Math.abs(s7.t - t7) < 1e-9, s7.items.white + '/' + s7.items.incense + '/' + s7.ghost.mode);
   ok('七层重启后鬼眼闭上并进入 8 秒回气冷却', s7.eyeLevel === 0 && s7.eyeHeld === false && s7.eyeLockT === E.EYE_LOCK7 && E.EYE_LOCK7 === 8, s7.eyeLevel + '/' + s7.eyeLockT);
   E.setEyeHold(s7, true, ui);

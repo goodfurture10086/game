@@ -1108,7 +1108,7 @@
       '</p><p><b>鬼眼档位 → 每秒侵蚀</b>：一档 3.6 / 二档 6.0 / 三档 9.5 / 四档 12 / 五档 18 / 六档 26 / 七档 34 / 八档 44（每秒，再乘难度系数；四档死机后减半）。按住 Q 每 0.6 秒多睁一只，松手停在当前重数；高层鬼域不再提供免费停时盾，全程实时承担侵蚀代价。</p>' +
       '<p><b>五层·鬼域送走</b>：看透规律后可直接放逐域内 C/B 级厉鬼；对 A/S 级无效并触发反噬追杀。<br>' +
       '<b>六层·静止鬼域</b>：启层立刻附加 +10% 侵蚀，定住 C/B 级厉鬼与环境；A/S 级仅被大幅迟滞并在 2 秒后强行撕破静止反噬追杀。<br>' +
-      '<b>七层·重启自身（R）</b>：仅倒回自身——血量、位置、八音盒诅咒与鬼的锁定状态复原，但厉鬼、时间、活人与已消耗道具绝不退回；每局至多 3 次，每次附加递增侵蚀（+16% / +28% / +42%）并闭眼回气 10 秒。<br>' +
+      '<b>七层·重启自身（R）</b>：原地回溯自身状态（位置不变）——血量回满、侵蚀回落（16% / 28% / 42%）、清除八音盒诅咒与鬼的锁定状态，但厉鬼、时间、活人与已消耗道具绝不退回；每局至多 3 次，重启后闭眼回气 8 秒。<br>' +
       '<b>八层·大范围重启（R）</b>：每局 1 次，将整片区域倒回 60 秒前（含活人生死、地上残物、鬼域扩张与厉鬼的位置/肢解状态，因果对称），消耗品不返还，附加 +24% 侵蚀并闭眼 18 秒；S 级厉鬼具备重启抗性，重启后会立刻锁定玩家暴怒追杀。</p></div>';
     html += '<div class="a-sec">灵异残物图鉴（' + Object.keys(profile.relics || {}).length + '/' + E.RELICS.length + '）</div><div class="clue"><p>';
     var rp = [];
@@ -1939,7 +1939,7 @@
     if (state.eyeLevel >= 8 && !(state.flags && state.flags.used8)) {
       gHint = 'R  大范围重启（整片区域退回 60 秒前 · 自身侵蚀归位 ' + E.BIG_REWIND_COST + '% · 厉鬼同步还原）';
     } else if (state.eyeLevel >= 7 && selfUsedN < E.SELF_REWIND_MAX) {
-      gHint = 'R  重启自身（满血倒回位置 · 自身侵蚀归位 ' + (E.SELF_REWIND_COSTS[selfUsedN] || 42) + '% · 剩 ' + (E.SELF_REWIND_MAX - selfUsedN) + ' 次）';
+      gHint = 'R  重启自身（原地满血复原 · 位置不变 · 侵蚀回落至 ' + (E.SELF_REWIND_COSTS[selfUsedN] || 42) + '% · 剩 ' + (E.SELF_REWIND_MAX - selfUsedN) + ' 次）';
     } else if (state.knifeEquipped) {
       var nearMed = false;
       if (state.ghostTrail && state.ghostTrail.length && player) {

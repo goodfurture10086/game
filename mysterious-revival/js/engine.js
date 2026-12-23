@@ -1582,7 +1582,7 @@ MR.ENGINE = (function () {
     return false;
   }
   // 七层「重启自身」/ 八层「大范围重启」：
-  // 七层只倒回自身状态（伤势、位置、八音盒诅咒与点名/拍肩锁定），不动鬼、不动时间、不退回已消耗道具，且递增侵蚀代价（16/28/42%，每局至多 3 次）；
+  // 七层仅原地回溯自身状态（位置与朝向不变！仅血条回满、侵蚀下降至 16/28/42%、清除八音盒诅咒与点名/拍肩锁定，每局至多 3 次，不动鬼与时间、不退回已消耗道具）；
   // 八层大范围重启将整片区域退回 60 秒前（含活人、残物、鬼域扩张与鬼的肢解/钉住状态），不退回已消耗道具，额外侵蚀 +24%，S 级厉鬼具备重启抗性并立刻暴怒追杀。
   function tryRewind(state, ctx, ui) {
     if (state.ended) return false;
@@ -1650,14 +1650,10 @@ MR.ENGINE = (function () {
       state.flags.selfRewindCount = usedCnt + 1;
       state.flags.used5 = state.flags.selfRewindCount >= SELF_REWIND_MAX;
       state.flags.used7 = state.flags.used5;
-      // 仅重启自身：位置回到「睁眼那一刻」（无记录则退 8 秒快照），伤势满血复原，且清掉爬到 7 层烧掉的侵蚀，精准归位至 16% / 28% / 42%
-      var sn5 = state.flags.eyeStart || histAt(state, 8);
-      if (sn5) {
-        if (typeof sn5.x === 'number' && !ctx.blocked(sn5.x, sn5.y, 7)) { ctx.player.x = sn5.x; ctx.player.y = sn5.y; }
-        if (typeof sn5.aim === 'number') state.aim = sn5.aim;
-      }
+      // 仅原地重启自身状态（位置与朝向完全不变！）：伤势满血复原，体内平衡归零，侵蚀回落至 16% / 28% / 42%
       state.hp = 100;
-      // 清除加诸于自身的诅咒与点名/拍肩/直视锁定；绝不触碰鬼的位置、肢解/定身状态、世界时间、活人或已耗道具
+      state.balance = 0;
+      // 清除加诸于自身的诅咒与点名/拍肩/直视锁定；绝不触碰自身位置、鬼的位置、肢解/定身状态、世界时间、活人或已耗道具
       if (g) { g.patOn = false; g.callOn = false; g.watchT = 0; }
       state.musicT = 0; state.flags.rewound = true;
       state.erosion = targetEro;
@@ -1667,7 +1663,7 @@ MR.ENGINE = (function () {
       if (ui && ui.sfx) ui.sfx('eye_off');
       if (ui && ui.flash) ui.flash('gold');
       ui.shake(3, 0.3);
-      if (ui && ui.toast) ui.toast('七层鬼域·重启自身（' + state.flags.selfRewindCount + '/' + SELF_REWIND_MAX + '）：伤势与位置已倒回，自身侵蚀归位 ' + targetEro + '%（消耗品不返还）。');
+      if (ui && ui.toast) ui.toast('七层鬼域·重启自身（' + state.flags.selfRewindCount + '/' + SELF_REWIND_MAX + '）：原地满血复原，侵蚀回落至 ' + targetEro + '%（位置不变，消耗品不返还）。');
       return true;
     }
     return false;
