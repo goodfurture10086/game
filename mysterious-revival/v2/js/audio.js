@@ -2139,9 +2139,88 @@ MR.Audio = (function () {
         noise(0.32, 0.12, 'bandpass', 500, 1.2, t, 1700);
         break;
       case 'stab':
-        noise(0.05, 0.4, 'highpass', 2900, 0.7, t);
-        tone('square', 1300, 320, 0.22, 0.16, t);
-        tone('sine', 95, 48, 0.35, 0.6, t);
+        // 棺材钉：沉重铁钉贯体闷击 + 生铁锐鸣 + 灵异死机低频余震
+        tone('sine', 112, 34, 0.42, 0.65, t);
+        noise(0.055, 0.46, 'highpass', 2400, 0.7, t);
+        tone('triangle', 1480, 420, 0.18, 0.14, t);
+        tone('sine', 2140, 1890, 0.34, 0.055, t + 0.02);
+        noise(0.14, 0.24, 'bandpass', 620, 1.3, t + 0.01, 220);
+        break;
+      case 'box_hold':
+        // 黄金盒蓄力扣盖：厚重纯金盒盖摩擦按压声
+        noise(0.24, 0.15, 'bandpass', 540, 2.2, t, 860);
+        tone('sine', 148, 122, 0.26, 0.14, t);
+        tone('triangle', 460, 410, 0.18, 0.05, t + 0.03);
+        break;
+      case 'item_cloak':
+        // 血衣：厚重湿冷布料甩开披身 + 压抑低频包覆
+        noise(0.34, 0.24, 'bandpass', 420, 1.1, t, 920);
+        noise(0.42, 0.14, 'lowpass', 320, 0.9, t + 0.08, 150);
+        tone('sine', 105, 62, 0.45, 0.18, t + 0.04);
+        break;
+      case 'item_coin':
+        // 古铜钱：弹指掷出 + 落地三连清脆金属弹跳叮当
+        noise(0.04, 0.12, 'highpass', 3400, 0.8, t);
+        tone('sine', 3420, 3360, 0.22, 0.09, t + 0.09);
+        tone('triangle', 5180, 5020, 0.14, 0.045, t + 0.09);
+        tone('sine', 3480, 3410, 0.17, 0.07, t + 0.22);
+        tone('triangle', 5260, 5140, 0.10, 0.035, t + 0.22);
+        tone('sine', 3440, 3390, 0.13, 0.045, t + 0.31);
+        break;
+      case 'item_skin':
+        // 人皮纸：干枯羊皮卷沙沙展开 + 阴冷渗墨低频蠕动
+        noise(0.32, 0.16, 'bandpass', 2100, 1.1, t, 3600);
+        noise(0.24, 0.10, 'highpass', 3200, 0.8, t + 0.12);
+        noise(0.65, 0.08, 'bandpass', 480, 3.8, t + 0.14, 1280);
+        tone('sine', 168, 124, 0.55, 0.09, t + 0.16);
+        break;
+      case 'item_charm':
+        // 镇魂符：黄纸“啪”贴合闷拍 + 阴火嗤燃定身震颤
+        noise(0.04, 0.42, 'bandpass', 1400, 1.0, t);
+        tone('sine', 150, 58, 0.22, 0.34, t);
+        noise(0.36, 0.18, 'highpass', 2200, 1.2, t + 0.04, 900);
+        tone('triangle', 640, 520, 0.32, 0.08, t + 0.05);
+        break;
+      case 'item_incense':
+        // 引魂香：火星点香细碎噼啪 + 青烟阴风升腾
+        noise(0.08, 0.28, 'highpass', 3200, 0.9, t);
+        noise(0.14, 0.14, 'bandpass', 1900, 1.4, t + 0.06, 2800);
+        noise(0.95, 0.11, 'bandpass', 380, 2.8, t + 0.12, 920);
+        tone('sine', 246, 218, 0.75, 0.055, t + 0.14);
+        break;
+      case 'item_white_candle':
+        // 白鬼烛：阴冷倒吸黑火骤燃 + 远处群鬼共鸣低嗡
+        noise(0.26, 0.36, 'bandpass', 1200, 1.5, t, 260);
+        tone('sawtooth', 92, 54, 0.85, 0.16, t + 0.05);
+        tone('sine', 66, 48, 1.1, 0.26, t + 0.08);
+        noise(0.75, 0.12, 'lowpass', 520, 1.2, t + 0.12, 180);
+        break;
+      case 'item_musicbox':
+        // 八音盒：发条拧紧咔哒 + 略微走音的冰冷金属音梳六音起调
+        noise(0.03, 0.24, 'highpass', 2800, 0.9, t);
+        tone('sine', 1046.5, 1040, 0.42, 0.085, t + 0.07);
+        tone('sine', 1244.5, 1236, 0.42, 0.08, t + 0.25);
+        tone('sine', 1568.0, 1556, 0.48, 0.08, t + 0.43);
+        tone('sine', 1480.0, 1468, 0.44, 0.075, t + 0.63);
+        tone('sine', 1244.5, 1235, 0.52, 0.075, t + 0.81);
+        tone('sine', 987.8, 976, 0.85, 0.085, t + 1.01);
+        tone('triangle', 2093, 2070, 0.24, 0.025, t + 0.07);
+        tone('triangle', 3136, 3100, 0.24, 0.02, t + 0.43);
+        break;
+      case 'item_porcelain':
+        // 鬼瓷替伤：青花瓷胎清脆开裂“咔嚓” + 高频瓷片震颤
+        noise(0.03, 0.45, 'highpass', 3600, 0.7, t);
+        tone('triangle', 2860, 2240, 0.16, 0.11, t);
+        tone('sine', 4120, 3680, 0.26, 0.075, t + 0.02);
+        noise(0.08, 0.22, 'bandpass', 4800, 2.0, t + 0.04, 2400);
+        tone('sine', 1940, 1620, 0.18, 0.055, t + 0.07);
+        break;
+      case 'item_doll':
+        // 替死娃娃：干裂木偶/布偶撕碎 + 沉闷气爆震退厉鬼
+        noise(0.18, 0.34, 'bandpass', 1100, 1.4, t, 460);
+        tone('sawtooth', 260, 92, 0.34, 0.16, t);
+        tone('sine', 88, 36, 0.55, 0.44, t + 0.04);
+        noise(0.45, 0.16, 'lowpass', 620, 1.2, t + 0.08, 160);
         break;
       case 'candle':
         noise(0.08, 0.22, 'highpass', 2100, 0.8, t);
@@ -2202,10 +2281,13 @@ MR.Audio = (function () {
         tone('sine', 220, 660, 1.4, 0.12, t);
         break;
       case 'seal':
-        tone('sine', 392, 392, 0.7, 0.11, t);
-        tone('sine', 523, 523, 0.9, 0.09, t + 0.14);
-        tone('sine', 784, 784, 1.2, 0.055, t + 0.3);
-        noise(0.6, 0.04, 'highpass', 3000, 0.7, t + 0.2);
+        // 黄金盒落锁焊封：沉重金属盖合死 + 锁扣咔哒 + 灵异真空收敛
+        tone('sine', 120, 44, 0.36, 0.48, t);
+        noise(0.045, 0.32, 'bandpass', 1800, 1.2, t);
+        tone('triangle', 580, 410, 0.18, 0.11, t + 0.08);
+        noise(0.035, 0.28, 'highpass', 2900, 0.9, t + 0.11);
+        tone('sine', 330, 220, 0.65, 0.09, t + 0.14);
+        tone('sine', 495, 488, 0.75, 0.055, t + 0.18);
         break;
       case 'hit':
         tone('sawtooth', 180, 45, 0.5, 0.34, t);
@@ -2230,10 +2312,12 @@ MR.Audio = (function () {
         noise(0.1, 0.24, 'lowpass', 400, 1.2, t + 0.6);
         break;
       case 'mirror':
-        // 镜面水光：高频泛音下滑
-        tone('sine', 1320, 660, 0.5, 0.06, t);
-        tone('triangle', 990, 1320, 0.4, 0.05, t + 0.12);
-        noise(0.35, 0.05, 'highpass', 3200, 1.4, t, 1800);
+        // 鬼镜：冰冷古镜嗡鸣 + 镜面水纹倒流泛音 + 玻璃细裂
+        tone('sine', 1440, 620, 0.58, 0.085, t);
+        tone('triangle', 880, 1380, 0.46, 0.065, t + 0.1);
+        tone('sine', 2640, 2410, 0.34, 0.04, t + 0.18);
+        noise(0.42, 0.09, 'highpass', 3000, 1.5, t, 1600);
+        noise(0.04, 0.16, 'highpass', 4600, 0.8, t + 0.22);
         break;
       // ---- v4：11 种鬼的袭击预警 pre_<kind>（0.25~0.6s，可区分） ----
       case 'pre_ying':     preYing(t); break;

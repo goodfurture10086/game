@@ -462,22 +462,21 @@
     if (hubIdx > 2) hubIdx = 0;
     for (var hi = 0; hi < hb.length; hi++) if (hb[hi]) { hb[hi].classList.toggle('sel', hi === hubIdx); hb[hi].classList.toggle('is-sel', hi === hubIdx); }
   }
-  // 主页上的“我的物品篮”：每样东西的数量 + 效果
   var ITEM_DESC = {
-    candle: '1 键：点燃护身（无鬼时阴绿细火慢燃约 75 秒；鬼靠近火暴涨狂燃、被挡一次按鬼的强度扣一截；点着时烛火照到的地方看得见藏着的鬼）；再按吹灭留着续点，烧完自动换下一根。',
-    nail: '2 键：睁着鬼眼、贴近它（<92px），而且它得先动不了（鬼域定身 / 镇魂符 / 鬼镜照愣 / 鬼眼五层停时 / 看懂规矩那一僵；哭坟鬼不哭时才是窗口）才按得进去，钉住 7 秒（C 8.8 / B 7 / A 5.3 / S 3.9）。没看透规矩钉不进。',
-    box: '3 键：只在它被钉住 / 被鬼域定死时、贴近（<78px）按住 0.75 秒才扣得下去——它挣开或你退开就白扣。',
-    doll: '自动：要死的时候替你死一次（侵蚀拉回 55，它被弹开）。',
-    mirror: '4 键：照一下——镜子里看清它（直接看透规矩）、8 秒无视距离看见它，它被照愣 1.5 秒（趁这 1.5 秒钉它）。',
-    cloak: '5 键：披上 9 秒——它闻不到也看不见你，原地打转。',
-    coin: '6 键：朝面前扔出 150px——它被引过去看 6 秒。',
-    skin: '7 键：读一行字——直接看懂它的规矩（它愣 2 秒、鬼域散、侵蚀 −12），之后就能钉 / 定 / 扣盒。',
-    charm: '8 键：睁鬼眼贴近（<70px）贴在它身上——定住 4.5 秒，趁这 4.5 秒上去钉它（定住时钉子才扎得进）。',
-    incense: '9 键：插在面前 110px——烟把鬼引过去看 14 秒（这期间它不追你），够你翻东西或带人走。',
-    white: '0 键：白鬼烛，黑火苗——全场厉鬼被引来、现形 12 秒（鬼都朝你脚下凑，慎用）。',
-    knife: '— 键（或点 HUD 槽）：按一次握刀——持刀时能看见鬼的媒介并锁定；再按 — 或鼠标左键挥刀，贴近朝它劈中媒介会肢解一截（最多3截：整只鬼变慢、攻击变轻、钉子更牢、鬼域定得更久），连劈两刀并看懂规矩。代价极重：每劈中一次反噬最大生命的90%；鬼瓷可分担65%，八音盒/替死娃娃可保命，七层回溯自身能回血。刀本身不消耗，可重复使用。',
-    music: 'B 键：八音盒——35 秒里不会死、侵蚀锁 99%（硬撑）；曲子放完会索命（通关 / 7·8 层重启 / 替死娃娃才能化解）。',
-    porcelain: 'C 键（被动）：鬼瓷——替你挨一次伤害（分担 65%），挨完裂掉。'
+    candle: '1 键：红鬼烛。无鬼时阴绿细火慢燃约 75 秒；厉鬼逼近则火势暴涨，抵挡袭击按目标灵异强度消耗烛身。再按吹灭保留残烛。',
+    nail: '2 键：棺材钉。须先看透杀人规律并开启鬼眼，趁目标被鬼域、镇魂符、烛火或停时定身时近身刺入（<92px），强行压制死机。',
+    box: '3 键：黄金盒。目标被棺材钉钉死或鬼域定身时，贴近（<78px）按住 0.75 秒扣合封锁，中途挣脱或移开则失败。',
+    doll: '被动：替死娃娃。濒临死亡或厉鬼复苏时自动碎裂，替你承受一次必死袭击并将侵蚀拉回安全线。',
+    mirror: '4 键：鬼镜。照出目标轮廓并直接洞察杀人规律，同时使其停滞 1.5 秒、无视距离显形 8 秒。',
+    cloak: '5 键：血衣。披上后 9 秒内隔绝活人气息，中断厉鬼锁定与追杀。',
+    coin: '6 键：古铜钱。掷向前方 150px，清脆落声将厉鬼引离 6 秒。',
+    skin: '7 键：人皮纸。渗出字迹直接揭示杀人规律，迫使目标停滞 2 秒并小幅压低侵蚀（−12）。',
+    charm: '8 键：镇魂符。开启鬼眼贴近（<70px）贴合目标，使其停滞 4.5 秒，制造钉死或装盒窗口。',
+    incense: '9 键：引魂香。插于前方 110px 处燃起青烟，持续吸引厉鬼 14 秒。',
+    white: '0 键：白鬼烛。燃起漆黑火苗，强行吸引周围厉鬼并迫使其显形 12 秒，风险极高。',
+    knife: '— 键：老旧柴刀。首次按下握刀并窥见厉鬼媒介，再按或左键劈砍。每次斩中可肢解削弱目标（至多 3 次，连斩 2 次看透规律），但会反噬九成生命。可借鬼瓷、八音盒或七层回溯对抗。',
+    music: 'B 键：八音盒。旋律持续 35 秒：免疫致死伤、侵蚀锁在 99%。曲终必遭诅咒索命，须提前结案、用 7/8 层回溯或替死娃娃化解。',
+    porcelain: '被动：鬼瓷。随身携带，承受袭击或柴刀反噬时自动开裂，替你分担 65% 伤害。'
   };
   function renderItemsBasket() {
     if (!elMenuItem) return;
@@ -1012,15 +1011,12 @@
     profile.seenHelp = true;
     saveProfile();
     openModal('出勤须知 · 操作', [
-      'WASD / 方向键移动，鼠标控制朝向与手电；Shift 奔跑，空格跳跃，Esc 暂停菜单。',
-      '第一人称：点一下画面锁定鼠标——移动鼠标转头，WASD 走 / 横移；按 Esc 放开鼠标并弹出暂停菜单（继续 / 设置 / 操作说明 / 重开 / 回主菜单）；E 查看 / 交互 / 捡东西。',
-      '鬼眼（Q）：按住 Q 一只一只叠上去（HUD 写「鬼眼 ● 几重 / 上限」），松手停在当前重数；短按 Q 开 / 关鬼眼——闭上之后要回气几秒才能再睁（睁得越深，回气越久）。叠得越深越强，每秒侵蚀也越贵。',
-      '道具：长按 Tab 打开道具轮盘（鼠标往哪边移就选哪件，松手选定）；短按 Tab 看档案。滚轮 / [ ] 也能切；右键 = 用当下最顺手的那件；左键（锁着鼠标时）或 E（没东西可交互时）用当前道具；1~0 直按也行。替死娃娃 / 鬼瓷这些被动的不用切，左下角直接显示。',
-      'E 交互、问人、翻看。红鬼烛=1，棺材钉=2，黄金盒=3；F 手电；七/八层的回溯按 R，Shift+R 重开本局；空格跳跃、Shift 奔跑。',
-      '靠近南门后，先开鬼眼再按住 E 会撕开鬼域离开——那会放弃本单，别在刚进场时误按。',
-      '现实里看不见鬼：睁鬼眼才看得到它的红影（一档 150px，越深看得越远、侵蚀越快）；点着红鬼烛时火光范围内的鬼会现形；白鬼烛 / 鬼镜能逼它现形；握紧柴刀近身能看见它的「媒介」。鬼绳、鬼画看着就是绳和画。',
-      '想关押它：先攒够两条凭据看透规矩，再趁它被定住的那一下钉棺材钉——它动得飞快时钉子扎不进；钉住后贴近按住黄金盒 0.75 秒才扣得下去。',
-      '其余键位与道具说明：游戏中按 Tab，或回主页进「个人物品」查看。'
+      '基础移动：WASD / 方向键移动，Shift 奔跑，空格跳跃，鼠标控制视角与手电。点击画面锁定鼠标，按 Esc 呼出暂停菜单。',
+      '鬼眼（Q）：短按 Q 开关鬼眼，长按 Q 逐层叠加，松手停在当前重数。闭眼后存在短暂回气冷却，开得越深、侵蚀增速越快。',
+      '灵异物品：长按 Tab 呼出道具轮盘，短按 Tab 查阅档案；滚轮或 [ / ] 切换当前物品。左键使用当前物品，右键自动调用当下最急需的物品，1~0 / - / B 也可直按。左下角常驻当前选中项与被动件状态。',
+      '现场交互：靠近尸体、笔记、幸存者或异常旧物按 E 查看/交互。按 F 开关手电，七/八层鬼眼按 R 发动回溯，Shift+R 重开本局。',
+      '紧急撤离：退回南门后开启鬼眼并按住 E 可撕开鬼域强行撤出，但这会视作放弃本单。',
+      '处置流程：多数厉鬼在现实中不可见，需靠鬼眼红影、红鬼烛火光、白鬼烛或鬼镜察觉。先攒够两条凭据（验尸/记录/受袭未死）看透规律，趁目标被定身时钉入棺材钉，再贴近按住黄金盒 0.75 秒完成关押。'
     ], '按 E / Enter 关闭（时间已暂停）');
   }
 
@@ -1264,13 +1260,26 @@
     if (elSlots[11]) elSlots[11].classList.toggle('equipped', !!state.knifeEquipped);
     if (passiveEl) {
       var pz = [];
-      if ((state.items.doll || 0) > 0) pz.push('替死娃娃 ×' + state.items.doll);
-      if ((state.items.porcelain || 0) > 0) pz.push('鬼瓷 ×' + state.items.porcelain);
-      if (state.candleOn) pz.push('红鬼烛 燃 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%');
-      if (state.knifeEquipped) pz.push('柴刀 已握');
-      if (state.musicT > 0) pz.push('八音盒 ' + Math.ceil(state.musicT) + 's');
+      var curKey2 = SLOT_KEY[itemSel] || 'candle';
+      var curCnt2 = itemCountOf(itemSel) || 0;
+      var curStat = itemSel === 1 && state.candleOn
+        ? ('燃 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%')
+        : (itemSel === 11 && state.knifeEquipped ? '已握' : ('×' + curCnt2));
+      pz.push({ main: true, txt: '当前：' + (ITEM_NAMES[curKey2] || '') + ' ' + curStat + ' · [Tab]轮盘' });
+      if (state.candleOn && itemSel !== 1) pz.push({ txt: '红鬼烛 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%' });
+      if (state.knifeEquipped && itemSel !== 11) pz.push({ txt: '柴刀 已握' });
+      if (state.cloakT > 0) pz.push({ txt: '血衣 ' + Math.ceil(state.cloakT) + 's' });
+      if (state.musicT > 0) pz.push({ txt: '八音盒 ' + Math.ceil(state.musicT) + 's' });
+      if ((state.items.doll || 0) > 0) pz.push({ txt: '替死娃娃 ×' + state.items.doll });
+      if ((state.items.porcelain || 0) > 0) pz.push({ txt: '鬼瓷 ×' + state.items.porcelain });
       var ph = '';
-      for (var pzi = 0; pzi < pz.length; pzi++) ph += '<span style="padding:1px 7px;border:1px solid rgba(190,170,120,.28);background:rgba(10,12,10,.55)">' + pz[pzi] + '</span>';
+      for (var pzi = 0; pzi < pz.length; pzi++) {
+        var it2 = pz[pzi];
+        var stChip = it2.main
+          ? 'padding:2px 9px;border:1px solid rgba(218,188,116,.52);background:rgba(28,24,14,.74);color:#f0e3be'
+          : 'padding:2px 7px;border:1px solid rgba(190,170,120,.26);background:rgba(10,12,10,.58)';
+        ph += '<span style="' + stChip + '">' + it2.txt + '</span>';
+      }
       if (passiveEl._h !== ph) { passiveEl._h = ph; passiveEl.innerHTML = ph; passiveEl.style.display = pz.length ? 'flex' : 'none'; }
     }
     if (elItemCur) {
@@ -1571,8 +1580,8 @@
       var sl = CYCLE_SLOTS[nx];
       if (itemCountOf(sl) > 0) {
         itemSel = sl; itemSelManualT = 3.2;
-        A.play('blip');
-        showToast('当前道具：' + (ITEM_NAMES[SLOT_KEY[sl]] || '') + '（右键 / E 用）');
+        A.play('ui_tick');
+        showToast('当前道具：' + (ITEM_NAMES[SLOT_KEY[sl]] || '') + '（左键 / 右键 / E 用）');
         return;
       }
     }
@@ -1625,15 +1634,20 @@
     var ring = document.createElement('div');
     ring.style.cssText = 'position:absolute;left:-150px;top:-150px;width:300px;height:300px;border-radius:50%;border:1px dashed rgba(190,170,120,.14);opacity:0;transition:opacity .18s ease-out';
     wheelEl.appendChild(ring);
+    var WHEEL_KEY = { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '0', 11: '-', 12: 'B' };
     wheelCells = [];
     for (var i = 0; i < nn; i++) {
       var sl = L[i], a = -Math.PI / 2 + i * Math.PI * 2 / nn;
       var x = Math.cos(a) * R0, y = Math.sin(a) * R0;
       var cell = document.createElement('div');
       cell.className = 'w-cell';
-      cell.style.cssText = 'position:absolute;left:' + (x - 48).toFixed(1) + 'px;top:' + (y - 23).toFixed(1) + 'px;width:96px;height:46px;box-sizing:border-box;padding:4px 5px;text-align:center;border:1px solid rgba(190,170,120,.26);background:rgba(12,14,12,.82);color:#b9ae90;font-size:12px;line-height:1.3;letter-spacing:.04em;opacity:0;transform:scale(.78);transition:transform .15s cubic-bezier(.2,.9,.3,1.25),opacity .13s ease-out,border-color .12s,background .12s,color .12s,box-shadow .12s;will-change:transform';
-      var cnt = sl === 1 && state && state.candleOn ? '已点燃' : ('×' + itemCountOf(sl));
-      cell.innerHTML = '<b style="display:block;font-size:13px;font-weight:600">' + (ITEM_NAMES[SLOT_KEY[sl]] || SLOT_KEY[sl]) + '</b><span style="opacity:.72;font-size:11px">' + cnt + '</span>';
+      cell.style.cssText = 'position:absolute;left:' + (x - 50).toFixed(1) + 'px;top:' + (y - 24).toFixed(1) + 'px;width:100px;height:48px;box-sizing:border-box;padding:5px 5px;text-align:center;border:1px solid rgba(190,170,120,.26);background:rgba(12,14,12,.84);color:#b9ae90;font-size:12px;line-height:1.3;letter-spacing:.04em;opacity:0;transform:scale(.78);transition:transform .15s cubic-bezier(.2,.9,.3,1.25),opacity .13s ease-out,border-color .12s,background .12s,color .12s,box-shadow .12s;will-change:transform';
+      var cnt = sl === 1 && state && state.candleOn
+        ? ('燃 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%')
+        : (sl === 11 && state && state.knifeEquipped ? '已握' : ('×' + itemCountOf(sl)));
+      var hk = WHEEL_KEY[sl] || '';
+      cell.innerHTML = (hk ? '<em style="position:absolute;left:5px;top:3px;font-style:normal;font-size:10px;opacity:.5">' + hk + '</em>' : '')
+        + '<b style="display:block;font-size:13px;font-weight:600">' + (ITEM_NAMES[SLOT_KEY[sl]] || SLOT_KEY[sl]) + '</b><span style="opacity:.72;font-size:11px">' + cnt + '</span>';
       wheelEl.appendChild(cell);
       wheelCells.push({ cell: cell, slot: sl, x: x, y: y });
     }
@@ -1694,8 +1708,8 @@
     wheelShow(false);
     wheelSel = 0; wheelCells = []; wheelLabel = null;
     if (apply && pick) {
-      if (pick !== itemSel) { itemSel = pick; itemSelManualT = 4.0; if (A && A.play) A.play('blip'); }
-      showToast('当前道具：' + (ITEM_NAMES[SLOT_KEY[pick]] || '') + '（右键 / E 用）');
+      if (pick !== itemSel) { itemSel = pick; itemSelManualT = 4.0; if (A && A.play) A.play('click'); }
+      showToast('当前道具：' + (ITEM_NAMES[SLOT_KEY[pick]] || '') + '（左键 / 右键 / E 用）');
     }
   }
   function tabRelease() {
@@ -1710,11 +1724,10 @@
   var pauseEl = null;
   function showHelpModal() {
     openModal('操作说明 · 键位', [
-      'WASD / 方向键 移动 · 鼠标 转头与手电 · Shift 奔跑 · 空格 跳跃 · Esc 暂停菜单（放开鼠标）。',
-      'E 交互 / 问人 / 翻看 / 捡东西；按住 E 撕开鬼域（靠南门、开鬼眼时）。',
-      '按住 Q 叠鬼眼（一只只叠上去，松手停在当前重数，点按 Q 全闭）；叠得越深越强，每秒侵蚀越贵。',
-      '长按 Q 打开道具轮盘（鼠标往哪个方向移就选哪件，松手选定）；滚轮 / [ ] 也能切；右键 = 用当下最顺手的那件；左键或 E（没东西可交互时）用当前道具；1~0 直按也行。',
-      'F 手电 · Tab 档案 · M 静音 · R 回溯（七/八层）· Shift+R 重开本局。'
+      '移动与视角：WASD / 方向键移动，鼠标控制视角与手电，Shift 奔跑，空格跳跃，Esc 暂停并释放鼠标。',
+      '鬼眼（Q）：短按 Q 开关鬼眼，长按 Q 逐层叠加并松手锁层；闭眼后进入短暂回气冷却。七/八层鬼眼按 R 发动回溯。',
+      '道具与档案：长按 Tab 呼出道具轮盘（鼠标或滚轮选定，松手切换），短按 Tab 打开档案。滚轮 / [ ] 也可切道具，左键用当前道具，右键自动使用当下最顺手的一件，1~0 / - / B 均可直按。',
+      '现场操作：E 交互 / 验尸 / 对话 / 翻看笔记（靠南门开鬼眼按住 E 撕开鬼域撤离）；F 手电，M 静音，Shift+R 重开本局。'
     ], '按 E / Enter 关闭（时间已暂停）');
   }
   function ensurePauseDom() {
@@ -1723,14 +1736,14 @@
     pauseEl.style.cssText = 'position:fixed;inset:0;z-index:44;display:none;align-items:center;justify-content:center;background:rgba(4,6,6,.64);font-family:"Songti SC","SimSun",serif;color:#e0d6ba';
     var bS = 'display:block;width:100%;margin:8px 0;padding:10px;font:inherit;font-size:14px;letter-spacing:.14em;cursor:pointer;';
     pauseEl.innerHTML = '<div style="width:min(360px,84vw);padding:22px 24px 16px;background:linear-gradient(180deg,#111512,#0a0d0b);border:1px solid rgba(190,170,120,.3);box-shadow:0 24px 70px rgba(0,0,0,.7)">'
-      + '<div style="font-size:11px;letter-spacing:.3em;color:#9a8f70">已暂停 · 时间停住</div>'
+      + '<div style="font-size:11px;letter-spacing:.3em;color:#9a8f70">行动暂停</div>'
       + '<h2 style="margin:6px 0 14px;font-size:24px;letter-spacing:.24em;color:#f0e6ca;font-weight:600">暂 停</h2>'
       + '<button data-act="resume" style="' + bS + 'background:#c8a860;border:0;color:#17150f;font-size:15px;letter-spacing:.2em">继 续（Esc）</button>'
       + '<button data-act="settings" style="' + bS + 'background:rgba(255,255,255,.05);border:1px solid rgba(190,170,120,.28);color:#d8cfb6">设 置</button>'
       + '<button data-act="help" style="' + bS + 'background:rgba(255,255,255,.05);border:1px solid rgba(190,170,120,.28);color:#d8cfb6">操作说明</button>'
       + '<button data-act="restart" style="' + bS + 'background:rgba(255,255,255,.05);border:1px solid rgba(190,170,120,.28);color:#d8cfb6">重新开始本局（Shift+R）</button>'
       + '<button data-act="menu" style="' + bS + 'background:rgba(255,255,255,.03);border:1px solid rgba(190,170,120,.2);color:#b0a58a;font-size:13px">回到主菜单</button>'
-      + '<div style="margin-top:8px;font-size:11px;color:#8d8266;line-height:1.75">WASD 走 · Shift 跑 · 空格 跳 · E 交互 · G 叠鬼眼<br>长按 Q 道具轮盘 · 左键/右键 用道具 · 1~0 直按 · F 手电 · Tab 档案</div>'
+      + '<div style="margin-top:8px;font-size:11px;color:#8d8266;line-height:1.75">WASD 移动 · Shift 奔跑 · 空格 跳跃 · E 交互 · Q 开关/叠鬼眼<br>长按 Tab 道具轮盘 · 短按 Tab 档案 · 左键/右键 用道具 · F 手电 · R 回溯</div>'
       + '</div>';
     document.body.appendChild(pauseEl);
     pauseEl.addEventListener('click', function (ev) {
@@ -1740,7 +1753,7 @@
       else if (act === 'settings') { var elSet = document.getElementById('settings'); if (elSet) { applyGSettings(); elSet.classList.remove('hidden'); } }
       else if (act === 'help') showHelpModal();
       else if (act === 'restart') { closePause(false); startRun(); }
-      else if (act === 'menu') { closePause(false); try { if (document.exitPointerLock) document.exitPointerLock(); } catch (e) {} location.reload(); }
+      else if (act === 'menu') { closePause(false); try { if (document.exitPointerLock) document.exitPointerLock(); } catch (e) {} if (A && A.setCandle) A.setCandle(false); releaseRunInventory(); openMenu(); }
     });
   }
   function openPause() {

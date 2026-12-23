@@ -70,13 +70,13 @@ MR.ENGINE = (function () {
   var DIFF_ORDER = ['C', 'B', 'A', 'S'];
   var DIFFS = {
     C: { grade: 'C', name: '低危', speed: 0.85, eye: 0.85, escalation: [90, 180, 270], hunt: 0.8,  tempo: 1.25, watch: 1.35, candle: 0.75, suppressLv: 2, pin: 1.25, domainChance: 0.15, trapExtra: 0, trapHold: 9,
-         desc: '弱鬼。烛烧得慢，鬼眼二档就压得住它，钉子也钉得牢。第一次来先摸清它的规矩。' },
+         desc: '总部定级 C 级。灵异强度偏低，鬼烛燃烧慢，二层鬼域即可压制，棺材钉压制时间较长。' },
     B: { grade: 'B', name: '常规', speed: 1.0,  eye: 1.0,  escalation: [60, 120, 180], hunt: 1.0,  tempo: 1.0,  watch: 1.0,  candle: 1.0,  suppressLv: 2, pin: 1.0,  domainChance: 0.3, trapExtra: 0, trapHold: 5,
-         desc: '标准出勤。烛正常烧，二档压得住，钉子钉 8 秒。' },
+         desc: '总部定级 B 级。标准灵异事件，二层鬼域可压制，棺材钉可压制约 7 秒。' },
     A: { grade: 'A', name: '高危', speed: 1.15, eye: 1.15, escalation: [45, 90, 135],  hunt: 1.15, tempo: 0.8,  watch: 0.8,  candle: 1.45, suppressLv: 3, pin: 0.75, domainChance: 0.4, trapExtra: 1, trapHold: 3.2, rage: true,
-         desc: '厉害的鬼。烛烧得飞快（×1.45）；二档已经压不住它；三档鬼域也定不死它（得开到四档·极限），而且被定住 3 秒多就会挣开。鬼域收拢到一半它会翻脸：更快、更久地追杀你。' },
+         desc: '总部定级 A 级。鬼烛消耗极快（×1.45），二层鬼域已无法压制，须开到四层才能定身，且数秒后便会挣脱。鬼域扩张后袭击会全面加剧。' },
     S: { grade: 'S', name: '重大', speed: 1.3,  eye: 1.3,  escalation: [30, 60, 90],   hunt: 1.3,  tempo: 0.65, watch: 0.65, candle: 2.0,  suppressLv: 3, pin: 0.55, domainChance: 0.5, trapExtra: 1, trapHold: 2.2, rage: true, breakPin: true,
-         desc: '重大灵异事件。烛一点就像泼油（×2）；二档完全压不住，只有三档才按得住。它还会翻脸；三档鬼域定不死它（得开到四档），被定住 2 秒多就会挣开；被棺材钉钉住 5 秒还没扣盒也会自己挣开一次。一进去就可能已经在它的鬼域里。' }
+         desc: '总部最高定级 S 级。鬼烛燃烧如浇油（×2.0），三层以下鬼域无效，被棺材钉钉住后若未及时封盒仍会强行挣脱。进入封锁区时大概率已落入鬼域。' }
   };
   function diffOf(state) { return DIFFS[state.diff] || DIFFS.B; }
   // 鬼眼睁到第几层，每秒侵蚀就按那一层扣（越深越快：一档 3.6 → 八档 44，再乘难度系数；已死机减半）
@@ -90,46 +90,45 @@ MR.ENGINE = (function () {
   // 鬼眼的鬼域压不压得住它：看这一难的鬼需要多深的档位（二档 / 三档）
   function suppressedBy(state, dom) { return !!(dom && dom.inside && dom.lv >= diffOf(state).suppressLv); }
 
-  // ---------- 现场笔记（就是现场留下的纸，不教任何东西） ----------
+  // ---------- 现场笔记（纺织厂原始记录，不直接剧透规律） ----------
   var NOTE_ORDER = ['n1', 'n2', 'n3'];
   var NOTES = {
     n1: {
-      name: '保安值班记录',
-      text: '十月十二日，夜。灯灭了。岗亭里听见有人哭，走廊里有人走来走去。第二天点人数，少两个。'
+      name: '值班室交接本',
+      text: '十月十二日，夜班。二十一点零五分，三号车间拉闸后织机自己转了起来。门卫过去看，对讲机里只剩沙沙的电流声。天亮清点，少了两个人。'
     },
     n2: {
-      name: '仓库盘点单',
-      text: '假人：无头 7 具，有头 12 具。……昨天记的无头是 6 具。'
+      name: '成品库盘点单',
+      text: '试样人台：无头 7 具，完好 12 具。备注被人用红笔划掉重抄了一遍：昨天盘的无头明明只有 6 具。'
     },
     n3: {
-      name: '珠宝柜台便签',
-      text: '柜台底下还有一盒。老板留下的，纯金的。别问，也别碰。'
+      name: '封锁区备忘纸',
+      text: '配电房底下压着一只纯金箱子，上面焊了封口。别动它，也别问是谁留在这里的。'
     }
   };
 
-  // ---------- 人皮纸（隐晦，不直说） ----------
+  // ---------- 人皮纸（原著风：冷静、诡异、带诱导） ----------
   var SKIN = [
-    '今夜，福仁商场。',
-    '人皮纸上有字慢慢渗出来：「别信它。」',
-    '「也别信你的眼睛。」',
-    '「能压鬼的，只有鬼。」'
+    '我叫杨间，当你看到这句话的时候我已经死了。',
+    '这起灵异事件的恐怖程度超出了总部的定级。',
+    '想要活下来，必须先摸清它的杀人规律，别轻信眼睛看到的任何东西。',
+    '记住，鬼是杀不死的，能对付鬼的只有鬼。'
   ];
 
-  // ---------- 这次出勤是哪只鬼：不写规则，也没人会告诉你——自己去撞 ----------
+  // ---------- 厉鬼档案（结算/图鉴可见） ----------
   var GHOST_KINDS = ['ying', 'ku', 'sheng', 'qiao', 'jing', 'guiying', 'guicha', 'jiaoming', 'paijian', 'kesou', 'guihua'];
-  // rule 只在「结算 / 图鉴」里给玩家看（打之前不提示）；hard 越大钉子越吃不住；tier 是几级事件才出得来
   var GHOSTS = {
-    ying: { name: '无头鬼影', tier: 1, hard: 1, power: 5.2, solid: false, bodiless: false, form: '没有头的人形黑影，像从墙上剥下来的一片影子，肩颈处只剩一团黑雾；藏身时会钻进人台，借人台的头走动。', rule: '只杀背对着它的人——别把后背留给它。它藏在这层的人台里，借人台的“头”挪位置。' },
-    ku: { name: '哭坟鬼', tier: 1, hard: 1, power: 5.6, solid: false, bodiless: false, form: '披麻戴孝的白衣人，白帽垂下一块遮脸布，布后不是五官而是一片空洞的黑暗；哭声如白雾从周身向外荡开。', rule: '哭声是一圈会涨会落的雾：待在里面不出去，就被它带走。它哭的时候钉子扎不进。' },
-    sheng: { name: '鬼绳', tier: 1, hard: 1, power: 4.6, solid: true, bodiless: false, form: '根本没有人的身体——只有一截沾灰的暗红麻绳，在半空盘出一个滴水的绳套，角落里还盘着几圈死结。', rule: '它身边会垂下绳套，踩进去就被它盯上追杀；绳套怕火，红鬼烛能燎掉。' },
-    qiao: { name: '敲门鬼', tier: 1, hard: 1, power: 8.2, solid: false, bodiless: false, form: '穿黑色旧式长衫的瘦高老人，满脸褐色尸斑，眼珠灰白无神；一只枯手抬着，在空处一下、一下地敲。', rule: '它敲门的时候别应声、别动；被它追的时候站住别出手，它听不到你就走了。' },
-    jing: { name: '镜鬼', tier: 2, hard: 1, power: 6.0, solid: false, bodiless: false, form: '没有站在外面的身体，只在镜面/黑水里映出来——镜中人与你衣着动作一模一样，唯独眼睛空洞、冰冷，没有活人气。', rule: '你盯着它，它才动，越看越快；别看它，或者睁开鬼眼，它就站住。' },
-    guiying: { name: '鬼婴', tier: 2, hard: 1, power: 5.4, solid: true, bodiless: false, form: '浑身青黑的婴儿，四肢细长，没有瞳孔的漆黑眼睛；贴着墙和地面像蜘蛛一样爬，指甲又黑又尖。', rule: '只在你背对它的时候爬过来——正面看住它（或睁开鬼眼），它就不动；你一转身，它爬得比谁都快。' },
-    paijian: { name: '拍肩鬼', tier: 2, hard: 1, power: 5.8, solid: false, bodiless: false, form: '没有完整的身体，只有一截灰白的小臂从你背后的黑里伸出来；手掌发青，五指湿冷，指甲缝里带着黑泥。', rule: '肩膀一沉就是被它拍上了——这 4 秒多里千万别回头看它，背着它走开；一回头它就动手。' },
-    jiaoming: { name: '鬼叫名', tier: 3, hard: 1.1, power: 6.8, solid: false, bodiless: true, form: '没有固定形状：睁鬼眼时是一团不断变换男女老幼轮廓的模糊黑影，只有一张开合的嘴和一圈圈声波是真的。', rule: '它喊你名字的时候不能应声——别按 E、别用东西、别点烛；站住别答话，它就叫不动你。' },
-    kesou: { name: '咳嗽鬼', tier: 3, hard: 1.15, power: 6.4, solid: false, bodiless: true, form: '没有身体，只有一团积着棉絮与灰尘的灰黑雾；咳的时候雾里浮出两团暗红和几根枯瘦指影。', rule: '它咳的那两声是在听动静——咳的时候别动、别出手；动一下，它就循着声过来（被追时站住别动，它也找不到你）。' },
-    guihua: { name: '鬼画', tier: 3, hard: 1.2, power: 7.2, solid: false, bodiless: true, form: '不是人形，是一幅嵌在旧鎏金画框里的暗褐色欧洲油画：荒野/旧宅前立着一个红衣女人，五官模糊；看久了画里会多出一双眼睛。', rule: '看见那幅画就中了咒——直视它，侵蚀一直往上涨；不看它，它挪得快。只有睁开鬼眼，看它才不中咒。' },
-    guicha: { name: '鬼差', tier: 4, hard: 1.15, power: 7.6, solid: false, bodiless: false, form: '瘦长僵硬的黑色旧制服鬼差，戴着压低的旧帽，脸色死灰、眼窝空洞；一手端黄纸名册，腰间缠着一截铁链。', rule: '落单必死——身边没有活人跟着你的时候，它才动手；让活人跟着你，它就不能拿你怎么样。' }
+    ying: { name: '无头鬼影', tier: 1, hard: 1, power: 5.2, solid: false, bodiless: false, form: '没有头颅的高大黑影，像从地上站起来的影子，断颈处不断逸散黑气。常钻入无头人台，借其躯壳行动。', rule: '触发条件：背对。切忌将后背暴露给它。它会在人台之间转移，借人台的头移动位置。' },
+    ku: { name: '哭坟鬼', tier: 1, hard: 1, power: 5.6, solid: false, bodiless: false, form: '身披麻衣白孝的枯瘦身影，高帽垂下遮脸布，布后是一片深不见底的漆黑。哭声随惨白雾气向四周扩散。', rule: '触发条件：滞留哭声范围。哭声形成周期性涨落的雾圈，久留必死；哭声持续期间棺材钉无法压制。' },
+    sheng: { name: '鬼绳', tier: 1, hard: 1, power: 4.6, solid: true, bodiless: false, form: '没有人体轮廓，仅是一截沾灰渗湿的暗红麻绳，半空悬垂着死结绳套，地面盘绕多圈残绳。', rule: '触发条件：踩中绳套。四周会不断垂下绳套，踏入即被锁定追杀；红鬼烛烛火可将其焚断。' },
+    qiao: { name: '敲门鬼', tier: 1, hard: 1, power: 8.2, solid: false, bodiless: false, form: '身穿黑色旧式长衫的干瘦老人，面部布满褐色尸斑，双目死灰浑浊。一只枯手悬在半空，有节奏地反复叩击。', rule: '触发条件：敲门声中移动或发出动静。听见敲门声须立刻静止；被追杀时原地停步不出手可脱离锁定。' },
+    jing: { name: '镜鬼', tier: 2, hard: 1, power: 6.0, solid: false, bodiless: false, form: '现实中并无实体，仅在镜面与黑水倒影里显现。影中人衣着动作与你完全一致，唯独双目空洞死寂。', rule: '触发条件：肉眼直视。盯视时间越长移动越快；移开视线或开启鬼眼可令其停滞。' },
+    guiying: { name: '鬼婴', tier: 2, hard: 1, power: 5.4, solid: true, bodiless: false, form: '通体青黑的畸形婴孩，四肢细长反折，眼眶全黑无瞳孔，指甲尖利如针，贴着墙面与地面高速爬行。', rule: '触发条件：移开视线并背对。正面盯住或开鬼眼时它不会动弹，一旦转身即高速扑杀。' },
+    paijian: { name: '拍肩鬼', tier: 2, hard: 1, power: 5.8, solid: false, bodiless: false, form: '没有完整身躯，仅有一截青灰枯瘦的小臂从背后黑暗中探出，掌心湿冷，指甲缝满是黑泥。', rule: '触发条件：被拍肩后回头。感到肩膀一沉时四秒内绝不可回头，背身拉开距离即可化解。' },
+    jiaoming: { name: '鬼叫名', tier: 3, hard: 1.1, power: 6.8, solid: false, bodiless: true, form: '没有固定形状，鬼眼视野中呈现不断变换男女老幼轮廓的模糊黑影，唯有一张开合的嘴和声波清晰可见。', rule: '触发条件：呼名时应声或操作。听见叫名期间禁止按 E、使用物品或点烛，保持静止沉默即可。' },
+    kesou: { name: '咳嗽鬼', tier: 3, hard: 1.15, power: 6.4, solid: false, bodiless: true, form: '没有身体，是一团夹杂棉絮与死灰的浓重灰雾，咳嗽时雾中隐约浮出暗红肺影与枯瘦指节。', rule: '触发条件：咳嗽声中移动或操作。听见两声干咳须立刻停步静止，一旦出声便会循声扑杀。' },
+    guihua: { name: '鬼画', tier: 3, hard: 1.2, power: 7.2, solid: false, bodiless: true, form: '不是人形，是一幅嵌在斑驳鎏金画框里的暗褐油画，画中荒野旧宅前立着一名模糊的红衣女子，久视之下画中会睁开双目。', rule: '触发条件：肉眼直视画作。直视会持续加深灵异侵蚀，移开视线则画作快速逼近；仅开鬼眼直视可免受诅咒。' },
+    guicha: { name: '鬼差', tier: 4, hard: 1.15, power: 7.6, solid: false, bodiless: false, form: '身着黑色旧制服的僵硬高大身影，帽檐压低，面色死灰，眼窝空洞，手持发黄名册，腰间拖着锈蚀铁链。', rule: '触发条件：落单。当身边没有其他活人同行时即发动必杀压制；带一名活人同行可压制其规律。' }
   };
   function pickGhost(grade, exclude) {
     var lv = cfgDiffLv(grade || 'B');
@@ -174,29 +173,29 @@ MR.ENGINE = (function () {
     return { daylight: Math.random() < 0.4, domain: Math.random() < dc.domainChance, mission: mission, scene: pickScene(diff), mut: pickMut() };
   }
   function briefFor(env, diff) {
-    var when = (env && env.daylight) ? '下午两点多' : '晚上九点';
+    var when = (env && env.daylight) ? '下午两点二十分' : '晚上九点以后';
     var grade = (diff && DIFFS[diff]) ? diff : 'B';
     var mission = (env && env.mission) || 'seal';
     var sc = SCENES[env && env.scene] || SCENES.mall;
     var lines = [
-      '「杨间。' + sc.site + '，' + grade + ' 级灵异事件。' + when + '清场，之后里面的人就联系不上了。」',
-      '「监控全黑，对讲机全是杂音。里头发生了什么，我们不知道。」',
-      '「里面还有没有活人，也不知道。你进去。」'
+      '「杨间，总部接线员。' + sc.site + '确认爆发 ' + grade + ' 级灵异事件，' + when + '起区域彻底失联。」',
+      '「监控画面全部中断，无线电只剩盲音，大概率已经形成了局部鬼域。」',
+      '「现场存活人数不明，你作为大昌市负责人立刻介入。」'
     ];
     if (mission === 'hold') {
-      lines.push('「不用带回来、也不用把它怎么样——撑到天亮。天一亮，它自己会走。」');
-      lines.push('「记住：鬼杀不死；要动它，先看懂它的规矩。撑不住就往门口退。」');
+      lines.push('「总部指令：不需要强行处理，在封锁区内撑到天亮即可。天亮后灵异活跃度会回落。」');
+      lines.push('「不要硬拼，情况失控立刻用鬼域撕开缺口撤离。」');
     } else if (mission === 'recover' || mission === 'rootOnly') {
-      lines.push('「楼里有一件不该出现在那儿的东西。找到它、带出来——东西离了那栋楼，这单就算了了。」');
-      lines.push('「别管那只鬼。东西拿走，人回来。」');
+      lines.push('「总部指令：现场出现了一件异常灵异物品。找到并带出来，离开封锁区事件即可平息。」');
+      lines.push('「优先回收物品，非必要不要与源头厉鬼纠缠。」');
     } else if (mission === 'rescue') {
-      lines.push('「监控里还有活人。能带出来一个是一个——把人从南门带出去，这单也算你办成。」');
-      lines.push('「记着三句话：鬼杀不死，能对付鬼的只有鬼；要动它，先看懂它的规矩。」');
+      lines.push('「总部指令：卫星定位显示里面仍有幸存者信号。尽量把人从南门带出去。」');
+      lines.push('「摸清它的杀人规矩再行动，保住自己的命比什么都重要。」');
     } else {
-      lines.push('「鬼杀不死。能对付鬼的只有鬼。要把它收进盒子，先看懂它的规矩——看不懂，钉子扎不进去。」');
-      lines.push('「找到它、看清它。然后把它关押。」');
+      lines.push('「总部指令：找到它，摸清它的杀人规矩，压制后关押进黄金盒。看不透规矩前，棺材钉无法压制。」');
+      lines.push('「鬼是杀不死的，能对付鬼的只有鬼。」');
     }
-    lines.push('「红鬼烛、棺材钉、黄金盒都在你身上。省着用。」');
+    lines.push('「红鬼烛、棺材钉、黄金盒已配发到位。保持卫星手机畅通。」');
     return lines;
   }
 
@@ -448,17 +447,17 @@ MR.ENGINE = (function () {
   // 巡逻/搜刮时碰到、盯到、弄出声音或伸手去碰，都会按对应厉鬼的杀人规律招来它。
   // 每种物件有 trigger：touch 踩近 / gaze 直视 / noise 在附近移动或出手 / use 按 E。
   var OMEN_INFO = {
-    ying: { names: ['断了头的试衣人台', '套着工装的空心假人'], trigger: 'use', r: 56, lines: ['你伸手去扶它——背后“咔”地响了一声。'], sfx: 'creak' },
-    ku: { names: ['压在机脚的纸钱', '半截烧剩的白幡'], trigger: 'touch', r: 30, lines: ['纸钱一碰就散，哭声突然贴到了耳后。'], sfx: 'whisper' },
-    sheng: { names: ['缠着红线的梭子', '打满死结的经线'], trigger: 'touch', r: 30, lines: ['红线从梭子里钻出来，顺着脚踝缠了上去。'], sfx: 'creak' },
-    qiao: { names: ['贴了黄纸的旧门', '停摆的挂钟'], trigger: 'touch', r: 32, lines: ['咚、咚、咚。敲门声就在你耳边响了。'], sfx: 'knock' },
-    jing: { names: ['蒙尘的穿衣镜', '盛着黑水的搪瓷盆'], trigger: 'gaze', r: 300, lines: ['你看见镜子里的人，比你先动了一步。'], sfx: 'mirror' },
-    guiying: { names: ['褪色的布老虎', '积灰的摇篮'], trigger: 'noise', r: 104, lines: ['布老虎肚子里的铃铛响了一声，像婴孩在笑。'], sfx: 'creak' },
-    guicha: { names: ['摊开的黄纸名册', '单人勿入的木牌'], trigger: 'use', r: 56, lines: ['名册自己翻了一页——落单的人，今晚到你了。'], sfx: 'whisper', safeLine: '名册自己合上了。它今晚不能拿你怎样。' },
-    jiaoming: { names: ['接通的车间广播', '摊开的值班点名册'], trigger: 'use', r: 56, lines: ['广播里有人念出了你的名字。'], sfx: 'whisper' },
-    paijian: { names: ['搭着旧工装的椅背', '挂在墙上的褪色外套'], trigger: 'touch', r: 32, lines: ['肩头忽然一沉。'], sfx: 'thud' },
-    kesou: { names: ['积满棉絮的通风口', '落灰的老式织机'], trigger: 'noise', r: 112, lines: ['咳、咳。灰尘里有什么东西支起了耳朵。'], sfx: 'thud' },
-    guihua: { names: ['蒙着白布的肖像', '被烟熏黑的油画'], trigger: 'gaze', r: 280, lines: ['画布上的眼睛转了过来，正对上你的目光。'], sfx: 'whisper' }
+    ying: { names: ['断了头的试衣人台', '套着工装的空心假人'], trigger: 'use', r: 56, lines: ['手刚碰上去，身后颈骨位置传来一声脆响。'], sfx: 'creak' },
+    ku: { names: ['压在机脚的纸钱', '半截烧剩的白幡'], trigger: 'touch', r: 30, lines: ['纸钱散了一地，低沉的哭声突然贴到耳后。'], sfx: 'whisper' },
+    sheng: { names: ['缠着红线的梭子', '打满死结的经线'], trigger: 'touch', r: 30, lines: ['暗红麻线绷紧，冰冷的绳套顺着脚踝套了上来。'], sfx: 'creak' },
+    qiao: { names: ['贴了黄纸的旧门', '停摆的挂钟'], trigger: 'touch', r: 32, lines: ['咚、咚、咚。敲门声在几步之外骤然响起。'], sfx: 'knock' },
+    jing: { names: ['蒙尘的穿衣镜', '盛着黑水的搪瓷盆'], trigger: 'gaze', r: 300, lines: ['镜面里的倒影比你先转过了头。'], sfx: 'mirror' },
+    guiying: { names: ['褪色的布老虎', '积灰的摇篮'], trigger: 'noise', r: 104, lines: ['暗处响起一声尖细的咯咯声，有东西贴着地爬了过来。'], sfx: 'creak' },
+    guicha: { names: ['摊开的黄纸名册', '单人勿入的木牌'], trigger: 'use', r: 56, lines: ['黄纸名册无风自动，你落单了。'], sfx: 'whisper', safeLine: '名册合上了。身边有活人，它的压制没有触发。' },
+    jiaoming: { names: ['接通的车间广播', '摊开的值班点名册'], trigger: 'use', r: 56, lines: ['电流杂音里，有个声音清楚地叫出了你的名字。'], sfx: 'whisper' },
+    paijian: { names: ['搭着旧工装的椅背', '挂在墙上的褪色外套'], trigger: 'touch', r: 32, lines: ['肩膀一沉，一只冰冷的手搭了上来。'], sfx: 'thud' },
+    kesou: { names: ['积满棉絮的通风口', '落灰的老式织机'], trigger: 'noise', r: 112, lines: ['咳、咳。灰雾深处传来两声压抑的干咳。'], sfx: 'thud' },
+    guihua: { names: ['蒙着白布的肖像', '被烟熏黑的油画'], trigger: 'gaze', r: 280, lines: ['画布里那双死灰的眼睛正对着你。'], sfx: 'whisper' }
   };
 
   // ---------- 总部任务奖励：按难度 / 结局给功勋 + 灵异物品（红鬼烛 / 棺材钉 / 黄金盒 / 替死娃娃）----------
@@ -526,36 +525,34 @@ MR.ENGINE = (function () {
     { name: '旧绣花鞋', look: '一只绣花鞋，鞋底沾着黄泥。只有一只。' },
     { name: '半张人皮纸', look: '半张薄纸，摸上去像皮。上面有个字被抠掉了。' }
   ];
-  // 任务板用的说明（game 里显示，不在游戏内剧透）
   var TASK_INFO = {
-    seal: { name: '关押', goal: '把它封住，带回来。', desc: '总部要的是“带得回去”的结果。' },
-    recover: { name: '回收', goal: '把现场多出来的那件东西找出来、带走。', desc: '东西离了这栋楼，这单就算了了。' },
-    hold: { name: '守夜', goal: '在这栋楼里撑到天亮——时间到，它自己会走。', desc: '别的不用管，活着待到天亮。' },
-    rescue: { name: '带人', goal: '里头还有活人，带出来一个是一个。', desc: '人带出来，这单也算办成。' }
+    seal: { name: '关押', goal: '查明规律，压制并关押进黄金盒。', desc: '总部要求彻底关押，防止事件扩散。' },
+    recover: { name: '回收', goal: '找到现场异常灵异物品并带离封锁区。', desc: '回收源头物品即可平息此次事件。' },
+    hold: { name: '守夜', goal: '在封锁区内撑到天亮。', desc: '稳住局势至天亮，避免事态外溢。' },
+    rescue: { name: '带人', goal: '找到幸存者并带出南门封锁线。', desc: '优先搜救现场幸存人员。' }
   };
-  TASK_INFO.rootOnly = TASK_INFO.recover;     // 旧存档里的老单子（断根单）照旧能显示
-  // 总部电话里/单子上的几句交代（按任务类型随机）
+  TASK_INFO.rootOnly = TASK_INFO.recover;     // 旧存档兼容
   var BRIEF_LINES = {
     seal: [
-      '总部只要一样：把它封住、带回来。',
-      '上一组进去的人没出来。上面交代——那只东西，得封着带回来。',
-      '电话里严队只说了半句：“别让它出这栋楼。”',
-      '别的不用管。把它收进盒子里，人回来。'
+      '总部要求很明确：封进黄金盒，带出来。',
+      '前一批进场的人已经失联，这只鬼必须立刻关押。',
+      '曹延华在通讯里交代过，绝不能让它走出封锁线。',
+      '先摸清杀人规律，再动手关押。'
     ],
     recover: [
-      '楼里多了一件原本不该在那儿的东西。把它找出来，带回来。',
-      '总部说不用带鬼回来——那件东西离了这栋楼，这单就算了了。',
-      '老周在电话里说：“灵异物品会自己找上门。你进去看看，这地方多了什么本来不该有的。”'
+      '现场多出了一件高危灵异物品，找到并带离现场。',
+      '不需要强行关押厉鬼，把东西带出来事件就会平息。',
+      '王教授在档案里注明过，这类灵异物品必须尽快回收封存。'
     ],
     hold: [
-      '总部不指望你把它带回来——撑到天亮就行。天亮了它自己走。',
-      '这单是守夜：待在里面，别死，等天亮。',
-      '电话里只交代了一句：“熬到天亮。别硬来。”'
+      '总部评估关押风险过高，任务改为原地固守至天亮。',
+      '天亮后灵异活跃度会下降，熬过去就行，别硬拼。',
+      '接线员转达总部意见：保命第一，撑到天亮即结案。'
     ],
     rescue: [
-      '监控里还看得见活人。能带出来一个是一个。',
-      '电话那头顿了很久：“里头还有人。你进去，看看能不能带出来一个。”',
-      '先别管那只东西——人在里头，带出来一个，这单就办成了。'
+      '卫星定位显示里面还有活人信号，能带出来一个是一个。',
+      '先搜救幸存者，把人带出南门封锁线就算完成任务。',
+      '尽量避开厉鬼正面冲突，带人撤离。'
     ]
   };
 
@@ -630,73 +627,71 @@ MR.ENGINE = (function () {
   var FRAG = { ying: '影', ku: '哭', sheng: '绳', qiao: '叩', jing: '镜', guiying: '婴', paijian: '肩', jiaoming: '名', kesou: '咳', guihua: '画', guicha: '差' };
   var ENDINGS = {
     capture: {
-      dead: false, kind: '关押成功', title: '黄金盒合上的时候',
+      dead: false, kind: '关押成功', title: '黄金盒合死了',
       lines: [
-        '你把它按住了。',
-        '盒盖合上的声音很轻。里面有什么东西撞了两下，然后安静了。',
-        '严队说过，这东西在黑市上能值一个亿。你没有卖。',
-        '手机响了。总部的接线员只说了一句：「' + CASE_NAME + '，结案。」'
+        '黄金盒扣死的那一刻，盒壁沉闷地撞了两下，随后彻底安静下来。',
+        '纯金隔绝了灵异。那股阴冷的注视感消失了，周围的空气重新开始流动。',
+        '你提着沉重的箱子往外走，额头上的鬼眼缓缓闭合，皮下残留着灼烧般的刺痛。',
+        '卫星手机恢复了信号。接线员在电话那头登记归档：「' + CASE_NAME + '事件，确认关押，结案。」'
       ],
       linesDomain: [
-        '鬼域凝缩到了极限。它被钉在那一小圈红光里，动不了了。',
-        '你把黄金盒扣了下去——没有用棺材钉，鬼域本身就是钉子。',
-        '盒盖合上的声音很轻。里面有什么东西撞了两下，然后安静了。',
-        '手机响了。总部的接线员只说了一句：「' + CASE_NAME + '，结案。」'
+        '鬼域压制到了极限，猩红光线把厉鬼死死钉在原地。',
+        '不需要棺材钉，你直接把黄金盒扣了下去。盒盖合严，里面的撞击声很快停了。',
+        '红光散去，现场只剩下断电后的死寂。',
+        '卫星手机接通总部，接线员做完记录：「' + CASE_NAME + '事件，确认关押，结案。」'
       ],
-      reward: '获得：拼图碎片',
+      reward: '获得：灵异拼图',
       hint: ''
     },
     settle: {
-      dead: false, kind: '任务完成', title: '东西到手了',
+      dead: false, kind: '任务完成', title: '物品已回收',
       lines: [
-        '你把它拿在手里。它还在自己动，过了几秒，才慢慢凉下来。',
-        '身后传来一声很轻的、像什么东西松开的声音。',
-        '楼里的灯还是没亮。但那种被什么盯着的感觉，没了。',
-        '手机响了。总部的接线员只说了一句：「' + CASE_NAME + '，结案。」'
+        '你将这件阴冷的灵异物品封好带离现场，它表面的异动很快平息了。',
+        '身后的黑暗松动下来，笼罩建筑的压抑感随之消退。',
+        '灯依然没有亮，但封锁区内的灵异活跃度已经降到安全线以下。',
+        '卫星手机响起，总部接线员确认登记：「' + CASE_NAME + '，物品已回收，结案。」'
       ],
       reward: '事件平息',
       hint: ''
     },
     banish: {
-      dead: false, kind: '任务完成', title: '送走',
+      dead: false, kind: '任务完成', title: '鬼域放逐',
       lines: [
-        '你把它整个罩进了那片红里。',
-        '红光往回一收——它整个被抽走了，楼里一下子空了下来。',
-        '灯还是没亮。但那种被什么盯着的感觉，没了。',
-        '手机响了。总部的接线员只说了一句：「' + CASE_NAME + '，结案。」'
+        '六层鬼域瞬间扩张，猩红光线将厉鬼彻底吞没。',
+        '红光向内一收，那只厉鬼连同它的灵异影响被强行送离了这片空间。',
+        '额头皮下滚烫，但封锁区内已经空了。',
+        '卫星手机恢复通讯，总部接线员完成归档：「' + CASE_NAME + '，事件平息，结案。」'
       ],
       reward: '事件平息',
       hint: ''
     },
     escape: {
-      dead: false, kind: '生还 · 逃生', title: '撕开鬼域',
+      dead: false, kind: '生还 · 撤离', title: '撕开鬼域',
       lines: [
-        '你把鬼眼按在商场的玻璃门上，用力一撕——',
-        '整片鬼域像被划破的幕布，从中间裂开了一道口子。',
-        '你跌出去的时候，身后传来一声很轻的动静。',
-        '它没有追出来。但福仁商场，还在那里。'
+        '鬼眼的红光硬生生切进了封锁线，厚重的阴霾像幕布一样被撕开一道口子。',
+        '你强顶着复苏反噬冲出了缺口，冷风灌进肺里，外面仍是正常的现实世界。',
+        '你活下来了，但' + CASE_NAME + '里的灵异事件并没有解决。'
       ],
       reward: '评级：C',
       hint: ''
     },
     revive: {
-      dead: true, kind: '死亡', title: '眼里的东西醒了',
+      dead: true, kind: '死亡 · 厉鬼复苏', title: '厉鬼复苏',
       lines: [
-        '左眼里有什么东西醒了。',
-        '你听见自己的声音在很远的地方说：接下来，换我看着。',
-        '你分不清是它先动的手，还是你自己养的那只鬼。',
-        '（这一趟到此为止。重来一次，你会多看明白一点。）'
+        '体内的平衡彻底崩塌了。',
+        '皮肤底下传来撕裂般的剧痛，一只又一只猩红的鬼眼不受控制地睁开，身体迅速变得冰冷僵硬。',
+        '意识沉入黑暗前的最后一刻，失控的红光吞没了整片空间。',
+        '大昌市负责人杨间，死于厉鬼复苏。'
       ],
       reward: '',
       hint: ''
     },
     devoured: {
-      dead: true, kind: '死亡', title: '你没来得及看清',
+      dead: true, kind: '死亡 · 触犯规律', title: '死于灵异袭击',
       lines: [
-        '你记得自己听见了什么，或者看见了什么。',
-        '然后就到这里了。',
-        '你不知道刚才到底做错了哪一步。',
-        '（重来一次——也许这一次能看见别人是怎么没的。）'
+        '刺骨的阴冷瞬间钻进了骨头缝里。',
+        '你触犯了它的杀人规律。几乎没有反抗的余地，灵异力量直接侵入了身体，意识在几秒内彻底中断。',
+        '四周重归死寂。卫星手机掉在地上，屏幕上的定位红点闪了两下，灭了。'
       ],
       reward: '',
       hint: ''
@@ -1022,8 +1017,8 @@ MR.ENGINE = (function () {
         dg2.calmT = 2;
       }
       if (state.eyeHeld) { state.eyeHeld = false; state.eyeHoldT = 0; state.eyeLevel = 0; state.eyeFixed = false; state.eyeFixedLv = 0; }
-      if (ui && ui.toast) ui.toast('替死娃娃碎了。');
-      if (ui && ui.sfx) ui.sfx('ward');
+      if (ui && ui.toast) ui.toast('替死娃娃干裂碎开了，替你挡下一次必死袭击。');
+      if (ui && ui.sfx) ui.sfx('item_doll');
       if (ui && ui.flash) ui.flash('gold');
       return;
     }
@@ -1049,7 +1044,7 @@ MR.ENGINE = (function () {
     state.flags.sentTry = false; state.flags.sentBite = false; state.flags.rageOn = false;
     state.flags.pinStart = 0; state.flags.eyeStart = null;
     spawnGhost(state, ctx);
-    if (ui && ui.toast) ui.toast('第一只只是开始——又一只厉鬼醒了。（' + (state.ghostIndex + 1) + ' / ' + state.ghostKinds.length + '）');
+    if (ui && ui.toast) ui.toast('关押并未结束，现场还有下一只厉鬼苏醒。（' + (state.ghostIndex + 1) + ' / ' + state.ghostKinds.length + '）');
     if (ui && ui.sfx) ui.sfx('windup');
     if (ui && ui.flash) ui.flash('blood');
     if (ui && ui.shake) ui.shake(6, 0.6);
@@ -1183,8 +1178,8 @@ MR.ENGINE = (function () {
     if (state.items && state.items.porcelain > 0) {
       state.items.porcelain--;
       dmg *= 0.35;
-      if (ui && ui.toast) ui.toast('鬼瓷替你挨了一下——裂了一道缝。');
-      if (ui && ui.sfx) ui.sfx('click');
+      if (ui && ui.toast) ui.toast('怀中鬼瓷咔嚓裂开，替你分担了大部分伤害。');
+      if (ui && ui.sfx) ui.sfx('item_porcelain');
     }
     state.hp = (state.hp === undefined ? 100 : state.hp) - dmg;
     if (state.musicT > 0) state.hp = Math.max(1, state.hp);      // 曲子里不会死
@@ -2118,7 +2113,7 @@ MR.ENGINE = (function () {
     if (f.inCone && dist(g.x, g.y, p.x, p.y) < 320) {   // 回头了
       g.patOn = false; g.patCycle = (9 + Math.random() * 4) * diffOf(state).tempo;
       var pdmg = 32;
-      if (state.items && state.items.porcelain > 0) { state.items.porcelain--; pdmg *= 0.35; if (ui && ui.toast) ui.toast('鬼瓷替你挨了一下——裂了一道缝。'); }
+      if (state.items && state.items.porcelain > 0) { state.items.porcelain--; pdmg *= 0.35; if (ui && ui.sfx) ui.sfx('item_porcelain'); if (ui && ui.toast) ui.toast('怀中鬼瓷咔嚓裂开，替你分担了大部分伤害。'); }
       state.hp = (state.hp === undefined ? 100 : state.hp) - pdmg;
       if (state.musicT > 0) state.hp = Math.max(1, state.hp);
       if (state.hp <= 0) { state.hp = 0; end(state, 'devoured', ui, {}); return; }
@@ -2753,18 +2748,18 @@ MR.ENGINE = (function () {
     state.hp = (state.hp === undefined ? 100 : state.hp) - dmg;
     if (state.musicT > 0) { musicSaved = true; state.hp = Math.max(1, state.hp); }
     if (ui) {
-      if (ui.sfx) { ui.sfx('knife_cut'); ui.sfx('knife_backlash'); }
+      if (ui.sfx) { ui.sfx('knife_cut'); ui.sfx('knife_backlash'); if (porcelainHit) ui.sfx('item_porcelain'); }
       ui.shake(8, 0.55); ui.flash('blood');
     }
     if (state.hp <= 0) { state.hp = 0; end(state, 'devoured', ui, { cause: 'knife' }); return; }
     var learned = false;
     if (state.flags.knife >= 2 && !state.understood) { learnGhost(state, ctx, ui); learned = true; }
     if (ui && ui.toast) {
-      var msg = '它的媒介裂开一道口子（' + g.severed + '/3）——它慢了一截，钉子也能钉得更久。';
-      if (porcelainHit) msg += '鬼瓷替你卸掉大半反噬——裂了一道缝。';
-      else if (musicSaved) msg += '八音盒死死摁住了你的心跳。';
-      else msg += '反噬抽走你九成血。';
-      if (learned) msg += ' 你也看清了它的规矩。';
+      var msg = '柴刀斩中媒介（' + g.severed + '/3），目标灵异被肢解削弱。';
+      if (porcelainHit) msg += '怀中鬼瓷裂开，分担了大半反噬。';
+      else if (musicSaved) msg += '八音盒的旋律死死吊住了你的命。';
+      else msg += '等价反噬带走了你九成生命。';
+      if (learned) msg += '同时你已看透它的杀人规律。';
       ui.toast(msg);
     }
   }
@@ -2779,7 +2774,7 @@ MR.ENGINE = (function () {
     if (slot === 1) { // 红鬼烛：点着 / 按一下吹灭（没烧完还能再点） / 烧完了自动换下一根
       if (state.candleOn) {          // 熄灭：把火吹灭，剩下的烛身留着
         state.candleOn = false;
-        ui.sfx('eye_off');
+        ui.sfx('candle_out');
         return;
       }
       if (state.candleFuel <= 0) {   // 手里那根烧完了：从备用里拿一根新的
@@ -2839,7 +2834,8 @@ MR.ENGINE = (function () {
       state.cloakT = 9;
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       g.calmT = 2;
-      ui.sfx('whisper'); ui.flash('gold');
+      ui.sfx('item_cloak'); ui.flash('gold');
+      if (ui.toast) ui.toast('披上血衣，阴冷气息暂时遮蔽了活人特征（9 秒）。');
       return;
     }
     if (slot === 6) { // 铜钱：朝面前扔出去——它会被引过去看 6 秒
@@ -2849,7 +2845,8 @@ MR.ENGINE = (function () {
       state.decoyX = p.x + Math.cos(state.aim) * 150;
       state.decoyY = p.y + Math.sin(state.aim) * 150;
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
-      ui.sfx('blip'); ui.shake(1.5, 0.2);
+      ui.sfx('item_coin'); ui.shake(1.5, 0.2);
+      if (ui.toast) ui.toast('古铜钱掷向前方，清脆响声引走了厉鬼（6 秒）。');
       return;
     }
     if (slot === 7) { // 人皮纸：读一行字——直接看懂它的规矩（它愣 2 秒、侵蚀退一点）
@@ -2862,20 +2859,21 @@ MR.ENGINE = (function () {
       if (gs7.mode !== 'pinned' && gs7.mode !== 'trapped' && gs7.mode !== 'vanish') gs7.staggerT = Math.max(gs7.staggerT || 0, 2.0);
       if (gs7.mode === 'hunt' || gs7.mode === 'attack') { gs7.mode = 'idle'; gs7.huntT = 0; gs7.huntLoseT = 0; }
       state.erosion = Math.max(MIN_EROSION, state.erosion - 12);
-      ui.flash('gold'); ui.sfx('whisper'); ui.shake(3, 0.3);
-      if (ui.toast) ui.toast(hadKnown ? '人皮纸上的字淡了。' : '人皮纸上渗出一行字——你看懂了它的规矩。');
+      ui.flash('gold'); ui.sfx('item_skin'); ui.shake(3, 0.3);
+      if (ui.toast) ui.toast(hadKnown ? '人皮纸上的墨迹淡去了。' : '人皮纸渗出一行歪斜字迹，你摸清了它的杀人规律。');
       return;
     }
     if (slot === 8) { // 镇魂符：睁着鬼眼、贴近 70px 贴在它身上 → 定住 4.5 秒（能上去钉 / 扣盒）
       if (state.items.charm <= 0) return;
-      if (state.eyeLevel < 1) { ui.toast('……贴了个空。'); return; }
-      if (f.d > 70) { ui.toast('太远了。'); return; }
-      if (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish') { ui.toast('……贴不上。'); return; }
+      if (state.eyeLevel < 1) { ui.toast('未开鬼眼，符纸贴了个空。'); return; }
+      if (f.d > 70) { ui.toast('距离太远，贴不上。'); return; }
+      if (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish') { ui.toast('当前状态无法贴符。'); return; }
       state.items.charm--;
       g.staggerT = Math.max(g.staggerT || 0, 4.5);
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       state.charmFxT = 0.7; state.charmFx = { x: g.x, y: g.y };
-      ui.sfx('ward'); ui.flash('gold'); ui.shake(3, 0.3);
+      ui.sfx('item_charm'); ui.flash('gold'); ui.shake(3, 0.3);
+      if (ui.toast) ui.toast('镇魂符贴实，厉鬼行动停滞 4.5 秒。');
       return;
     }
     if (slot === 9) { // 引魂香：插在面前 110px——烟把鬼引过去 14 秒，这期间它不追你
@@ -2885,7 +2883,8 @@ MR.ENGINE = (function () {
       state.decoyX = Math.max(40, Math.min(2008, p.x + Math.cos(state.aim) * 110));
       state.decoyY = Math.max(40, Math.min(1112, p.y + Math.sin(state.aim) * 110));
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
-      ui.sfx('ignite'); ui.flash('gold');
+      ui.sfx('item_incense'); ui.flash('gold');
+      if (ui.toast) ui.toast('引魂香燃起青烟，厉鬼被吸引至前方（14 秒）。');
       return;
     }
     if (slot === 12) { // 八音盒：35 秒内不会死、侵蚀锁 99%、硬开到 6 层；曲子放完会索命（通关 / 7·8 层重启 / 替死娃娃化解）
@@ -2893,12 +2892,12 @@ MR.ENGINE = (function () {
       state.items.music--;
       state.musicT = 35;
       state.flags.rewound = false;              // 每次开曲独立计算；上一次回溯化解不了这一次
-      if (ui.toast) ui.toast('八音盒转起来了——三十五秒。');
-      ui.sfx('seal'); ui.flash('gold');
+      if (ui.toast) ui.toast('八音盒打开了，诡异的旋律替你吊住了性命（35 秒，曲终索命）。');
+      ui.sfx('item_musicbox'); ui.flash('gold');
       return;
     }
     if (slot === 13) { // 鬼瓷：被动挡伤，不用按
-      if (ui.toast) ui.toast(state.items.porcelain > 0 ? '鬼瓷揣在怀里——要碎的时候它会替你挨。' : '没有鬼瓷。');
+      if (ui.toast) ui.toast(state.items.porcelain > 0 ? '鬼瓷随身携带，受到袭击或反噬时自动开裂分担伤害。' : '身上没有鬼瓷。');
       return;
     }
     if (slot === 10) { // 白鬼烛：黑火苗——把全场厉鬼都引过来、逼它们现形（12 秒）
@@ -2907,16 +2906,16 @@ MR.ENGINE = (function () {
       state.revealT = Math.max(state.revealT || 0, 12);
       state.decoyT = 6; state.decoyX = p.x; state.decoyY = p.y;
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
-      ui.sfx('ignite'); ui.flash('gold'); if (ui.toast) ui.toast('白鬼烛点着了——火苗是黑的。');
+      ui.sfx('item_white_candle'); ui.flash('gold'); if (ui.toast) ui.toast('白鬼烛点燃，漆黑火苗正在吸引周围所有厉鬼现形（12 秒）。');
       return;
     }
     if (slot === 11) { // 老旧柴刀：可重复使用。按一次握刀（看见并锁定鬼的媒介），再按 / 左键挥刀；劈中媒介肢解鬼、自身反噬 90% 血
-      if (state.items.knife <= 0) { if (ui && ui.toast) ui.toast('没有柴刀。'); return; }
+      if (state.items.knife <= 0) { if (ui && ui.toast) ui.toast('身上没有老旧柴刀。'); return; }
       if (!state.knifeEquipped) {
         state.knifeEquipped = true;
         state.knifeSwingT = 0; state.knifeCd = 0;
         if (ui && ui.sfx) ui.sfx('knife_draw');
-        if (ui && ui.toast) ui.toast('握紧老旧柴刀——你能看见鬼的媒介了。再按 — 或鼠标左键挥刀；反噬会抽走九成血。');
+        if (ui && ui.toast) ui.toast('握紧老旧柴刀，已能窥见厉鬼媒介。左键挥刀，反噬极重。');
         return;
       }
       if (state.knifeCd > 0) return;
@@ -2928,18 +2927,18 @@ MR.ENGINE = (function () {
       if (state.boxCharge > 0) return;
       if (g.mode === 'pinned' && f.d < BOX_RANGE) {
         state.boxCharge = BOX_HOLD; state.boxBy = 'nail';
-        if (ui.toast) ui.toast('盒口往下扣——按住，别松手。');
-        ui.sfx('seal');
+        if (ui.toast) ui.toast('黄金盒正在合盖封锁，按住别松手。');
+        ui.sfx('box_hold');
         return;
       }
       if (g.mode === 'trapped' && f.d <= EYE_LEVELS[3].radius + 12) {
         state.boxCharge = BOX_HOLD; state.boxBy = 'domain';
-        if (ui.toast) ui.toast('盒口往下扣——按住，别松手。');
-        ui.sfx('seal');
+        if (ui.toast) ui.toast('黄金盒正在合盖封锁，按住别松手。');
+        ui.sfx('box_hold');
         return;
       }
-      if (g.mode === 'pinned' || g.mode === 'trapped') { ui.toast('……太远了，贴上去再扣。'); return; }
-      ui.toast('……盖不住。先把它钉住，或用鬼域把它定死。');
+      if (g.mode === 'pinned' || g.mode === 'trapped') { ui.toast('距离太远，贴近后按住扣盒。'); return; }
+      ui.toast('盖不住。必须先用棺材钉钉死或鬼域定身才能装盒。');
       return;
     }
   }

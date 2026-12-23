@@ -1232,8 +1232,22 @@ MR.FP3D = (function () {
         vctx.restore();
       }
     }
-    vctx.fillStyle = 'rgba(232,224,204,0.55)';
-    vctx.beginPath(); vctx.arc(w / 2, h / 2, 1.7, 0, Math.PI * 2); vctx.fill();
+    // 黄金盒 0.75 秒扣盖蓄力环（按住 3 / 左键 / 右键时在准星中央实时走满）
+    if (st && st.boxCharge > 0) {
+      var bTot = (MR.ENGINE && MR.ENGINE.BOX_HOLD) || 0.75;
+      var bFrac = Math.max(0, Math.min(1, 1 - st.boxCharge / bTot));
+      vctx.save();
+      vctx.strokeStyle = 'rgba(200,168,96,0.28)'; vctx.lineWidth = 3;
+      vctx.beginPath(); vctx.arc(w / 2, h / 2, 22, 0, Math.PI * 2); vctx.stroke();
+      vctx.strokeStyle = 'rgba(242,208,122,0.95)'; vctx.lineWidth = 3;
+      vctx.beginPath(); vctx.arc(w / 2, h / 2, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * bFrac); vctx.stroke();
+      vctx.font = 'bold 12px "Songti SC","SimSun",serif'; vctx.textAlign = 'center';
+      vctx.fillStyle = 'rgba(246,226,164,0.95)';
+      vctx.fillText('黄金封锁 ' + Math.max(0, st.boxCharge).toFixed(2) + 's', w / 2, h / 2 + 38);
+      vctx.restore();
+    }
+    vctx.fillStyle = eyeLv > 0 ? 'rgba(255,112,92,0.72)' : 'rgba(232,224,204,0.55)';
+    vctx.beginPath(); vctx.arc(w / 2, h / 2, eyeLv > 0 ? 2.1 : 1.7, 0, Math.PI * 2); vctx.fill();
   }
 
   return {

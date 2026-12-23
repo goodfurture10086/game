@@ -109,15 +109,11 @@
         <span class="t-warn">你带着红鬼烛、棺材钉、黄金盒进去。<br>找到它。弄清它杀人的规矩。把它关押。<br>——手电、拳头都碰不到它。能对付鬼的，只有鬼。<br>每次进去，可能是白天，也可能是夜里；它也不一定长成人样。</span>
       </p>
       <div class="t-keys">
-        <span><b>WASD</b> 走</span>
-        <span><b>Shift</b> 跑</span>
-        <span><b>松开所有键</b> 站住</span>
-        <span><b>鼠标</b> 转头 / 手电方向（点一下画面锁鼠标，Esc 放开）</span>
-        <span><b>按住 Q</b> 叠鬼眼（一只只叠上去；松手停住 / 点按全闭）</span>
-        <span><b>滚轮</b> 换道具 · <b>空格</b> 用 · <b>右键</b> 最顺手</span>
-        <span><b>E</b> 交互 / 问人 / 翻看 / 看尸体</span>
-        <span><b>1 / 2 / 3</b> 直用道具（也能点 HUD 格子）</span>
-        <span><b>F</b> 手电 · <b>Tab</b> 档案 · <b>R</b> 重开 · <b>M</b> 静音</span>
+        <span><b>WASD</b> 移动 · <b>Shift</b> 奔跑 · <b>空格</b> 跳跃</span>
+        <span><b>鼠标</b> 转头 / 手电（点画面锁鼠标，Esc 暂停）</span>
+        <span><b>Q</b> 短按开关鬼眼 · 长按叠层 · <b>R</b> 高层回溯</span>
+        <span><b>Tab</b> 短按档案 · 长按道具轮盘 · <b>滚轮 / [ ]</b> 切道具</span>
+        <span><b>左键 / 右键</b> 使用道具 · <b>E</b> 交互 / 验尸 · <b>F</b> 手电 · <b>M</b> 静音</span>
       </div>
       <div class="p-strip" id="title-profile"></div>
       <div class="t-foot"><span id="t-progress">已收录结局 0/5</span> · 按 <b>Enter</b> 或点击开始 · 完成后功勋与灵异物品入库存档 · 建议戴耳机</div>
@@ -130,7 +126,7 @@
     <div id="settings" class="overlay hidden" aria-label="设置">
       <div class="st-card">
         <div class="st-head">
-          <div><div class="st-kicker">第七处 · 随身终端</div><h2>设 置</h2></div>
+          <div><div class="st-kicker">总部 · 卫星定位终端</div><h2>设 置</h2></div>
           <button class="page-back" type="button" data-close="1">返回主页</button>
         </div>
         <div class="st-rows">
@@ -169,12 +165,12 @@
     <div class="hub-wrap">
       <header class="hub-top">
         <div class="hub-brand">
-          <span class="hub-brand-seal" aria-hidden="true">柒</span>
-          <span class="hub-brand-txt">总部第七处 <i>·</i> 夜间出勤档案</span>
+          <span class="hub-brand-seal" aria-hidden="true">总</span>
+          <span class="hub-brand-txt">国际刑警总部 <i>·</i> 大昌市灵异档案</span>
         </div>
         <div class="hub-top-right">
-          <span class="hub-classified">绝密</span>
-          <span class="hub-top-code">卷宗 NO. 044</span>
+          <span class="hub-classified">封存</span>
+          <span class="hub-top-code">大昌市 · 044</span>
           <span class="hub-top-bar" aria-hidden="true"></span>
           <span class="hub-top-time">21:47</span>
         </div>
@@ -182,19 +178,19 @@
 
       <div class="hub-main">
         <section class="hub-hero" aria-labelledby="hub-title">
-          <div class="hub-eyebrow"><span class="hub-eyebrow-dot" aria-hidden="true"></span>驭鬼者 · 灵异事件处置</div>
+          <div class="hub-eyebrow"><span class="hub-eyebrow-dot" aria-hidden="true"></span>大昌市负责人 · 灵异事件处置</div>
           <div class="hub-title-row">
             <h1 id="hub-title" class="hub-title">神秘复苏</h1>
             <span class="hub-seal" aria-hidden="true"><i>夜</i><i>班</i><i>失</i><i>联</i></span>
           </div>
           <div class="hub-latin"><span>MYSTERIOUS REVIVAL</span><i aria-hidden="true"></i></div>
-          <div class="hub-subtitle"><span class="hub-sub-rule" aria-hidden="true"></span>旧纺织厂 · 夜班失联</div>
-          <p class="hub-tagline">夜班的人没有回来，机器却还在转。<br><b>能对付鬼的，只有鬼。</b></p>
+          <div class="hub-subtitle"><span class="hub-sub-rule" aria-hidden="true"></span>大昌市 · 旧纺织厂封锁区</div>
+          <p class="hub-tagline">鬼是杀不死的，能对付鬼的只有鬼。<br><b>洞察规律，才有活路。</b></p>
 
           <nav class="hub-actions" aria-label="主菜单入口">
             <button id="hub-cases" class="hub-btn hub-btn-main" type="button">
               <span class="hub-btn-idx" aria-hidden="true">01</span>
-              <span class="hub-btn-body"><b>开始 · 副本选择</b><em>六宗待办 · 挑一案，接单出发</em></span>
+              <span class="hub-btn-body"><b>开始 · 副本选择</b><em>六宗待办档案 · 选择事件介入</em></span>
               <span class="hub-btn-arrow" aria-hidden="true">→</span>
             </button>
             <div class="hub-btn-row">
@@ -221,10 +217,10 @@
         <aside class="hub-dossier" aria-label="出勤档案">
           <div class="hub-dossier-clip" aria-hidden="true"></div>
           <div class="hub-dossier-top">
-            <span class="hub-dossier-kicker">第七处 · 出勤档案</span>
-            <span class="hub-dossier-no">NO. 044</span>
+            <span class="hub-dossier-kicker">总部 · 负责人档案</span>
+            <span class="hub-dossier-no">DC-044</span>
           </div>
-          <div class="hub-dossier-name"><b>杨间</b><span>在册驭鬼者</span></div>
+          <div class="hub-dossier-name"><b>杨间</b><span>大昌市负责人</span></div>
           <div class="hub-dossier-rule" aria-hidden="true"></div>
           <div class="hub-dossier-label">值班记录</div>
           <div id="hub-summary" class="hub-summary">
@@ -254,7 +250,7 @@
       <header class="subpage-head">
         <button id="case-back" class="page-back" type="button">返回主页</button>
         <div class="subpage-heading">
-          <div class="subpage-kicker">总部第七处 · 灵异事件处置</div>
+          <div class="subpage-kicker">国际刑警总部 · 灵异事件档案</div>
           <h2 class="subpage-title">副本选择</h2>
         </div>
         <div class="subpage-head-side">
@@ -430,8 +426,8 @@
       </div>
 
       <footer class="subpage-foot">
-        <span>总部第七处 · 出勤装备库 · 卷宗 NO. 044</span>
-        <span>第一人称：点画面锁鼠标转头 · WASD 走 · 按住 Q 叠鬼眼 · E 交互 · 滚轮换道具 · 空格用 · Tab 档案</span>
+        <span>国际刑警总部 · 大昌市装备库</span>
+        <span>WASD 移动 · Shift 奔跑 · 空格 跳跃 · Q 开关/叠鬼眼 · 长按 Tab 道具轮盘 · 左键/右键 用道具 · E 交互</span>
       </footer>
     </div>
   </div>
@@ -451,11 +447,11 @@
       <header class="subpage-head profile-head">
         <button id="profile-back" class="page-back" type="button">返回主页</button>
         <div class="subpage-heading">
-          <div class="subpage-kicker">总部第七处 · 驭鬼者档案</div>
+          <div class="subpage-kicker">国际刑警总部 · 负责人档案</div>
           <h2 class="subpage-title">个人资料</h2>
         </div>
         <div class="subpage-head-side">
-          <div class="profile-head-note">档案 044 · 在册驭鬼者 杨间</div>
+          <div class="profile-head-note">档案 DC-044 · 大昌市负责人 杨间</div>
         </div>
       </header>
       <div class="panel wide profile-panel">
