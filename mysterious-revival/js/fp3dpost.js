@@ -126,11 +126,12 @@ MR.FP3DPOST = (function () {
         '  vec3 b1 = texture2D(tBloom1, vUv).rgb;',
         '  vec3 b2 = texture2D(tBloom2, vUv).rgb;',
         '  col += (b1 * 0.55 + b2 * 0.95) * uBloom * vec3(1.0, 0.95, 0.88);',
-        // 鬼眼压红
+        // 鬼眼渐进红染：1 层清透微红绝不挡视野，随层数（uEye 0.14→1.0）层层加深至浓烈血红
         '  if (uEye > 0.001) {',
-        '    float edgeR = smoothstep(0.14, 0.5, r2);',
-        '    col = mix(col, col * vec3(1.22, 0.70, 0.64) + vec3(0.020, 0.0, 0.0), 0.42 * uEye);',
-        '    col += vec3(0.22, 0.02, 0.015) * edgeR * uEye * (0.55 + 0.45 * sin(uTime * 3.4));',
+        '    float edgeR = smoothstep(0.18, 0.56, r2);',
+        '    vec3 redMul = vec3(1.14 + 0.22 * uEye, 0.88 - 0.44 * uEye, 0.86 - 0.46 * uEye);',
+        '    col = mix(col, col * redMul + vec3(0.032 * uEye, 0.0, 0.0), 0.28 + 0.58 * uEye);',
+        '    col += vec3(0.24, 0.015, 0.012) * edgeR * uEye * (0.48 + 0.32 * sin(uTime * 3.4));',
         '  }',
         // 曝光 + ACES + sRGB
         '  col = aces(col * uExposure);',

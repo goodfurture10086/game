@@ -37,6 +37,7 @@
   var elBriefing = $('briefing'), elBrTitle = $('br-title'), elBrBody = $('br-body'), elBrFoot = $('br-foot');
   var elBarEro = $('bar-ero'), elValEro = $('val-ero'), elEyeInd = $('eye-ind'), elFlashInd = $('flash-ind');
   var elBarHp = $('bar-hp'), elValHp = $('val-hp');
+  var elBarSta = $('bar-sta'), elValSta = $('val-sta');
   var elClock = $('clock'), elLocTag = $('loc-tag'), elItemCur = $('item-cur');
   var elSlots = [$('slot-1'), $('slot-2'), $('slot-3'), $('slot-4'), $('slot-5'), $('slot-6'), $('slot-7'), $('slot-8'), $('slot-9'), $('slot-10'), $('slot-11'), $('slot-12'), $('slot-13'), $('slot-14')], elCnts = [$('cnt-1'), $('cnt-2'), $('cnt-3'), $('cnt-4'), $('cnt-5'), $('cnt-6'), $('cnt-7'), $('cnt-8'), $('cnt-9'), $('cnt-10'), $('cnt-11'), $('cnt-12'), $('cnt-13'), $('cnt-14')];
   var elTitleProfile = $('title-profile'), elSelectProfile = $('select-profile'), elMenuItem = $('menu-items');
@@ -116,6 +117,7 @@
   var ambT = 6, weatherSet = null;                   // 环境随机声景计时 / 环境异变天气层去重
   var promptCache = '';
   var moving = false;
+  var stamina = 100, staExhaustT = 0, staRegenDelay = 0;   // 体力条：Shift 奔跑加速消耗，耗尽后短暂喘息恢复
   // 画面小效果
   var fadeT = 0;
   var camPushT = 0, prevOverlayG = false, prevEndedG = false, candleOnPrevG = false;   // 交互 / 弹层 / 结局时的镜头轻推
@@ -131,7 +133,8 @@
   // ---------- 个人存档（localStorage）：功勋 / 仓库里的灵异物品 / 出勤记录 / 结局收录 ----------
   var PROFILE_KEY = 'mr_profile_v1';
   var ITEM_NAMES = { candle: '红鬼烛', nail: '棺材钉', box: '黄金盒', doll: '替死娃娃', mirror: '鬼镜', cloak: '血衣', coin: '铜钱', skin: '人皮纸', charm: '镇魂符', incense: '引魂香', white: '白鬼烛', knife: '老旧柴刀', music: '八音盒', porcelain: '鬼瓷' };
-  function defaultProfile() { return { pts: 0, inv: {}, endings: {}, best: { C: '', B: '', A: '', S: '' }, runs: 0, caps: 0, deaths: 0, esc: 0, deadlock: false, eyeMax: 1, eyeVersion: 2, relics: {}, ghosts: {}, tasks: [], taskDone: {}, taskArchive: [], seenHelp: false }; }
+  var ITEM_SHOP_COST = { candle: 8, nail: 12, box: 12, coin: 10, incense: 12, white: 16, charm: 18, cloak: 20, mirror: 22, skin: 24, porcelain: 28, doll: 35, music: 40, knife: 45 };
+  function defaultProfile() { return { pts: 0, inv: { knife: 1, porcelain: 1, music: 1 }, v6Starter: true, endings: {}, best: { C: '', B: '', A: '', S: '' }, runs: 0, caps: 0, deaths: 0, esc: 0, deadlock: false, eyeMax: 1, eyeVersion: 2, relics: {}, ghosts: {}, tasks: [], taskDone: {}, taskArchive: [], seenHelp: false }; }
   // 鬼眼成长：从一档开始，用副本赚来的功勋逐档推进死机，最高八档（四档起算第一次死机，睁眼侵蚀减半）
   var EYE_UP_COST = { 1: 50, 2: 90, 3: 150, 4: 240, 5: 360, 6: 520, 7: 750 };
   var EYE_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八'];
@@ -150,6 +153,13 @@
     if (!p.best) p.best = { C: '', B: '', A: '', S: '' };
     if (!Array.isArray(p.taskArchive)) p.taskArchive = [];
     if (!Array.isArray(p.tasks)) p.tasks = [];
+    // v6 配发迁移：为既有存档一次性补发「老旧柴刀×1、鬼瓷×1、八音盒×1」，便于体验媒介隔空斩与道具联动
+    if (!p.v6Starter) {
+      p.v6Starter = true;
+      if (!p.inv.knife) p.inv.knife = 1;
+      if (!p.inv.porcelain) p.inv.porcelain = 1;
+      if (!p.inv.music) p.inv.music = 1;
+    }
     // v4.2 成长迁移：旧版一次解锁八层的存档不再直接给八层；鬼眼从一档重新起步（功勋、仓库、图鉴保留）
     p.eyeMax = Math.min(8, Math.max(1, Math.floor(Number(p.eyeMax) || 1)));
     p.eyeVersion = 2;
@@ -483,7 +493,7 @@
     charm: '8 键：镇魂符。开启鬼眼贴近（<70px）贴合目标，使其停滞 4.5 秒，制造钉死或装盒窗口。',
     incense: '9 键：引魂香。插于前方 110px 处燃起青烟，持续吸引厉鬼 14 秒。',
     white: '0 键：白鬼烛。燃起漆黑火苗，强行吸引周围厉鬼并迫使其显形 12 秒，风险极高。',
-    knife: '— 键：老旧柴刀。首次按下握刀并窥见厉鬼媒介，再按或左键劈砍。每次斩中可肢解削弱目标（至多 3 次，连斩 2 次看透规律），但会反噬九成生命。可借鬼瓷、八音盒或七层重启自身对抗。',
+    knife: '— 键：老旧柴刀。首次按下握刀并窥见厉鬼本体与地面「媒介脚印」，再按或左键劈砍。斩中本体或隔空斩断脚印媒介皆可肢解削弱目标（至多 3 次，连斩 2 次看透规律），反噬九成生命，可借鬼瓷、八音盒或七层重启自身对抗。',
     music: 'B 键：八音盒。旋律持续 35 秒：免疫致死伤、侵蚀锁在 99%。曲终必遭诅咒索命，须提前结案、用 7/8 层重启或替死娃娃化解。',
     porcelain: '被动：鬼瓷。随身携带，承受袭击或柴刀反噬时自动开裂，替你分担 65% 伤害。'
   };
@@ -614,6 +624,25 @@
       elCaseGo.textContent = done ? '这单已结案' : '接单出发 · 进入' + (t.sceneName || '封锁区');
     }
   }
+  function tryBuyItem(k) {
+    var cost = ITEM_SHOP_COST[k];
+    if (!cost || !ITEM_NAMES[k]) return;
+    if ((profile.pts || 0) < cost) {
+      shopMsg = '功勋不够：兑换【' + ITEM_NAMES[k] + '】需 ' + cost + ' 功勋，当前 ' + (profile.pts || 0) + '。';
+      if (itemsOpen) renderItemsPage();
+      showToast('功勋不够（需 ' + cost + '）。');
+      return;
+    }
+    profile.pts -= cost;
+    profile.inv = profile.inv || {};
+    profile.inv[k] = (profile.inv[k] || 0) + 1;
+    shopMsg = '已从总部灵异库申领【' + ITEM_NAMES[k] + '】×1（当前库存 ×' + profile.inv[k] + '，剩余功勋 ' + profile.pts + '）。';
+    saveProfile();
+    renderMenu();
+    if (itemsOpen) renderItemsPage();
+    if (A && A.play) A.play('blip');
+    showToast('已兑换：' + ITEM_NAMES[k]);
+  }
   function openItemsPage() {
     A.init();
     playHubMusic();
@@ -632,10 +661,12 @@
     for (var k in ITEM_NAMES) {
       var n = (profile.inv && profile.inv[k]) || 0;
       var total = n + (baseGo[k] || 0);
+      var scost = ITEM_SHOP_COST[k] || 0;
       html += '<div class="inv-item ' + (total > 0 ? 'ready' : 'zero') + '">' +
         '<div class="inv-name">' + esc(ITEM_NAMES[k]) + '</div>' +
         '<div class="inv-count">仓库 ×' + n + (baseGo[k] ? '　·　出勤配发 ×' + baseGo[k] : '') + '</div>' +
         '<div class="inv-desc">' + esc(ITEM_DESC[k] || '') + '</div>' +
+        (scost ? '<div class="inv-shop" style="margin-top:6px"><button type="button" data-buy="' + esc(k) + '">' + scost + ' 功勋 · 申领 ×1</button></div>' : '') +
         '</div>';
     }
     html += '</div></div>';
@@ -975,7 +1006,7 @@
     if (FP3D_ON && MR.FP3D) { MR.FP3D.setWorld(world, ents); if (elGlCanvas) elGlCanvas.style.display = 'block'; if (vctx) { vctx.canvas.style.background = 'transparent'; } }
 
     held.clear(); eHeld = false; qDown = false; qHoldT = 0; qStacking = false; eyePopT = [0, 0, 0, 0, 0, 0, 0, 0, 0]; stackFx = []; itemSel = 1; itemSelManualT = 0; elHud.classList.remove('wheel-open'); elHud.classList.remove('fx-cinema');
-    moving = false; hbAcc = 0; stepAcc = 0; flashes.length = 0; rewindFx = null; clockWasCtrl = false; clockLastTick = null; hitFx = null; seenHitSeq = state.hitSeq || 0; ambT = 5.5 + Math.random() * 6; weatherSet = null; shakeT = 0; flashOn = true;
+    moving = false; stamina = 100; staExhaustT = 0; staRegenDelay = 0; hbAcc = 0; stepAcc = 0; flashes.length = 0; rewindFx = null; clockWasCtrl = false; clockLastTick = null; hitFx = null; seenHitSeq = state.hitSeq || 0; ambT = 5.5 + Math.random() * 6; weatherSet = null; shakeT = 0; flashOn = true;
     flashPow = 1; flashState = 'ok'; flashFlickT = 0; flashWarned = false;
 
     ctxObj.player = player;
@@ -1264,6 +1295,12 @@
       elBarHp.parentNode.className = 'bar big hp' + (hp <= 40 ? ' danger' : '');
       if (elValHp) setTxt(elValHp, String(Math.round(hp)));
     }
+    var sta = clamp(stamina, 0, 100);
+    if (elBarSta) {
+      elBarSta.style.width = sta + '%';
+      elBarSta.parentNode.className = 'bar big sta' + (staExhaustT > 0 || sta <= 18 ? ' exhaust' : '');
+      if (elValSta) setTxt(elValSta, String(Math.round(sta)));
+    }
     var lv = state.eyeLevel;
     elEyeInd.className = lv > 0 ? 'on' : '';
     var CN_STACK = ['', '一重', '二重', '三重', '四重', '五重', '六重', '七重', '八重'];
@@ -1452,8 +1489,18 @@
     } else if (state.eyeLevel >= 7 && selfUsedN < E.SELF_REWIND_MAX) {
       gHint = 'R  重启自身（仅复原自身伤势与位置 · 侵蚀 +' + (E.SELF_REWIND_COSTS[selfUsedN] || 42) + '% · 剩 ' + (E.SELF_REWIND_MAX - selfUsedN) + ' 次）';
     } else if (state.knifeEquipped) {
-      if (gg.mode !== 'vanish' && gDist < 110) gHint = '— 挥刀斩媒介（已肢解 ' + (gg.severed || 0) + '/3 · 反噬 90% 血）';
-      else gHint = '— 挥刀（持刀可见鬼的媒介 · 左键也可）';
+      var nearMed = false;
+      if (state.ghostTrail && state.ghostTrail.length && player) {
+        var kax = Math.cos(state.aim), kay = Math.sin(state.aim);
+        for (var kmi = 0; kmi < state.ghostTrail.length; kmi++) {
+          var kmt = state.ghostTrail[kmi];
+          var kdx = kmt.x - player.x, kdy = kmt.y - player.y, kd = Math.hypot(kdx, kdy) || 1;
+          if (kd <= 122 && (kdx * kax + kdy * kay) / kd >= 0.34) { nearMed = true; break; }
+        }
+      }
+      if (gg.mode !== 'vanish' && gDist < 110) gHint = '— / 左键  挥刀斩媒介（已肢解 ' + (gg.severed || 0) + '/3 · 反噬 90% 血）';
+      else if (nearMed) gHint = '— / 左键  斩断脚印媒介（隔空肢解 ' + (gg.severed || 0) + '/3 · 反噬 90% 血）';
+      else gHint = '— / 左键  挥刀（持刀可见地面媒介脚印 · 左键隔空斩）';
     } else if (state.boxCharge > 0) {
       gHint = '3  按住，别松手（还差 ' + Math.max(0, state.boxCharge).toFixed(1) + 's）';
     } else if (state.eyeLevel >= 1 && gDist < 72 && calmGhost && state.items.charm > 0) {
@@ -2124,7 +2171,9 @@
     if (elItemsBack) elItemsBack.addEventListener('click', openMenuFromItems);
     if (elItemsBody) elItemsBody.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('#buy-deadlock') : null;
-      if (b) tryBuyDeadlock();
+      if (b) { tryBuyDeadlock(); return; }
+      var bi = ev.target && ev.target.closest ? ev.target.closest('[data-buy]') : null;
+      if (bi) tryBuyItem(bi.getAttribute('data-buy'));
     });
     if (elProfileBack) elProfileBack.addEventListener('click', openMenuFromProfile);
     for (var sci = 0; sci < elSlots.length; sci++) {
@@ -2308,6 +2357,19 @@
     // 鬼域 = 进了它的“里世界”：还能走，但脚下发沉（慢一半多）、手电不亮、四周暗红一片。
     // 睁鬼眼 / 点鬼烛 才恢复本来速度；把鬼制住/燎退 才会从里世界跌回现实
     var warped = otherWorld();
+    if (staExhaustT > 0) staExhaustT = Math.max(0, staExhaustT - dt);
+    var sprinting = moving && !warped && held.has('shift') && stamina > 0.5 && staExhaustT <= 0;
+    if (sprinting) {
+      stamina = Math.max(0, stamina - 28 * dt);
+      staRegenDelay = 0.65;
+      if (stamina <= 0) {
+        staExhaustT = 1.8;
+        showToast('体力耗尽，喘息恢复中……');
+      }
+    } else {
+      if (staRegenDelay > 0) staRegenDelay = Math.max(0, staRegenDelay - dt);
+      else stamina = Math.min(100, stamina + (moving ? 13 : 21) * dt);
+    }
     if (moving) {
       var len = Math.sqrt(dx * dx + dy * dy);
       dx /= len; dy /= len;
@@ -2318,7 +2380,7 @@
         var fwd = -dy, str = dx;
         dx = ffx * fwd + rrx * str; dy = ffy * fwd + rry * str;
       }
-      var sp = warped ? 17 : (held.has('shift') ? 242 : 168);   // 修复 3D 尺度换算后恢复标准步速（Shift 跑 ×1.44，与鬼速平衡）；里世界：龟爬
+      var sp = warped ? 17 : (sprinting ? 268 : 168);   // Shift 奔跑明显提速（268）并消耗体力；耗尽后回归步速（168）；里世界：龟爬
       var nx = player.x + dx * sp * dt;
       if (!blockedC(nx, player.y, 7)) player.x = nx;
       var ny = player.y + dy * sp * dt;
@@ -4772,6 +4834,7 @@
       if (state && state.ghost && state.ghost.mode === 'hunt') fsh += 0.6;
       if (A && A.setListener && player) A.setListener(player.x, player.y, fpYaw);
       if (A && A.setCandle) A.setCandle(!!(state && E.candleActive(state)));
+      if (A && A.setMusicBox) A.setMusicBox(!!(state && !state.ended && !isPaused() && state.musicT > 0), state ? state.musicT : 0);
       if (state) { if (!state.candleOn && candleOnPrevG && A && A.play) A.play('candle_out'); candleOnPrevG = !!state.candleOn; }
       if (A && A.setVitals && state) A.setVitals((state.hp != null ? state.hp : 100) / (state.maxHp || 100), (state.erosion || 0) / 100);
       // 屏幕级演出强度（给 3D 后处理用）：六层静止 / 重启 / 被袭击
@@ -4788,7 +4851,7 @@
       var cHot3 = (cRate3 > 0 && E.CANDLE_BASE) ? Math.max(0, Math.min(1, (cRate3 / E.CANDLE_BASE - 1) / 7.5)) : 0;
       var fv = {
         player: player, yaw: fpYaw, time: time, state: state, ents: ents, npcs: ctxObj.npcs || [], mannequins: mannequins,
-        fx: fxObj, camPush: camPushT, jump: jumpZ,
+        fx: fxObj, camPush: camPushT, jump: jumpZ, itemSel: itemSel,
         world: world, themeMap: world.themeMap,
         ghost: state.ghost, ghostKind: state.ghostKind, seeMode: ghostSeeMode(),
         eyeLevel: state.eyeLevel, eyePopT: eyePopT, stackFx: stackFx,

@@ -75,16 +75,17 @@ MR.ENGINE = (function () {
   // 棺材钉钉住的时间越短（pin）；它越快、鬼眼越烧人、鬼域收拢越急、追杀越久、一进来就在鬼域里的概率越大
   var DIFF_ORDER = ['C', 'B', 'A', 'S'];
   var DIFFS = {
-    C: { grade: 'C', name: '低危', speed: 0.85, eye: 0.85, escalation: [90, 180, 270], hunt: 0.8,  tempo: 1.25, watch: 1.35, candle: 0.75, suppressLv: 2, pin: 1.25, domainChance: 0.15, trapExtra: 0, trapHold: 9,
-         desc: '总部定级 C 级。灵异强度偏低，鬼烛燃烧慢，二层鬼域即可压制，棺材钉压制时间较长。' },
-    B: { grade: 'B', name: '常规', speed: 1.0,  eye: 1.0,  escalation: [60, 120, 180], hunt: 1.0,  tempo: 1.0,  watch: 1.0,  candle: 1.0,  suppressLv: 2, pin: 1.0,  domainChance: 0.3, trapExtra: 0, trapHold: 5,
-         desc: '总部定级 B 级。标准灵异事件，二层鬼域可压制，棺材钉可压制约 7 秒。' },
-    A: { grade: 'A', name: '高危', speed: 1.15, eye: 1.15, escalation: [45, 90, 135],  hunt: 1.15, tempo: 0.8,  watch: 0.8,  candle: 1.45, suppressLv: 3, pin: 0.75, domainChance: 0.4, trapExtra: 1, trapHold: 3.2, rage: true,
-         desc: '总部定级 A 级。鬼烛消耗极快（×1.45），二层鬼域已无法压制，须开到四层才能定身，且数秒后便会挣脱。鬼域扩张后袭击会全面加剧。' },
-    S: { grade: 'S', name: '重大', speed: 1.3,  eye: 1.3,  escalation: [30, 60, 90],   hunt: 1.3,  tempo: 0.65, watch: 0.65, candle: 2.0,  suppressLv: 3, pin: 0.55, domainChance: 0.5, trapExtra: 1, trapHold: 2.2, rage: true, breakPin: true,
-         desc: '总部最高定级 S 级。鬼烛燃烧如浇油（×2.0），三层以下鬼域无效，被棺材钉钉住后若未及时封盒仍会强行挣脱。进入封锁区时大概率已落入鬼域。' }
+    C: { grade: 'C', name: '低危', speed: 0.85, eye: 0.85, escalation: [90, 180, 270], hunt: 0.8,  tempo: 1.25, watch: 1.35, candle: 0.75, suppressLv: 2, seeLv: 1, pin: 1.25, domainChance: 0.15, trapExtra: 0, trapHold: 9,
+         desc: '总部定级 C 级。灵异强度偏低，一层鬼眼即可看清真身，鬼烛燃烧慢，二层鬼域即可压制。' },
+    B: { grade: 'B', name: '常规', speed: 1.0,  eye: 1.0,  escalation: [60, 120, 180], hunt: 1.0,  tempo: 1.0,  watch: 1.0,  candle: 1.0,  suppressLv: 2, seeLv: 2, pin: 1.0,  domainChance: 0.3, trapExtra: 0, trapHold: 5,
+         desc: '总部定级 B 级。一层鬼眼仅见模糊波动，须二层鬼眼才看清真身，棺材钉可压制约 7 秒。' },
+    A: { grade: 'A', name: '高危', speed: 1.15, eye: 1.15, escalation: [45, 90, 135],  hunt: 1.15, tempo: 0.8,  watch: 0.8,  candle: 1.45, suppressLv: 3, seeLv: 3, pin: 0.75, domainChance: 0.4, trapExtra: 1, trapHold: 3.2, rage: true,
+         desc: '总部定级 A 级。须开至三层鬼眼方能看清真身（或借鬼烛/鬼镜/柴刀媒介），鬼烛消耗极快（×1.45），须柴刀削弱或镇魂符/六层静止才钉得进。' },
+    S: { grade: 'S', name: '重大', speed: 1.3,  eye: 1.3,  escalation: [30, 60, 90],   hunt: 1.3,  tempo: 0.65, watch: 0.65, candle: 2.0,  suppressLv: 3, seeLv: 4, pin: 0.55, domainChance: 0.5, trapExtra: 1, trapHold: 2.2, rage: true, breakPin: true,
+         desc: '总部最高定级 S 级。灵异强度极高，须四层死机鬼眼方能彻底锁定真身（低层仅见扭曲盲区），鬼烛燃烧如浇油（×2.0），钉住后极易挣脱。' }
   };
   function diffOf(state) { return DIFFS[state.diff] || DIFFS.B; }
+  function eyeSeeNeed(state) { return (diffOf(state || {}).seeLv) || 1; }
   // 鬼眼睁到第几层，每秒侵蚀就按那一层扣（越深越快：一档 3.6 → 八档 44，再乘难度系数；已死机减半）
   function eyeDrain(state, lv) {
     var a = (lv == null) ? ((state && state.eyeLevel) || 0) : lv;
@@ -391,9 +392,9 @@ MR.ENGINE = (function () {
   var TASK_VERSION = 4;
   var TASK_GRADE_BAG = ['C', 'B', 'B', 'A', 'A', 'S'];
   var TASK_BONUS = {
-    C: ['coin', 'white', 'incense'],
-    B: ['coin', 'charm', 'mirror', 'white', 'incense'],
-    A: ['doll', 'mirror', 'charm', 'white', 'porcelain', 'incense'],
+    C: ['coin', 'white', 'incense', 'porcelain'],
+    B: ['coin', 'charm', 'mirror', 'white', 'incense', 'porcelain', 'knife'],
+    A: ['doll', 'mirror', 'charm', 'white', 'porcelain', 'incense', 'knife', 'music'],
     S: ['doll', 'box', 'cloak', 'knife', 'music', 'white', 'porcelain']
   };
   function makeTask(i, forcedGrade) {
@@ -789,7 +790,8 @@ MR.ENGINE = (function () {
       holdWaveT: (env.mission === 'hold') ? 22 : 0,  // 守夜单：灵异潮汐周期计时（逼玩家周旋而非挂机）
       scene: (env && env.scene && SCENES[env.scene]) ? env.scene : 'mall',
       hist: [], histAcc: 0,
-      cloakT: 0, decoyT: 0, decoyX: 0, decoyY: 0, revealT: 0,
+      cloakT: 0, decoyT: 0, decoyX: 0, decoyY: 0, revealT: 0, whiteFxT: 0,
+      ghostTrail: [], mediumSlashFx: null,           // 厉鬼走过留下的灵异媒介（脚印/残影），供老旧柴刀隔空触发必中肢解
       relics: [],                                    // 这一趟捡到的灵异残物
       diff: diff,                                // 事件等级：C / B / A / S
       escalate: dcfg.escalation.slice(),         // 鬼域收拢的三个时间点（按难度）
@@ -1110,7 +1112,7 @@ MR.ENGINE = (function () {
     state.understood = false; state.lookT = 0; state.insight = 0; state.clueList = [];
     state.escal = 0; state.ghostT0 = state.t;
     state.domainOpen = false;
-    state.hist = []; state.histAcc = 0;
+    state.hist = []; state.histAcc = 0; state.ghostTrail = []; state.mediumSlashFx = null;
     state.flags.sentTry = false; state.flags.sentBite = false; state.flags.rageOn = false; state.flags.lookInsight = false;
     state.flags.pinStart = 0; state.flags.eyeStart = null;
     spawnGhost(state, ctx);
@@ -2630,6 +2632,27 @@ MR.ENGINE = (function () {
     if (state.nailFxT > 0) state.nailFxT = Math.max(0, state.nailFxT - dt);
     if (state.candleWardT > 0) state.candleWardT = Math.max(0, state.candleWardT - dt);
     if (state.knifeFxT > 0) state.knifeFxT = Math.max(0, state.knifeFxT - dt);
+    if (state.whiteFxT > 0) state.whiteFxT = Math.max(0, state.whiteFxT - dt);
+    if (state.mediumSlashFx) {
+      state.mediumSlashFx.t -= dt;
+      if (state.mediumSlashFx.t <= 0) state.mediumSlashFx = null;
+    }
+    // 厉鬼留下的灵异媒介（脚印 / 残影）：持柴刀时可见，挥刀斩中媒介可隔空触发柴刀必中肢解
+    if (!eyeStop && state.ghost) {
+      var gt = state.ghostTrail || (state.ghostTrail = []);
+      for (var gti = gt.length - 1; gti >= 0; gti--) {
+        gt[gti].t -= dt;
+        if (gt[gti].t <= 0) gt.splice(gti, 1);
+      }
+      var ggT = state.ghost;
+      if (ggT.mode !== 'pinned' && ggT.mode !== 'vanish' && (ggT.x || ggT.y)) {
+        var lastTr = gt.length ? gt[gt.length - 1] : null;
+        if (!lastTr || dist(ggT.x, ggT.y, lastTr.x, lastTr.y) >= 56) {
+          gt.push({ x: ggT.x, y: ggT.y, t: 28, maxT: 28, kind: state.ghostKind });
+          if (gt.length > 10) gt.shift();
+        }
+      }
+    }
 
     // 鬼域收拢（时间点按难度：state.escalate）——停时里也停住
     var stage = 0;
@@ -2840,7 +2863,7 @@ MR.ENGINE = (function () {
   }
 
   // ---------- 道具 ----------
-  // 老旧柴刀：可重复使用；持刀时能看见鬼的“媒介”，劈中媒介＝肢解厉鬼（削弱它），代价是九成血反噬。
+  // 老旧柴刀：可重复使用；持刀时能看见鬼的“媒介”（本体媒介与地面脚印/残影媒介），劈中任意媒介＝隔空肢解厉鬼（削弱它），代价是九成血反噬。
   function knifeSwing(state, ctx, ui) {
     var p = ctx.player, g = state.ghost, kind = state.ghostKind;
     state.knifeSwingT = state.knifeSwingDur || 0.42;
@@ -2849,18 +2872,33 @@ MR.ENGINE = (function () {
     if (ui && ui.sfx) ui.sfx('knife_swing');
     var f = facing(state, ctx);
     if (g.mode === 'vanish') { if (ui && ui.toast) ui.toast('……刀从影子里穿了过去。'); return; }
-    if (f.d > 108 || f.cos < 0.12) {
-      if (ui && ui.toast) ui.toast(f.d > 108 ? '太远了——够不到它的媒介。' : '刀锋落空——朝它的媒介劈。');
+    var directHit = (f.d <= 108 && f.cos >= 0.12);
+    var medHit = null, medIdx = -1;
+    if (!directHit && state.ghostTrail && state.ghostTrail.length) {
+      var ax = Math.cos(state.aim), ay = Math.sin(state.aim), bestD = 122;
+      for (var mi = state.ghostTrail.length - 1; mi >= 0; mi--) {
+        var m0 = state.ghostTrail[mi];
+        var mdx = m0.x - p.x, mdy = m0.y - p.y, md = Math.sqrt(mdx * mdx + mdy * mdy) || 1;
+        var mcos = (mdx * ax + mdy * ay) / md;
+        if (md <= bestD && mcos >= 0.34) { bestD = md; medHit = m0; medIdx = mi; }
+      }
+    }
+    if (!directHit && !medHit) {
+      if (ui && ui.toast) ui.toast(f.d > 108 ? '太远了——靠近厉鬼或对准它留下的媒介脚印挥刀。' : '刀锋落空——朝它的媒介或脚印劈。');
       return;
     }
     if ((g.severed || 0) >= 3) { if (ui && ui.toast) ui.toast('它的媒介已经碎成三截，再砍只剩空壳。'); return; }
+    if (medHit && medIdx >= 0) {
+      state.ghostTrail.splice(medIdx, 1);
+      state.mediumSlashFx = { x: medHit.x, y: medHit.y, gx: g.x, gy: g.y, t: 0.85, maxT: 0.85 };
+    }
     g.severed = (g.severed || 0) + 1;
     state.flags.knife = (state.flags.knife || 0) + 1;
     g.staggerT = Math.max(g.staggerT || 0, 4.5);
     if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; g.preWarned = false; }
-    state.knifeFxT = 0.62; state.knifeFx = { x: g.x, y: g.y, cut: g.severed, kind: kind };
+    state.knifeFxT = 0.62; state.knifeFx = { x: medHit ? medHit.x : g.x, y: medHit ? medHit.y : g.y, cut: g.severed, kind: kind, viaMedium: !!medHit };
     state.knifeHitSeq = (state.knifeHitSeq || 0) + 1;
-    state.lastKnifeHit = { seq: state.knifeHitSeq, kind: kind, x: g.x, y: g.y, cut: g.severed, px: p.x, py: p.y, t: state.t };
+    state.lastKnifeHit = { seq: state.knifeHitSeq, kind: kind, x: g.x, y: g.y, cut: g.severed, px: p.x, py: p.y, t: state.t, viaMedium: !!medHit };
     // 反噬：扣最大生命的九成。鬼瓷可分担 65%；八音盒锁住不死；替死娃娃在 end() 里替死。
     var dmg = (state.maxHp || 100) * 0.9, porcelainHit = false, musicSaved = false;
     if (state.items && state.items.porcelain > 0) { state.items.porcelain--; dmg *= 0.35; porcelainHit = true; }
@@ -2874,7 +2912,9 @@ MR.ENGINE = (function () {
     var learned = false;
     if (state.flags.knife >= 2 && !state.understood) { learnGhost(state, ctx, ui); learned = true; }
     if (ui && ui.toast) {
-      var msg = '柴刀斩中媒介（' + g.severed + '/3），目标灵异被肢解削弱。';
+      var msg = medHit
+        ? ('柴刀斩断厉鬼媒介脚印，灵异隔空传导——目标已被肢解（' + g.severed + '/3）！')
+        : ('柴刀斩中媒介（' + g.severed + '/3），目标灵异被肢解削弱。');
       if (porcelainHit) msg += '怀中鬼瓷裂开，分担了大半反噬。';
       else if (musicSaved) msg += '八音盒的旋律死死吊住了你的命。';
       else msg += '等价反噬带走了你九成生命。';
@@ -3034,6 +3074,7 @@ MR.ENGINE = (function () {
       if (state.items.white <= 0) return;
       state.items.white--;
       state.revealT = Math.max(state.revealT || 0, 12);
+      state.whiteFxT = 12;
       state.decoyT = 6; state.decoyX = p.x; state.decoyY = p.y;
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       ui.sfx('item_white_candle'); ui.flash('gold'); if (ui.toast) ui.toast('白鬼烛点燃，漆黑火苗正在吸引周围所有厉鬼现形（12 秒）。');
@@ -3282,7 +3323,7 @@ MR.ENGINE = (function () {
     TEAR_TIME: TEAR_TIME, TEAR_COST: TEAR_COST, GRADE_S: GRADE_S, GRADE_A: GRADE_A,
     NOTE_ORDER: NOTE_ORDER, NOTES: NOTES, SKIN: SKIN,
     GHOST_KINDS: GHOST_KINDS, GHOSTS: GHOSTS, GHOST_DOMAINS: GHOST_DOMAINS, MANIFESTS: MANIFESTS,
-    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeDrain: eyeDrain, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE,
+    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE,
     RECOVER_ITEMS: RECOVER_ITEMS, ROOTS: RECOVER_ITEMS, learnGhost: learnGhost, gainInsight: gainInsight, insightNeedOf: insightNeedOf, canExtract: canExtract, tryExtract: tryExtract, DEATH_CLUES: DEATH_CLUES, ghostHard: ghostHard, candleWard: candleWard, RELICS: RELICS, TASK_INFO: TASK_INFO, MISSIONS: MISSIONS, GHOST_SIGN: GHOST_SIGN, makeTask: makeTask, makeTasks: makeTasks, TASK_VERSION: TASK_VERSION,
     SCENES: SCENES, SCENE_LIST: SCENE_LIST, sceneOf: sceneOf, pickScene: pickScene, BRIEF_LINES: BRIEF_LINES, pickGhost: pickGhost, MUT_INFO: MUT_INFO, pickMut: pickMut,
     rewardFor: rewardFor, makeEnv: makeEnv, briefFor: briefFor,

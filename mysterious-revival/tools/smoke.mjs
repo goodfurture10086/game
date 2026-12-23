@@ -2579,6 +2579,26 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   E.eyeStackStart(s2, ui);
   run(s2, ui, ctx, 2.0);
   ok('上限 2 重：按住 2 秒也只叠出二重', s2.eyeLevel === 2, s2.eyeLevel);
+
+  // ===== v6 特性：按难度分级鬼眼显形 + 柴刀脚印媒介隔空肢解 + 白鬼烛黑火状态 =====
+  ok('按灵异强度分级鬼眼显形层数（C=1 / B=2 / A=3 / S=4）',
+    E.eyeSeeNeed({ diff: 'C' }) === 1 && E.eyeSeeNeed({ diff: 'B' }) === 2 && E.eyeSeeNeed({ diff: 'A' }) === 3 && E.eyeSeeNeed({ diff: 'S' }) === 4);
+
+  const sMed = newStateRaw('sheng', seedPlan, { daylight: false, domain: false }, 'B', { knife: 1, porcelain: 1, white: 1 });
+  calm(sMed);
+  sMed.ghost.x = 1024; sMed.ghost.y = 640; sMed.ghost.mode = 'hunt'; sMed.ghost.huntT = 10; sMed.ghost.hitCool = 99;
+  run(sMed, ui, ctx, 0.05);
+  ok('厉鬼活动后在地面留下灵异媒介脚印（ghostTrail）', Array.isArray(sMed.ghostTrail) && sMed.ghostTrail.length >= 1, String(sMed.ghostTrail && sMed.ghostTrail.length));
+  // 把鬼移到 600px 远处，玩家面对刚刚留下的脚印媒介挥柴刀 → 隔空触发肢解与反噬！
+  sMed.ghost.x = 400; sMed.ghost.y = 200;
+  sMed.aim = -Math.PI / 2;
+  E.useItem(sMed, 11, ctx, ui);   // 握刀
+  E.useItem(sMed, 11, ctx, ui);   // 斩断脚印媒介
+  ok('柴刀斩断地面脚印媒介：即使厉鬼在 600px 远处仍触发隔空肢解、打断追杀、消耗媒介并触发鬼瓷分担反噬',
+    sMed.ghost.severed === 1 && sMed.ghost.staggerT >= 4.0 && sMed.ghost.mode === 'idle' && !!sMed.mediumSlashFx && sMed.items.porcelain === 0 && Math.abs(sMed.hp - 68.5) < 0.05,
+    sMed.ghost.severed + '/' + sMed.ghost.mode + '/' + sMed.hp.toFixed(1));
+  E.useItem(sMed, 10, ctx, ui);
+  ok('白鬼烛点燃后激活 12 秒黑火状态（whiteFxT=12, revealT=12）', sMed.whiteFxT === 12 && sMed.revealT === 12, sMed.whiteFxT + '/' + sMed.revealT);
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');

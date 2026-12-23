@@ -29,6 +29,8 @@ canvas#game { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 .bar.big { width: 12.5em; height: 0.72em; }
 .bar i { display: block; height: 100%; width: 12%; background: linear-gradient(90deg, #5d2a2a, #b5483a 55%, #e07a5c); transition: width 0.12s linear; }
 .bar.danger i { background: linear-gradient(90deg, #7a1f1f, #e0463a 60%, #ff9a70); box-shadow: 0 0 0.6em rgba(224,70,58,0.6); }
+.bar.sta i { width: 100%; background: linear-gradient(90deg, #2d5e58, #5fa89a 55%, #b8d8be); }
+.bar.sta.exhaust i { background: linear-gradient(90deg, #6b4b24, #b57a34 60%, #e0ad58); box-shadow: 0 0 0.5em rgba(224,173,88,0.45); }
 .ero-val { font-size: 0.8em; width: 2.2em; color: #d8b3a8; font-variant-numeric: tabular-nums; }
 #eye-ind { font-size: 0.8em; color: #8d99a2; letter-spacing: 0.06em; text-shadow: 0 0 0.4em rgba(0,0,0,0.95); }
 #eye-ind b { color: #9aa7b0; font-weight: 600; }

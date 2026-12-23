@@ -2380,6 +2380,33 @@ MR.Audio = (function () {
     if (!ctx) return;
     play(mat === 'carpet' ? 'step_carpet' : mat === 'tile' ? 'step_tile' : mat === 'wood' ? 'step_wood' : mat === 'conc' ? 'step_conc' : 'step');
   }
+  // ---- 八音盒持续诅咒旋律（金属音梳循环；剩余 <=8 秒时走音变慢并混入压迫心跳） ----
+  var mbTimer = null, mbStep = 0, mbRemain = 0, mbOn = false;
+  var MB_NOTES = [1046.5, 1244.5, 1568.0, 1480.0, 1244.5, 987.8, 1174.7, 1046.5, 880.0, 987.8, 1244.5, 1174.7];
+  function mbPluck() {
+    if (!mbOn || !ctx || muted) return;
+    var t = now();
+    var urgent = mbRemain > 0 && mbRemain <= 8;
+    var f0 = MB_NOTES[mbStep % MB_NOTES.length];
+    mbStep++;
+    var det = urgent ? (0.955 + Math.sin(mbStep * 1.7) * 0.028) : (0.994 + Math.sin(mbStep * 0.9) * 0.006);
+    var freq = f0 * det;
+    tone('sine', freq, freq * (urgent ? 0.985 : 0.996), urgent ? 0.62 : 0.45, urgent ? 0.068 : 0.052, t);
+    tone('triangle', freq * 2.0, freq * 1.98, 0.22, 0.016, t);
+    if (urgent && (mbStep % 2 === 0)) tone('sine', 58, 38, 0.32, 0.14, t);
+  }
+  function setMusicBox(active, remainSec) {
+    mbRemain = remainSec || 0;
+    var on = !!(active && remainSec > 0);
+    if (on === mbOn) return;
+    mbOn = on;
+    if (mbTimer) { clearInterval(mbTimer); mbTimer = null; }
+    if (on) {
+      mbStep = 0;
+      mbTimer = setInterval(mbPluck, 430);
+    }
+  }
+
   return {
     init: init,
     play: play,
@@ -2389,6 +2416,7 @@ MR.Audio = (function () {
     setTension: setTension,
     setWeather: setWeather,
     setMusic: setMusic,
+    setMusicBox: setMusicBox,
     getMusicState: getMusicState,
     toggleMute: toggleMute,
     isMuted: function () { return muted; },
