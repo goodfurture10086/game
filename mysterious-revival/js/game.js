@@ -1320,11 +1320,12 @@
     ents = world.ents.map(function (e) { return Object.assign({}, e); });
     var runOmens = buildRunOmens(state.ghostKinds, world.seed);
     for (var omi = 0; omi < runOmens.length; omi++) ents.push(runOmens[omi]);
-    // 活人：带上各自的惯常姿势（蹲着 / 探头 / 踱步）和人话
+    // 活人：结合当前副本赋予本土身份姓名与惯常姿势（医院是医生护士、学校是师生、黄岗村是村民……）
     for (var ai2 = 0; ai2 < ents.length; ai2++) {
       if (ents[ai2].kind === 'npc' || ents[ai2].kind === 'corpse') {
-        var npd = E.NPCS[ents[ai2].who];
+        var npd = E.npcPersonaOf ? E.npcPersonaOf(state, ents[ai2]) : E.NPCS[ents[ai2].who];
         if (npd && npd.act) ents[ai2].act = npd.act;
+        if (npd && npd.name) ents[ai2].name = npd.name;
       }
     }
     // 给假人实体记上序号（和 world.mannequins 对应）
@@ -1555,7 +1556,11 @@
     A.setTension(0);
     A.play(def.dead ? 'death' : (id === 'capture' || id === 'settle' || id === 'banish' ? 'seal' : 'tear'));
     var shownKind = def.kind, shownTitle = def.title;
-    if (id === 'settle' && info && info.held) {
+    var deathDesc = (def.dead && E.describeDeath) ? E.describeDeath(state, id, info) : null;
+    if (deathDesc) {
+      shownKind = deathDesc.kind;
+      shownTitle = deathDesc.title;
+    } else if (id === 'settle' && info && info.held) {
       shownKind = '任务完成 · 死守成功';
       shownTitle = '天亮了';
     } else if (id === 'settle' && info && info.surveyed) {
@@ -1572,20 +1577,20 @@
     elEKind.className = 'e-kind' + (def.dead ? ' dead' : '');
     elETitle.textContent = shownTitle;
     elETitle.className = 'e-title' + (def.dead ? ' dead' : '');
-    var lines = (id === 'capture' && info && info.by === 'domain' && def.linesDomain) ? def.linesDomain : def.lines;
-    if (id === 'settle' && info && info.held) lines = [
+    var lines = deathDesc ? deathDesc.lines : ((id === 'capture' && info && info.by === 'domain' && def.linesDomain) ? def.linesDomain : def.lines);
+    if (!deathDesc && id === 'settle' && info && info.held) lines = [
       '窗缝里透进一点灰白。你撑到了天亮。',
       '楼里的动静停了。那东西不在这里了。',
       '你站起来的时候，腿已经麻了。',
       '手机响了。总部的接线员只说了一句：「' + ((E.SCENES[state.scene] && E.SCENES[state.scene].caseName) || '现场') + '，结案。」'
     ];
-    else if (id === 'settle' && info && info.surveyed) lines = [
+    else if (!deathDesc && id === 'settle' && info && info.surveyed) lines = [
       '你跨出南门封锁线，身后的阴冷气息被挡在了卷帘门内。',
       '卫星手机重新接通，你把这只厉鬼的杀人规律与现场痕迹逐条口述给了接线员。',
       '「收到，大昌市档案已定级入库。后续关押方案将由总部统筹。」',
       '你关掉手电回头看了一眼——楼里黑洞洞的，它还在里面。'
     ];
-    else if (id === 'settle' && info && info.recovered) lines = [
+    else if (!deathDesc && id === 'settle' && info && info.recovered) lines = [
       '你提着封死的黄金袋冲出南门，身后的追杀声戛然而止。',
       '袋子里的异常旧物沉得发寒，但它的灵异已经被彻底隔绝。',
       '卫星手机接通总部：「目标灵异物品确认回收，现场外溢风险解除，结案。」'
@@ -1599,7 +1604,8 @@
     var rw = '';
     var gh = E.GHOSTS[state.ghostKind] || { name: '？', rule: '' };
     var how = '';
-    if (id === 'capture') how = info && info.by === 'nail' ? '棺材钉钉住，扣进黄金盒' : info && info.by === 'domain' ? '鬼域定死，扣进黄金盒' : info && info.by === 'stagger' ? '被镇得发僵，直接扣进黄金盒' : '扣进黄金盒';
+    if (deathDesc) how = deathDesc.how;
+    else if (id === 'capture') how = info && info.by === 'nail' ? '棺材钉钉住，扣进黄金盒' : info && info.by === 'domain' ? '鬼域定死，扣进黄金盒' : info && info.by === 'stagger' ? '被镇得发僵，直接扣进黄金盒' : '扣进黄金盒';
     else if (id === 'banish') how = '鬼眼五层「送走」';
     else if (id === 'settle') how = (info && info.held) ? '死守至天亮，灵异回落' : (info && info.surveyed) ? '查明杀人规律并撤回南门上报定级' : '回收现场灵异物品并杀出南门撤离';
     else if (id === 'escape') how = '从南门撕开鬼域逃出来' + (info && info.rescued ? '（带出 ' + info.rescued + ' 人）' : '');
@@ -1873,11 +1879,11 @@
       return '查看 ' + (ntP ? ntP.name : '现场记录');
     }
     if (u.indexOf('talk:') === 0) {
-      var npc = E.NPCS[u.slice(5)];
+      var npc = E.npcPersonaOf ? E.npcPersonaOf(state, u.slice(5)) : E.NPCS[u.slice(5)];
       return '和 ' + (npc ? npc.name.split(' · ')[0] : '人') + ' 说话';
     }
     if (u.indexOf('look:') === 0) {
-      var per = E.NPCS[u.slice(5)];
+      var per = E.npcPersonaOf ? E.npcPersonaOf(state, u.slice(5)) : E.NPCS[u.slice(5)];
       if (e.ghostKilled && !e.inspected) return '尸检 ' + (per ? per.name.split(' · ')[0] : '这人');
       return '看看 ' + (per ? per.name.split(' · ')[0] : '这人');
     }

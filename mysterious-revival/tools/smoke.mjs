@@ -2704,6 +2704,72 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     const okPart = Math.abs(sPart.hp - 60) < 1e-6 && sPart.candleFuel === 0 && sPart.candleOn === false && sPart.ghost.severed === 1;
     return okFull && okPart;
   })());
+
+  // 精准法医级死亡归因校验：柴刀反噬 / 八音盒曲终 / 鬼画直视 / 哭坟鬼哭声 / 拍肩回头 / 鬼叫名应声 / 鬼眼透支 / 厉鬼袭击均精准对上
+  ok('死亡归因（describeDeath）：柴刀反噬 / 八音盒诅咒 / 拍肩回头 / 鬼叫名应声 / 哭声复苏 / 鬼画复苏 / 6层静止 / 鬼眼透支全部精准匹配', (() => {
+    const dKnife = E.describeDeath({ ghostKind: 'qiao', diff: 'A' }, 'devoured', { cause: 'knife', killer: 'qiao', viaMedium: true });
+    const dMusic = E.describeDeath({ ghostKind: 'ying', diff: 'B' }, 'devoured', { curse: true, cause: 'music_curse' });
+    const dPai = E.describeDeath({ ghostKind: 'paijian', diff: 'B' }, 'devoured', { cause: 'paijian_lookback', killer: 'paijian' });
+    const dCall = E.describeDeath({ ghostKind: 'jiaoming', diff: 'A' }, 'devoured', { cause: 'jiaoming_call', killer: 'jiaoming' });
+    const dKu = E.describeDeath({ ghostKind: 'ku', diff: 'B' }, 'revive', { cause: 'ku_cry', killer: 'ku' });
+    const dHua = E.describeDeath({ ghostKind: 'guihua', diff: 'A' }, 'revive', { cause: 'guihua_gaze', killer: 'guihua' });
+    const dEye = E.describeDeath({ ghostKind: 'ying', diff: 'B', lastErosionEyeLv: 4 }, 'revive', { cause: 'eye_drain', eyeLv: 4 });
+    const dSt = E.describeDeath({ ghostKind: 'guicha', diff: 'S' }, 'revive', { cause: 'static_break', killer: 'guicha' });
+    const dStrike = E.describeDeath({ ghostKind: 'sheng', diff: 'B' }, 'devoured', { cause: 'ghost_strike', killer: 'sheng' });
+    return dKnife.title.includes('柴刀') && dKnife.how.includes('媒介脚印') &&
+      dMusic.title.includes('八音盒') && dMusic.how.includes('诅咒') &&
+      dPai.title.includes('拍肩鬼') && dCall.title.includes('应答') &&
+      dKu.title.includes('哭声') && dHua.title.includes('鬼画') &&
+      dEye.title.includes('4 层鬼眼') && dSt.title.includes('静止鬼域') &&
+      dStrike.title.includes('鬼绳');
+  })());
+  ok('实战死亡归因端到端：柴刀砍死记 cause=knife；八音盒曲终记 cause=music_curse；鬼画直视侵蚀满记 cause=guihua_gaze', (() => {
+    const pD = { x: 1024, y: 700 }, cD = makeCtx(pD); const { ui: uiD } = makeUi();
+    // 柴刀反噬致死
+    const sK = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { knife: 1 });
+    sK.hp = 50; sK.aim = -Math.PI / 2; sK.ghost.x = 1024; sK.ghost.y = 640; sK.ghost.mode = 'idle'; sK.ghost.hitCool = 9;
+    E.useItem(sK, 11, cD, uiD); E.useItem(sK, 11, cD, uiD);
+    // 八音盒曲终致死
+    const sM = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B');
+    sM.musicT = 0.05; sM.ghost.x = 200; sM.ghost.y = 200;
+    run(sM, uiD, cD, 0.2);
+    // 鬼画直视侵蚀满致死
+    const sH = newStateRaw('guihua', seedPlan, { daylight: false, domain: false }, 'B');
+    sH.erosion = 99.6; sH.aim = -Math.PI / 2; sH.ghost.x = 1024; sH.ghost.y = 600; sH.ghost.mode = 'idle'; sH.ghost.hitCool = 9;
+    run(sH, uiD, cD, 0.3);
+    return sK.ended === 'devoured' && sK.info.cause === 'knife' &&
+      sM.ended === 'devoured' && sM.info.cause === 'music_curse' &&
+      sH.ended === 'revive' && sH.info.cause === 'guihua_gaze';
+  })());
+  ok('场景本土化 NPC 身份（npcPersonaOf）：10 个非商场副本均匹配本地人物且不含规则剧透词', (() => {
+    const RULE_W = /规律|规则|必须|千万|小心|应声|回头|鬼眼|棺材钉|红鬼烛|黄金盒|无头鬼影|哭坟鬼|鬼绳|敲门鬼|镜鬼/;
+    const scenes = ['hospital', 'school', 'qizhong', 'community', 'huanggang', 'gujie', 'subway', 'hotel', 'funeral', 'mill'];
+    const pHosp = E.npcPersonaOf({ scene: 'hospital' }, 'zhou');
+    const pSch = E.npcPersonaOf({ scene: 'school' }, 'zhou');
+    const pVil = E.npcPersonaOf({ scene: 'huanggang' }, 'zhou');
+    const allClean = scenes.every(sc => E.SCENE_NPC_PERSONAS[sc] && E.SCENE_NPC_PERSONAS[sc].length >= 7 &&
+      E.SCENE_NPC_PERSONAS[sc].every(p => p.name && p.lines.length >= 2 && p.lines.length <= 3 && !RULE_W.test(p.lines.join(''))));
+    return allClean && /医生|护士/.test(pHosp.name) && /高三|老师/.test(pSch.name) && /村|老农/.test(pVil.name);
+  })());
+  ok('重制 11 张建筑地图独特性校验：大昌中学左操场右教学楼、七中回字天井、殡仪馆南前庭北火化、酒店无外环廊', (() => {
+    const wSch = W.build({ seed: 1, scene: E.SCENES.school });
+    const wQi = W.build({ seed: 1, scene: E.SCENES.qizhong });
+    const wFun = W.build({ seed: 1, scene: E.SCENES.funeral });
+    const wHot = W.build({ seed: 1, scene: E.SCENES.hotel });
+    // 大昌中学：操场居左（x1 < 46），教室居右（x0 >= 50）
+    const schField = wSch.rooms.find(r => r.outdoor);
+    const schClass = wSch.rooms.filter(r => !r.outdoor && r.x0 >= 50);
+    // 七中：天井居中被四面回廊围合（x0 >= 24 && x1 <= 60 && y0 >= 15 && y1 <= 32）
+    const qiYard = wQi.rooms.find(r => r.outdoor);
+    // 殡仪馆：南露天前庭 + 独立北翼火化炉（y1 <= 12）
+    const funOutSouth = wFun.outdoorMap[40][41] === 1;
+    const funCrem = wFun.rooms.find(r => r.theme === 'loom' && r.y1 <= 12);
+    // 凯撒大酒店：不再有顶部外环假走廊（y=2 整行保持封墙）
+    const hotNoOuterRing = wHot.grid[2][40] === 0 && wHot.grid[2][20] === 0;
+    return !!schField && schField.x1 < 46 && schClass.length >= 5 &&
+      !!qiYard && qiYard.x0 >= 24 && qiYard.x1 <= 60 &&
+      funOutSouth && !!funCrem && hotNoOuterRing;
+  })());
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');

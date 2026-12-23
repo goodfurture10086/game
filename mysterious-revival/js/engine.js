@@ -738,6 +738,112 @@ MR.ENGINE = (function () {
   var NPCS = {};
   for (var _ni = 0; _ni < NPC_POOL.length; _ni++) NPCS[NPC_POOL[_ni].id] = NPC_POOL[_ni];
 
+  // 按不同副本定制本土幸存者身份与对话（医院是医生护士、学校是师生、黄岗村是村民、殡仪馆是入殓师……绝不再全员商场店员穿帮）
+  var SCENE_NPC_PERSONAS = {
+    hospital: [
+      { name: '陈医生 · 急诊值班医生', act: 'pace', lines: ['陈医生的白大褂扣子系错了一颗，听诊器垂在胸前晃荡。「三病区的灯半夜全灭了，应急电源根本没切进来。」', '「刚才走廊那头推进来一张空推床，我追过去看，上面只有一层霜。」'], lines2: ['「你是总部派来的？带我走，我对住院部的病房门熟。」', '「别进手术室太深，里面冷得不像开了空调。」'], bark: ['呼叫铃又响了……', '压缩机明明停了。', '别去太平间那边。'] },
+      { name: '林护士 · 夜班护士长', act: 'crouch', lines: ['林护士缩在护士台后面的药柜边，手里攥着一沓湿透的查房单。「凌晨一点后，304 床的铃按了四次。」', '「可那个病房傍晚就已经空了。」'], lines2: ['「我的手机没有信号，内线电话里全是杂音。」', '「你走前头吧，我跟着你。」'], bark: ['304 没人啊……', '谁在推病床？', '药柜怎么结霜了。'] },
+      { name: '老赵 · 陪床家属', act: 'peek', lines: ['老赵拎着个空保温桶靠在墙角，脸色发白。「我出来打壶热水，走回病区就找不着原来的门牌了。」', '「广播里老在念半截话，念得人心里发毛。」'], lines2: ['「楼里还有别人吗？咱们一块儿往大门口走。」', '「我腿软，你走慢点儿。」'], bark: ['水房明明在这头……', '广播怎么不关。', '有人吗？'] },
+      { name: '小吴 · 实习医生', act: 'crouch', lines: ['小吴抱着病历夹蹲在立柱后，手抖得纸页哗哗响。「带教老师去太平间核对单子，进去半小时没出来。」', '「门缝底下渗出来的不是水，是凉气。」'], lines2: ['「我才值第一个夜班，我只想活着出去。」', '「你眼神好稳……我跟着你走。」'], bark: ['老师……', '冷库门是不是开了。', '我想回家。'] },
+      { name: '孙师傅 · 太平间看守', act: 'pace', lines: ['孙师傅把一串铁钥匙死死缠在指缝里。「我守冷库十二年，停电停过三回，没见过门自己弹开的。」', '「今晚这屋里的阴气，比零下二十度还透骨头。」'], lines2: ['「我手里这把铜钥匙没用，锁不住里头的东西。」', '「你走前面，我给你盯着走廊两头。」'], bark: ['冷库门锁死了啊……', '怎么这么冷。', '钥匙还在……'] },
+      { name: '周大姐 · 病区护工', act: 'crouch', lines: ['周大姐抓着围裙角，眼眶通红。「刚给病人掖完被子，一转头走廊尽头的灯一盏接一盏全熄了。」', '「我喊了两声，回音听着像贴在耳朵边上。」'], lines2: ['「年轻人，你能带我出急诊大门吗？」', '「我不乱跑，就跟在你后头。」'], bark: ['灯全灭了……', '谁在走廊尽头？', '慢点等等我。'] },
+      { name: '老钱 · 药房值班员', act: 'peek', lines: ['老钱缩在发药窗口边，手里捏着半瓶酒精棉。「药架无风自己倒了两排，监控屏幕一片雪花。」', '「外头起大雾了，连急救车顶的红灯都看不见。」'], lines2: ['「总务科的电话打不通，咱们只能靠自己往外冲。」', '「搭个伴吧，一个人待着太瘆人。」'], bark: ['雾进楼里了……', '电话怎么盲音了。', '别分开。'] }
+    ],
+    school: [
+      { name: '周凯 · 高三留校生', act: 'crouch', lines: ['周凯把校服拉链拉到下巴，手里紧攥着一根断掉的圆规。「晚自习停电后，下课铃自己响了三遍。」', '「我往操场看了一眼，旗杆底下站着个穿旧校服的影子。」'], lines2: ['「书包和手机我都不要了，我只想出校门。」', '「你看着像来救人的，我跟着你走！」'], bark: ['下课铃又响了……', '操场起雾了。', '门锁着吗？'] },
+      { name: '陈老师 · 晚自习班主任', act: 'pace', lines: ['陈老师扶着眼镜，手里的教案早就捏皱了。「清点人数时明明少了三个，可刚才从窗口扫过去，最后一排全坐满了。」', '「那些人低着头，谁也没动笔。」'], lines2: ['「你是上面派来处理这事的吧？教学楼后面门锁死了，只能走南门。」', '「我们一起走，互相照应。」'], bark: ['都别乱跑……', '怎么多出来人了。', '门卫呢？'] },
+      { name: '张阿姨 · 宿管阿姨', act: 'peek', lines: ['张阿姨拎着一把沉甸甸的大手电，光柱一直发抖。「十点半铁门是我亲手落锁的，可走廊里脚步声来回走了一整宿。」', '「操场那边的雾越来越厚，连篮筐都快看不清了。」'], lines2: ['「这学校建了三十年，头一回邪门成这样。」', '「小伙子你带路，我跟紧你。」'], bark: ['铁门明明锁了……', '谁在走廊走？', '手电快没电了。'] },
+      { name: '林悦 · 值日生', act: 'crouch', lines: ['林悦蹲在课桌后面，手里还捏着半截黑板擦。「我刚把黑板擦干净，一转身上面就多了几道指甲印。」', '「灯灭的时候，后门玻璃外面好像贴着一张脸。」'], lines2: ['「我腿发软，不敢一个人过操场。」', '「能带我一起出去吗？」'], bark: ['黑板上是什么……', '后门有人！', '别丢下我。'] },
+      { name: '老马 · 校门传达室', act: 'pace', lines: ['老马裹着旧棉袄，收音机早就只剩沙沙声。「门房的闸我拉下来又推上去，教学楼的灯根本不听使唤。」', '「外头的路灯全被雾罩住了，像换了个地界。」'], lines2: ['「我在这守了八年大门，今晚这阵仗我是真没见过。」', '「你往前走，我紧跟着。」'], bark: ['收音机没声了……', '外头怎么黑成这样。', '闸刀没跳啊。'] },
+      { name: '何老师 · 理化实验员', act: 'peek', lines: ['何老师穿着沾灰的实验服，靠在仪器柜边喘气。「实验室的福尔马林瓶自己震响了十几秒，可外头根本没过车。」', '「空气冷得能看见白气，这绝不是普通停电。」'], lines2: ['「器材室那边我也看过了，根本出不去。」', '「咱俩结伴往南门走吧。」'], bark: ['怎么这么冷……', '瓶子在响。', '手机没信号了。'] },
+      { name: '阿明 · 美术生', act: 'crouch', lines: ['阿明怀里抱着一卷画纸，指节发白。「画室里的石膏像明明面朝讲台，刚才手电一扫，全扭头冲着门外。」', '「我连画架都没收就跑出来了。」'], lines2: ['「再待下去我要疯了，你带我出去行不行？」', '「我绝不掉队。」'], bark: ['石膏像动了……', '别往画室看。', '快出去吧。'] }
+    ],
+    qizhong: [
+      { name: '张伟 · 高三(7)班学生', act: 'crouch', lines: ['张伟缩在天井回廊的柱子后，声音发颤。「刚才高三七班的点名簿多了一个黑漆漆的名字。」', '「我明明没看见谁进教室，可广播里一直在念班里人的名字。」'], lines2: ['「杨间？不对……你是来救我们的吧？」', '「这回字楼绕得我头晕，我死跟着你。」'], bark: ['广播别念了……', '天井里有东西。', '七班的门自己开了。'] },
+      { name: '王老师 · 政教处主任', act: 'pace', lines: ['王老师扯松了领带，满头冷汗。「教学楼四面围着回廊，我绕着天井走了三圈，每回都回到同一间教室门口。」', '「外面天黑得不正常，连月光都没有。」'], lines2: ['「我打过报警电话，接通了只有电流杂音。」', '「你带路，我听你的。」'], bark: ['又走回来了……', '广播室谁在说话？', '电话打不通。'] },
+      { name: '李珊 · 高三(8)班学生', act: 'crouch', lines: ['李珊抱着双膝坐在墙根，眼睛红肿。「刚才教室后门咚咚响了几下，前排同学去开门，门外头空荡荡的。」', '「等我们再看他，他已经倒在讲台边了。」'], lines2: ['「我不敢一个人在回廊里走。」', '「带上我吧，我不出声，就跟着你。」'], bark: ['别去开门……', '天井雾好重。', '我想回家。'] },
+      { name: '刘阿姨 · 七中宿管', act: 'peek', lines: ['刘阿姨把一串宿舍钥匙攥在掌心。「晚自习下课铃早过了半小时，一个学生也没回宿舍楼。」', '「我进教学楼找人，刚踏进门洞，身后的铁门就自己合上了。」'], lines2: ['「这教学楼冷得像冰窖。」', '「年轻人你胆子大，我跟着你出去。」'], bark: ['门自己关了……', '学生们都在哪儿？', '太冷了。'] },
+      { name: '老方 · 图书馆管理员', act: 'pace', lines: ['老方拿着半截断掉的木尺。「图书馆的灯闪了两下就灭了，黑暗里听见书页自己一页一页翻动。」', '「天井那棵老树底下，刚才站着个人影。」'], lines2: ['「书库里没有后门，只能从南门穿堂出去。」', '「咱俩一起走吧。」'], bark: ['谁在翻书？', '树底下站着人……', '别落单。'] },
+      { name: '陈浩 · 广播站学生', act: 'crouch', lines: ['陈浩脸色惨白，耳机线绕在脖子上。「广播台的总电源我亲手拔了！可喇叭里还在放沙沙声和脚步声。」', '「我不敢再回播音室了。」'], lines2: ['「你能不能带我冲出这栋楼？」', '「我跑得动，绝不拖后腿。」'], bark: ['电源明明拔了……', '喇叭又响了。', '别回头看天井。'] },
+      { name: '吴老师 · 化学老师', act: 'peek', lines: ['吴老师靠在走廊窗台边喘气。「我在这教了十年书，七中头一回半夜起这么浓的阴雾。」', '「刚才好几个方向同时传出动静，不知道里面到底有几个东西。」'], lines2: ['「走南边穿堂口出去，我给你看着两边。」', '「一定保持冷静。」'], bark: ['雾太浓了……', '哪里在响？', '稳住。'] }
+    ],
+    community: [
+      { name: '老陈 · 702 住户', act: 'peek', lines: ['老陈穿着睡衣外面套了件夹克，拖鞋都跑丢了一只。「门外头有人学我儿子声音敲门，可我儿子明明在屋里睡着。」', '「我跑下楼想找保安，整个小区静得连狗都不叫了。」'], lines2: ['「七号楼那两部电梯邪门得很，按一下能直接串到另一头。」', '「兄弟你带路，我跟着你出小区。」'], bark: ['谁在敲门……', '电梯自己开了。', '保安去哪儿了？'] },
+      { name: '王师傅 · 物业夜班保安', act: 'pace', lines: ['王师傅拎着橡皮警棍，手电筒一闪一闪。「十点以后，七号楼的声控灯没人走自己一层层亮起来。」', '「我进楼道查了一圈，每级台阶上都是湿脚印。」'], lines2: ['「小区大门那边全是黑雾，我一个人不敢硬闯。」', '「你是专业来处理这事的吧？我跟你走。」'], bark: ['声控灯又亮了……', '哪来的湿脚印。', '对讲机全是雪花。'] },
+      { name: '张阿姨 · 201 住户', act: 'crouch', lines: ['张阿姨怀里抱着个旧布包，声音发抖。「家里水龙头突然流黑水，我出门找物业，刚进院子路灯就暗成了红的。」', '「对面单元楼窗户里好像一直有人往下看。」'], lines2: ['「这小区不能待了，小伙子带我出去吧。」', '「我就跟在你身后两步远。」'], bark: ['楼上有人在看……', '水怎么发黑了。', '快出去吧。'] },
+      { name: '小陆 · 加班程序员', act: 'crouch', lines: ['小陆背着双肩包蹲在花坛边，手机屏幕一片无服务。「我刚进小区院子，导航和信号瞬间全断。」', '「刚才走过去个人影，连脚步声都没有。」'], lines2: ['「咱俩一块儿走吧，一个人太毛了。」', '「你往哪儿走我就往哪儿走。」'], bark: ['怎么全无服务了……', '刚才那谁？', '好冷。'] },
+      { name: '老刘 · 水电维修工', act: 'pace', lines: ['老刘挎着工具袋，满脸愁容。「三号楼配电房的闸刀拉死了，楼道里的灯照样亮着。」', '「水表一夜走了好几吨，可楼道里一滴积水都没有。」'], lines2: ['「我修了一辈子电线，这绝对不是电路问题。」', '「带我一块儿撤出去吧。」'], bark: ['不是跳闸……', '水表怎么还在转。', '别碰那根线。'] },
+      { name: '阿杰 · 夜宵外卖员', act: 'peek', lines: ['阿杰扣着头盔，电动车钥匙攥在手里。「送个夜宵进七号楼，刚进院子大门就雾蒙蒙找不着出路了。」', '「客户电话打不通，单子早超时了，命要紧。」'], lines2: ['「哥们你看着有办法，带我出这片雾吧。」', '「我不乱跑，紧跟你后头。」'], bark: ['大门在哪边……', '电话打不通。', '单子不要了。'] },
+      { name: '李奶奶 · 102 住户', act: 'crouch', lines: ['李奶奶扶着墙慢慢喘气。「老伴刚出去倒垃圾，半个钟头没回来，院子里冷飕飕的。」', '「路灯底下的影子看着不对劲，比人高出一大截。」'], lines2: ['「孩子，你领着我往外头走吧。」', '「我慢慢走，不添乱。」'], bark: ['老头子……', '影子不对劲。', '天怎么这么黑。'] }
+    ],
+    huanggang: [
+      { name: '冯老汉 · 村口守夜老农', act: 'crouch', lines: ['冯老汉蹲在土墙根下，旱烟袋早就灭了。「天黑前就说了要关门熄灯，祠堂那口黑棺材一响，全村就起大雾。」', '「路全变了，走着走着又绕回老井边。」'], lines2: ['「外头来的后生，你能带我走出黄岗村不？」', '「村道上走的早就不是熟人了。」'], bark: ['祠堂响了……', '别往老井边靠。', '天怎么还不亮。'] },
+      { name: '老周 · 失联调查员', act: 'peek', lines: ['老周把湿透的记录本塞进怀里，脸色铁青。「我比你早进村半天。这整个黄岗村已经被鬼域罩死了。」', '「进村的路在背后彻底消失了，只剩南边村口还有一丝缝隙。」'], lines2: ['「别轻信屋里的咳嗽声和敲门声。」', '「你是大昌市来的吧？我跟你一起杀出去。」'], bark: ['村子不对劲……', '雾越来越浓了。', '别分散。'] },
+      { name: '小郑 · 迷路驴友', act: 'crouch', lines: ['小郑背着登山包缩在磨坊墙角，头灯忽明忽暗。「导航把我们导进这条土路，车熄火后同行两人一转眼就没影了。」', '「这村子安静得可怕，连虫叫都没有。」'], lines2: ['「大哥救命，我彻底迷失方向了！」', '「我就跟在你后头，绝不乱逛。」'], bark: ['车打不着火了……', '他们去哪儿了？', '雾里有人！'] },
+      { name: '大栓 · 返乡青年', act: 'pace', lines: ['大栓攥着一根木扁担，额头全是冷汗。「回老家扫墓碰上这鬼天气，祠堂大门自己开了。」', '「晒谷场那口枯井，半夜里往外冒白烟。」'], lines2: ['「咱俩靠着走，互相看个后背。」', '「我知道村口朝南，可雾大得辨不清。」'], bark: ['井里冒烟了……', '祠堂门开了。', '别走散。'] },
+      { name: '吴大夫 · 乡村赤脚医生', act: 'peek', lines: ['吴大夫背着掉漆的药箱。「村东头倒下那几个人我摸过脉，身上冰凉，一点外伤都没有。」', '「这病我治不了，这根本不是人害的。」'], lines2: ['「留在这村里只有死路一条，带上我一起走吧。」', '「我跟着你走南口。」'], bark: ['没脉了……', '不是病……', '冷得透骨头。'] },
+      { name: '赵木匠 · 村里老木匠', act: 'pace', lines: ['赵木匠腰里别着墨斗，脸色难看。「堂屋里停的那口黑棺材，木料沉得邪门，根本不是村里打的。」', '「刚才我听见棺材板响了两声。」'], lines2: ['「后生你胆识过人，我跟你走。」', '「别进荒屋太深。」'], bark: ['棺材响了……', '墨斗不管用。', '快出村吧。'] },
+      { name: '阿强 · 货运司机', act: 'crouch', lines: ['阿强缩在粮仓边上，手机举半天没一格信号。「拉货走省道抄近路拐进这村，大灯照出去三米全是白雾。」', '「后视镜里看见车尾站着个人，下车啥也没有。」'], lines2: ['「车我先不要了，带我活着离开这地方。」', '「哥们你走前头。」'], bark: ['雾太厚了……', '后视镜有人。', '没信号了。'] }
+    ],
+    gujie: [
+      { name: '阿福 · 当铺学徒', act: 'crouch', lines: ['阿福躲在朱红柜台后面，手里死死攥着块旧铜钱。「入夜后街口牌坊底下起了一层灰雾，街里的红灯笼自己亮了。」', '「掌柜的交代过，今晚进街的客人多半不是活人。」'], lines2: ['「客官你身上带着阳气，带我出南街口吧。」', '「铺子里的老物件可别乱摸。」'], bark: ['灯笼自己亮了……', '不是活人。', '快出街口吧。'] },
+      { name: '马老板 · 古玩行店主', act: 'pace', lines: ['马老板穿着长衫，手里的折扇抖个不停。「我在这条老街开了二十年铺子，头一回碰上整条街的路自己挪窝。」', '「同一块寿衣铺的招牌，我刚才一连路过了三回。」'], lines2: ['「你是懂行的人，我跟着你准没错。」', '「别往窄巷子深处钻。」'], bark: ['怎么又是这招牌……', '路在动！', '阴风好大。'] },
+      { name: '沈先生 · 迷路收藏家', act: 'peek', lines: ['沈先生提着皮箱靠在石柱旁。「听说这条古街晚上有奇货，刚过牌坊手机就没了信号，身后的现代马路全变成了青石板。」', '「刚才纸扎铺门口那个纸人，好像转头看了我一眼。」'], lines2: ['「东西我不要了，只想回到正常世界。」', '「带我一起走吧。」'], bark: ['纸人动了……', '马路去哪儿了？', '这什么鬼地方。'] },
+      { name: '小七 · 纸扎铺伙计', act: 'crouch', lines: ['小七缩在药材铺屋檐下，脸色发青。「后半夜风一吹，店里扎的纸人全站到街当间去了。」', '「街尾那间冥器库半夜传出敲打声，里头明明没人。」'], lines2: ['「大哥带我出去吧，我再也不守夜了。」', '「我就紧贴着你走。」'], bark: ['纸人出门了……', '街尾在响。', '别离开主街。'] },
+      { name: '老孙 · 药材馆掌柜', act: 'pace', lines: ['老孙手里抓着一把干艾草，可一点气味都闻不到。「街上的阴雾把气味都吞了，连灯笼光都照不过两丈远。」', '「刚才有个黑影从牌坊底下飘过去，脚不沾地。」'], lines2: ['「你走前头，我给你看着两边铺门。」', '「保命要紧。」'], bark: ['雾吞光了……', '脚不沾地！', '南口在哪边？'] },
+      { name: '二柱 · 茶寮跑堂', act: 'peek', lines: ['二柱把抹布搭在肩上，手一直在抖。「茶寮里半夜坐进来个不点茶的客人，头一直低着，影子拖得老长。」', '「我趁他没抬头，从侧门溜出来了。」'], lines2: ['「客官带我走一段吧，一个人过牌坊太吓人。」', '「我绝不拖累你。」'], bark: ['茶寮里那位……', '影子好长。', '快离开这儿。'] },
+      { name: '老陈头 · 街口算命先生', act: 'crouch', lines: ['老陈头收起布幡缩在墙角。「今晚卦象全乱了，整条鬼街都在往里收口子。」', '「红灯笼照不到的巷子，进去就难再出来。」'], lines2: ['「后生你命硬，老头子厚着脸皮跟你走一程。」', '「稳住心神。」'], bark: ['卦象全乱了……', '口子在收。', '别进暗巷。'] }
+    ],
+    subway: [
+      { name: '老郑 · 末班车司机', act: 'pace', lines: ['老郑戴着歪斜的制服帽，对讲机只剩刺耳杂音。「三号线末班车明明已经回库了，可刚才隧道里又开进来一列没开车灯的空车。」', '「站台屏蔽门自己全弹开了，冷风直往站厅里灌。」'], lines2: ['「控制室联络不上地面，只能从南边进站口硬闯出去。」', '「你带路，我跟着你。」'], bark: ['车灯没开……', '屏蔽门自己开了。', '调度听得见吗？'] },
+      { name: '小周 · 夜班站务员', act: 'crouch', lines: ['小周躲在检票闸机后面，手里攥着引导荧光棒。「广播突然开始循环播报十年前停用的老站名。」', '「刚才有个瘦长影子顺着铁轨走进隧道，监控画面瞬间全黑。」'], lines2: ['「站台太长了，我一个人不敢往出口走。」', '「带上我一起吧。」'], bark: ['旧站名……', '隧道里有人走。', '荧光棒暗了。'] },
+      { name: '林小姐 · 滞留上班族', act: 'crouch', lines: ['林小姐抓着通勤包蹲在长椅后，高跟鞋都脱了拎在手里。「加班赶末班车，进站才发现闸机全停了，出口卷帘门拉了下来。」', '「站台的风越来越冷，像从地底深处吹上来的。」'], lines2: ['「你能带我找到出去的路吗？」', '「我跟着你走，不会乱叫的。」'], bark: ['卷帘门落下来了……', '风好冷。', '手机没信号。'] },
+      { name: '老杨 · 隧道检修工', act: 'peek', lines: ['老杨穿着反光背心，安全帽灯一闪一灭。「下轨巡检时听见铁轨嗡嗡震，可区间里根本没排车。」', '「转过身一看，刚才还亮着的站台灯暗了一大半。」'], lines2: ['「配电房那边我也看了，压根没跳闸。」', '「兄弟咱俩结伴往站厅外撤。」'], bark: ['铁轨在震……', '灯暗了一半。', '不是断电。'] },
+      { name: '小唐 · 地铁安检员', act: 'crouch', lines: ['小唐缩在安检机传送带旁。「刚才 X 光机自己亮屏，传送带上明明空无一物，屏幕里却扫出个蜷缩的人影。」', '「我吓得直接拔了插头，可屏幕过了十秒又亮了。」'], lines2: ['「这班我没法值了，带我出去吧。」', '「我走你后头。」'], bark: ['传送带没人啊……', '屏幕又亮了。', '谁在那儿？'] },
+      { name: '阿哲 · 通宵大学生', act: 'peek', lines: ['阿哲背着吉他包靠在柱子边。「从站台捡了部碎屏手机，相册里全是隧道口的照片，每翻一张里面那团黑影就近一步。」', '「我赶紧把手机扔回长椅底下了。」'], lines2: ['「哥们你看着特别镇定，我跟着你走！」', '「别走轨道那边，太黑了。」'], bark: ['那部手机……', '黑影变近了。', '快出站吧。'] },
+      { name: '王阿姨 · 地铁保洁', act: 'pace', lines: ['王阿姨推着半倒的清洁车躲在立柱后。「拖站台地砖的时候，拖把老拖出一道发黑的湿印子，怎么擦都擦不干净。」', '「抬头一看，头顶的灯罩全结了水珠。」'], lines2: ['「小伙子带我一块儿出去吧。」', '「我不拖后腿。」'], bark: ['擦不干净……', '好冷的雾。', '出口在哪边？'] }
+    ],
+    hotel: [
+      { name: '小苏 · 夜班前台', act: 'crouch', lines: ['小苏躲在大堂大理石柜台后面，手里捏着一张冰冷的 404 房卡。「404 号房从来没对外开过，可十点钟系统自己刷出了退房记录。」', '「退回来的房卡冻得直粘手，走廊的红地毯尽头一直在渗黑水。」'], lines2: ['「旋转门被外头的雾顶死了，出不去。」', '「你是来解决这事的吧？我跟着你。」'], bark: ['404 退房了……', '房卡好冰。', '走廊灯在闪。'] },
+      { name: '李姐 · 客房保洁员', act: 'pace', lines: ['李姐把清洁推车横在身前。「三楼红毯上那块暗红污渍越擦越大，我转身拿抹布，推车上的毛巾全变成了湿的。」', '「走廊那么长，走到底感觉门牌号全换了一遍。」'], lines2: ['「别乱进没开灯的客房，里头透着邪气。」', '「我跟着你走大堂那边。」'], bark: ['污渍洗不掉……', '门牌号变了。', '走廊好长。'] },
+      { name: '赵先生 · 出差住客', act: 'peek', lines: ['赵先生穿着皱巴巴的衬衫，领带挂在脖子上。「在 302 洗脸时低了一下头，再抬头镜子里的影子慢了半拍才抬起来。」', '「我连行李箱都没拿就冲出房间了。」'], lines2: ['「这酒店邪门透顶，能带我离开这里吗？」', '「我紧跟你身后。」'], bark: ['镜子里慢了半拍……', '电梯停了。', '大门打不开。'] },
+      { name: '老徐 · 值班大堂经理', act: 'pace', lines: ['老徐攥着失灵的对讲机，脸色惨白。「监控室画面全切成了三楼长廊，每一秒都能看见不同房门自己开一条缝。」', '「整栋酒店的电话线全断了。」'], lines2: ['「你是总部派来的？太好了，大堂朝南，我陪你一块儿走。」', '「红毯走廊里可别分散。」'], bark: ['房门自己开了……', '监控全黑了。', '谁在走廊尽头？'] },
+      { name: '老潘 · 工程部电工', act: 'peek', lines: ['老潘拎着工具箱。「三楼声控灯坏了，没人走路的时候反而一盏一盏顺着红毯往大堂亮过来。」', '「就像有什么看不见的东西正一步步走过来。」'], lines2: ['「我修不了这个，咱俩搭个伴撤吧。」', '「我走你后头照应着。」'], bark: ['灯一路亮过来了……', '不是电路故障。', '快离开长廊。'] },
+      { name: '林女士 · 308 房客', act: 'crouch', lines: ['林女士裹着酒店浴袍外披大衣，抖得说不成句。「门外头每隔几分钟就有敲门声，透过猫眼看出去，走廊红毯上空无一人。」', '「可门把手一直在轻轻往下压。」'], lines2: ['「求求你带我出去，我不敢回房间了。」', '「我跟着你走。」'], bark: ['门把手在动……', '猫眼外头没人。', '救命……'] },
+      { name: '老贺 · 酒店保安队长', act: 'pace', lines: ['老贺把防暴叉紧握在手。「西翼洗衣房里头温度低得像冰库，刚才两个巡楼保安进去就没再回话。」', '「凯撒大酒店今晚怕是出大事了。」'], lines2: ['「兄弟你比我有办法，我听你指挥。」', '「咱们一起往南门突围。」'], bark: ['巡楼的没回话……', '洗衣房好冷。', '稳住阵脚。'] }
+    ],
+    funeral: [
+      { name: '陈师傅 · 夜班入殓师', act: 'pace', lines: ['陈师傅摘下半只乳胶手套，神色凝重。「今天送来的那具无名尸，白布盖上去不到十分钟就浸透了黑水。」', '「灵堂里温度骤降，连供桌前的长明烛火苗都直挺挺的。」'], lines2: ['「我干这行十五年，知道今晚这事压不住了。」', '「你看着是行家，我跟着你走。」'], bark: ['白布透黑水了……', '火苗怎么不动。', '冷库门响了。'] },
+      { name: '老周 · 守夜值班员', act: 'peek', lines: ['老周缩在登记室门后，手里攥着值班日志。「今晚告别厅根本没排家属守灵，可后半夜里头一直隐约传出动静。」', '「骨灰堂里摆着的几只瓷坛，自己全转过头冲着门口。」'], lines2: ['「前院石阶外头全是浓雾，我一个人不敢跨出去。」', '「小伙子带我一程吧。」'], bark: ['今天没人守灵啊……', '瓷坛转过去了。', '雾进院子了。'] },
+      { name: '王师傅 · 火化炉操作员', act: 'pace', lines: ['王师傅满手灰尘，额头全是冷汗。「三号火化炉根本没点火，炉门缝里却呼呼往外倒灌冷风。」', '「我听见后廊里有人拖着步子来回走。」'], lines2: ['「后廊没有出口，只能穿过中央灵堂走南院大门。」', '「咱俩搭个伴吧。」'], bark: ['三号炉没点啊……', '冷风从炉里吹出来。', '别去北后廊。'] },
+      { name: '林小姐 · 守灵家属', act: 'crouch', lines: ['林小姐穿着黑色丧服蹲在长椅后，肩膀直抖。「我只是来灵堂取落下的东西，刚进来大门就被阴风吹合上了。」', '「冰棺冷库那边一直有咚咚的撞击声。」'], lines2: ['「求你带我走出这片院子吧。」', '「我紧跟着你，不乱看。」'], bark: ['冷库里在撞门……', '太冷了……', '大门关上了。'] },
+      { name: '小何 · 档案登记员', act: 'crouch', lines: ['小何抱着登记簿缩在桌下。「刚才电脑自己打出来一张火化单，姓名那一栏打的居然是我自己的名字。」', '「拔了网线屏幕还亮着。」'], lines2: ['「我再也不敢待在屋里了，带上我吧！」', '「你走哪儿我跟哪儿。」'], bark: ['单子上是我名字……', '电脑关不掉。', '快离开这里。'] },
+      { name: '老刘 · 灵车司机', act: 'peek', lines: ['老刘把车钥匙攥出汗来。「车就停在前庭院子里，可发动机怎么拧都点不着火，仪表盘指针全停在零点。」', '「院墙外头的路灯全灭了。」'], lines2: ['「兄弟你带路，咱们冲出前院大门。」', '「我给你断后。」'], bark: ['车点不着火……', '院墙外全黑了。', '别分开走。'] },
+      { name: '小陈 · 花圈店伙计', act: 'crouch', lines: ['小陈缩在东廊柱子边。「送完挽联准备走，一抬头发现院子里的柏树雾蒙蒙的，门楼都快看不清了。」', '「灵堂灵台那边好像多站了个人影。」'], lines2: ['「大哥带我出去吧，我脚软得迈不开步。」', '「我就跟在你背后。」'], bark: ['灵台边站着谁……', '雾越来越厚。', '我想回家。'] }
+    ],
+    mill: [
+      { name: '老孙 · 夜班挡车工', act: 'pace', lines: ['老孙耳朵里还塞着防噪耳塞，满脸灰尘。「零点零五分一车间拉闸停机，可三号织布机自己又转了起来。」', '「梭子来回空打，坯布上全渗出黑乎乎的湿泥。」'], lines2: ['「大车间太旷了，灯一暗啥也看不清。」', '「你带路，我跟着你往装卸坪南门走。」'], bark: ['三号机自己转了……', '坯布渗黑泥了。', '灯怎么全暗了。'] },
+      { name: '老潘 · 机修班长', act: 'peek', lines: ['老潘拎着大号扳手。「配电房总闸我亲手拉死并挂了锁，可机器还是在响。」', '「配电柜后头一直在渗冰水，顺着墙根往车间里流。」'], lines2: ['「厂里干了二十年，今晚这事透着邪门。」', '「咱俩一块儿走，互相照应。」'], bark: ['总闸挂了锁啊……', '水是冰的。', '不是机械故障。'] },
+      { name: '小梅 · 质检女工', act: 'crouch', lines: ['小梅缩在成品布垛后头，声音发颤。「夜班表上今晚明明只有四个人，打卡机却多打出一条三年前注销工号的记录。」', '「更衣室里头的铁柜门刚才啪啪响了一排。」'], lines2: ['「我不敢一个人穿过那么大的织布车间。」', '「能带我一起出去吗？」'], bark: ['多了一个工号……', '铁柜在响。', '别丢下我。'] },
+      { name: '老马 · 门卫大爷', act: 'pace', lines: ['老马披着军大衣站在墙根。「巡夜回来发现厂区装卸坪全被黑雾围住了，大铁门外面寂静无声。」', '「锅炉房烟囱没烧煤，可屋里冷得像冬天。」'], lines2: ['「你是上面派来查这厂子的吧？我跟你走。」', '「装卸坪朝南就是大门。」'], bark: ['厂区起黑雾了……', '锅炉没烧啊。', '谁在车间里？'] },
+      { name: '大刘 · 搬运工', act: 'peek', lines: ['大刘攥着铁钩靠在柱子边。「棉纱库那边黑洞洞的，刚才有个穿蓝工装的背影一闪就钻进织布机排里去了。」', '「我喊了两声老张，没人答应。」'], lines2: ['「哥们你眼神稳，我跟着你杀出去。」', '「我给你看着侧面。」'], bark: ['穿蓝工装的谁……', '没人答应。', '别进机排深处。'] },
+      { name: '周会计 · 加班财务', act: 'crouch', lines: ['周会计抱着账本蹲在办公桌旁。「留下来核对月底单子，停电后走廊里一直有拖拉铁链的刺耳声音。」', '「办公室窗户外面雾蒙蒙的，连货车轮廓都看不清。」'], lines2: ['「账本我不要了，带我活着离开厂区吧。」', '「我紧紧跟着你。」'], bark: ['拖铁链的声音……', '雾封门了。', '手机打不通。'] },
+      { name: '老赵 · 锅炉房师傅', act: 'pace', lines: ['老赵拿着通火钩。「锅炉早熄火两小时了，可管道里一直咕咚咕咚响，像有什么东西在管子里爬。」', '「厂房顶棚掉下来的灰全是湿冷的。」'], lines2: ['「这旧厂子不能再待了，咱们往南门装卸坪撤。」', '「我跟着你走。」'], bark: ['管子里在响……', '灰都是冷的。', '快出去吧。'] }
+    ]
+  };
+  var _NPC_ID_IDX = {};
+  for (var _ni2 = 0; _ni2 < NPC_POOL.length; _ni2++) _NPC_ID_IDX[NPC_POOL[_ni2].id] = _ni2;
+  function npcPersonaOf(state, entOrWho) {
+    var who = typeof entOrWho === 'string' ? entOrWho : (entOrWho && entOrWho.who);
+    var base = NPCS[who] || null;
+    var scId = (state && (state.scene || (state.env && state.env.scene))) || 'mall';
+    var pool = SCENE_NPC_PERSONAS[scId];
+    if (!pool || !pool.length) return base;
+    var idx = _NPC_ID_IDX[who];
+    if (idx === undefined) idx = 0;
+    return pool[idx % pool.length] || base;
+  }
+
   // 从 12 人里抽：4 个还活着（躲着，只会讲自己的话），3 个一进来就已经倒下（留个身份和一句可看的尸体描述）
   // 顺便给这一局随机定一个“根”（它留在这一层的源头，藏在某个房间里，要自己找）
   function makeNpcPlan() {
@@ -839,6 +945,201 @@ MR.ENGINE = (function () {
     }
   };
 
+  // 精准法医级死亡归因：杜绝“被柴刀反噬死却显示被鬼带走”、“八音盒曲终索命却显示触犯规律”或“鬼画/哭声侵蚀致死却只说鬼眼醒了”等错配。
+  function describeDeath(state, id, info) {
+    info = info || {};
+    var killer = info.killer || (state && state.ghostKind) || 'ying';
+    var gh = GHOSTS[killer] || { name: '未知厉鬼' };
+    var dk = (state && state.diff) || 'B';
+    var cause = info.cause || (info.curse ? 'music_curse' : (id === 'revive' ? ((state && state.lastErosionCause) || 'eye_drain') : 'ghost_strike'));
+
+    if (cause === 'knife') {
+      return {
+        kind: '死亡 · 灵异反噬',
+        title: '柴刀反噬致死',
+        lines: [
+          '生锈的柴刀劈中媒介的刹那，恐怖的等价反噬顺着刀柄倒灌进你的身躯。',
+          '既无足量红鬼烛代扛，也没有余血承受九成生命的割裂——身体当场被无形规则切开，生机瞬间断绝。',
+          '老旧柴刀当啷坠地，刀锋上的锈迹似乎又厚了一分。'
+        ],
+        how: '挥动老旧柴刀劈中「' + gh.name + '」' + (info.viaMedium ? '地面媒介脚印' : '本体媒介') + '，触发九成生命等价反噬而亡'
+      };
+    }
+    if (cause === 'music_curse') {
+      return {
+        kind: '死亡 · 必死诅咒',
+        title: '八音盒曲终索命',
+        lines: [
+          '诡异而清脆的八音盒旋律戛然而止，最后一个音符坠进死寂。',
+          '三十五秒的续命结束了。你没能在曲终之前结案，也没来得及动用七层或八层鬼域重启自身。',
+          '必死诅咒准时兑现。心脏在零点一秒内彻底停跳，脸上还残留着强撑的血丝。'
+        ],
+        how: '八音盒 35 秒续命旋律播放完毕，未在曲终前结案或以 7/8 层重启化解，死于八音盒必死诅咒'
+      };
+    }
+    if (cause === 'paijian_lookback') {
+      return {
+        kind: '死亡 · 触犯规律',
+        title: '回头直面拍肩鬼',
+        lines: [
+          '肩膀骤然一沉的那一刻，本能战胜了克制——你还是回了头。',
+          '视网膜映出一截青灰枯瘦的小臂，湿冷掌心顺着脖颈瞬间攥碎了你的生机。',
+          '拍肩鬼的铁律从未失手：被拍中后四秒内回头者，必死无疑。'
+        ],
+        how: '肩膀被「拍肩鬼」拍中后忍不住回头直视，触犯杀人规律当场毙命'
+      };
+    }
+    if (cause === 'jiaoming_call') {
+      return {
+        kind: '死亡 · 触犯规律',
+        title: '闻声应答遭勾魂',
+        lines: [
+          '黑暗里响起呼喊你名字的声音，你下意识按下了回应或动用了物件。',
+          '话音未落，无形灵异瞬间灌满全身，意识如坠冰窟，生机在几秒内被彻底抽空。',
+          '卫星手机摔落在地，听筒里仿佛还回荡着那一声呼唤。'
+        ],
+        how: '听见「鬼叫名」唤名时按 E 或操作物品应声，灵异侵蚀瞬间灌满身亡'
+      };
+    }
+    if (id === 'revive' || cause === 'eye_drain' || cause === 'ku_cry' || cause === 'guihua_gaze' || cause === 'static_open' || cause === 'static_break' || cause === 'sent_bite' || cause === 'blink' || cause === 'tear' || cause === 'trap_break' || cause === 'pin_break') {
+      if (cause === 'ku_cry') {
+        return {
+          kind: '死亡 · 灵异侵蚀',
+          title: '哭声灌体致鬼眼复苏',
+          lines: [
+            '凄厉的哭声顺着惨白雾气钻进耳膜，体内本就摇摇欲坠的灵异平衡瞬间失守。',
+            '皮肤底下传出撕裂般的剧痛，一只又一只猩红鬼眼不受控制地睁开，盖过了最后一点人的意识。',
+            '你没能逃出哭声圈，倒在了鬼眼彻底复苏的红光里。'
+          ],
+          how: '滞留「哭坟鬼」哭声雾圈过久，灵异侵蚀灌满 100%，引发体内鬼眼失控复苏'
+        };
+      }
+      if (cause === 'guihua_gaze') {
+        return {
+          kind: '死亡 · 诅咒复苏',
+          title: '直视鬼画中咒复苏',
+          lines: [
+            '你用肉眼直视了那幅暗褐油画太久，画框里的红衣女子缓缓睁开了漆黑双目。',
+            '画中诅咒疯狂拉高了灵异侵蚀，压制体内鬼眼的平衡轰然崩塌。',
+            '意识沉入黑暗前的最后一刻，视野彻底被血红吞没。'
+          ],
+          how: '未开鬼眼持续肉眼直视「鬼画」，画中诅咒将灵异侵蚀推至 100% 导致厉鬼复苏'
+        };
+      }
+      if (cause === 'static_open') {
+        return {
+          kind: '死亡 · 厉鬼复苏',
+          title: '强启六层静止鬼域复苏',
+          lines: [
+            '你强行将鬼域叠至第六层，周遭世界确曾凝滞了一瞬——但这一瞬成了压垮平衡的最后一根稻草。',
+            '启层反噬瞬间冲破了极限，皮下鬼眼全面失控睁开，整片空间被失控的猩红淹没。',
+            '大昌市负责人杨间，力竭死于六层静止鬼域反噬。'
+          ],
+          how: '强行开启六层「静止鬼域」承受启层侵蚀代价，侵蚀冲破 100% 导致鬼眼复苏'
+        };
+      }
+      if (cause === 'static_break') {
+        return {
+          kind: '死亡 · 鬼域反噬',
+          title: '静止鬼域被撕裂反噬',
+          lines: [
+            dk + ' 级「' + gh.name + '」的恐怖灵异硬生生撕开了你的六层静止鬼域。',
+            '鬼域崩碎的剧烈反噬回冲全身，体内平衡彻底崩溃，皮肤底下无数鬼眼失控睁开。',
+            '面对高危厉鬼，静止鬼域从来只是争分夺秒的窗口。'
+          ],
+          how: dk + ' 级「' + gh.name + '」强行撕开六层静止鬼域，鬼域破碎反噬令侵蚀冲顶 100% 导致复苏'
+        };
+      }
+      if (cause === 'sent_bite') {
+        return {
+          kind: '死亡 · 鬼域反噬',
+          title: '放逐高危厉鬼遭反噬',
+          lines: [
+            '五层鬼域试图吞没并送走 ' + dk + ' 级「' + gh.name + '」，但它的灵异级别远超放逐上限。',
+            '红光被硬生生顶回体内，猛烈反噬直接将侵蚀推破极限，鬼眼彻底失控复苏。',
+            'A / S 级厉鬼送不走——强行放逐只会引火烧身。'
+          ],
+          how: '试图用五层鬼域送走 ' + dk + ' 级「' + gh.name + '」失败遭剧烈反噬，侵蚀满溢导致厉鬼复苏'
+        };
+      }
+      if (cause === 'trap_break' || cause === 'pin_break') {
+        return {
+          kind: '死亡 · 压制反噬',
+          title: cause === 'pin_break' ? '厉鬼挣钉反噬复苏' : '压制鬼域崩碎复苏',
+          lines: [
+            cause === 'pin_break'
+              ? ('S 级「' + gh.name + '」硬生生挣松了棺材钉，爆开的灵异冲击瞬间震碎了你的压制平衡。')
+              : ('「' + gh.name + '」硬生生挣碎了你的压制鬼域，剧烈反噬沿红光倒灌全身。'),
+            '侵蚀瞬间冲顶，体内鬼眼全面失控睁开，意识坠入无边血红。'
+          ],
+          how: cause === 'pin_break'
+            ? ('S 级「' + gh.name + '」挣脱棺材钉产生反噬，侵蚀冲顶 100% 导致厉鬼复苏')
+            : ('「' + gh.name + '」挣开压制鬼域产生反噬，侵蚀冲顶 100% 导致厉鬼复苏')
+        };
+      }
+      if (cause === 'blink') {
+        return {
+          kind: '死亡 · 厉鬼复苏',
+          title: '缩地成寸透支复苏',
+          lines: [
+            '施展四层鬼域「缩地成寸」跨出这最后一步时，体内的鬼眼终于挣脱了束缚。',
+            '身形刚在前方浮现，皮肤底下便裂开无数猩红鬼眼，失控的红光瞬间吞没了整片区域。'
+          ],
+          how: '高侵蚀状态下施展四层鬼域「缩地成寸」，侵蚀突破 100% 导致体内鬼眼复苏'
+        };
+      }
+      if (cause === 'tear') {
+        return {
+          kind: '死亡 · 厉鬼复苏',
+          title: '强撕鬼域力竭复苏',
+          lines: [
+            '你在南门强行催动鬼眼撕扯封锁线，眼看现实世界的风就要灌进来——',
+            '但这最后一口力气彻底榨干了体内的平衡。红光失控倒卷，你倒在了离生路仅一步之遥的地方。'
+          ],
+          how: '在南门强行撕开鬼域撤离时承受 ' + TEAR_COST + '% 侵蚀代价，侵蚀突破 100% 力竭复苏'
+        };
+      }
+      var elv = info.eyeLv || (state && (state.lastErosionEyeLv || state.eyeLevel)) || 1;
+      return {
+        kind: '死亡 · 厉鬼复苏',
+        title: elv + ' 层鬼眼透支复苏',
+        lines: [
+          '体内的平衡彻底崩塌了。',
+          '持续开启 ' + elv + ' 层鬼眼榨干了最后一点压制力，皮肤底下传来撕裂般的剧痛，一只又一只猩红鬼眼不受控制地睁开。',
+          '意识沉入黑暗前的最后一刻，失控的红光吞没了整片空间。',
+          '大昌市负责人杨间，死于厉鬼复苏。'
+        ],
+        how: '持续开启 ' + elv + ' 层鬼眼超出极限，灵异侵蚀达 100%，体内鬼眼失控复苏'
+      };
+    }
+
+    // 厉鬼实体/规律袭击致死（精准匹配当前击杀者厉鬼）
+    var STRIKE_MAP = {
+      ying:     { title: '被无头鬼影摘去头颅', how: '背对「无头鬼影」遭其贴身袭杀，生命耗尽身亡', line: '后颈骤然一凉，你把后背留给了无头鬼影。黑暗里两只冰冷的手搭上双肩，意识在剧痛中戛然而止。' },
+      ku:       { title: '葬身哭坟鬼哭声中',   how: '滞留「哭坟鬼」哭声圈触发追杀，遭袭生命耗尽身亡', line: '惨白雾气裹挟着凄厉哭声吞没了你，僵硬的麻衣身影扑到眼前，最后听见的只有无休止的哭嚎。' },
+      sheng:    { title: '被鬼绳悬吊窒息',     how: '踩中「鬼绳」悬垂绳套触发追杀，被死结勒毙', line: '脚下踩中绳套的瞬间，暗红麻绳猛然收紧并拖起你的身躯，窒息感迅速剥夺了最后一丝意识。' },
+      qiao:     { title: '在敲门声中丧命',     how: '「敲门鬼」叩门期间移动或出声触发追杀，生命耗尽身亡', line: '咚、咚、咚的叩门声贴着耳膜炸开。枯瘦布满尸斑的手穿透空气按在心口，生机瞬间被抽干。' },
+      jing:     { title: '被镜鬼拖入死寂倒影', how: '肉眼直视「镜鬼」过久触发高速追杀，命丧其手', line: '你用肉眼盯视它太久，镜鬼贴面扑来。最后映入眼帘的，是那张与你一模一样却毫无生气的脸。' },
+      guiying:  { title: '遭鬼婴背刺扑杀',     how: '移开视线背对「鬼婴」，遭其高速扑杀生命耗尽', line: '视线移开的一刹那，青黑瘦小的身影以非人速度扑上后背，尖利指甲轻易撕碎了防线。' },
+      guicha:   { title: '落单遭鬼差无解押走', how: '身旁无活人同行触犯「鬼差」落单铁律，遭无解袭杀身亡', line: '身旁再无活人同伴，鬼差的必杀规律彻底触发。沉重的锈链声逼近，你毫无反抗余地地被拖入黑暗。' },
+      jiaoming: { title: '应声后遭鬼叫名扑杀', how: '听见「鬼叫名」唤名应声触发追杀，生命耗尽身亡', line: '回应那声呼喊后，扭曲无形的灵异死死咬住了你，在接连重创下彻底失去了意识。' },
+      paijian:  { title: '回头后遭拍肩鬼袭杀', how: '被「拍肩鬼」拍肩回头引发追杀，失血过多身亡', line: '回头直面拍肩鬼招致死死追猎，青灰枯手再度拍落时，身体已再也撑不住了。' },
+      kesou:    { title: '闻咳异动遭咳嗽鬼抹杀', how: '「咳嗽鬼」干咳期间移动或操作，遭循声追杀毙命', line: '两声干咳后你没能立刻定住身形，灰雾挟带刺骨死气循声扑来，呼吸在几秒内彻底断绝。' },
+      guihua:   { title: '直视鬼画遭画中鬼袭杀', how: '肉眼久视「鬼画」触发追杀，生命耗尽身亡', line: '肉眼久视那幅暗褐油画引动了画中厉鬼的追杀，斑驳画框里的红影贴近眼前，世界陷入漆黑。' }
+    };
+    var sm = STRIKE_MAP[killer];
+    return {
+      kind: '死亡 · 触犯规律',
+      title: sm ? sm.title : ('死于「' + gh.name + '」袭击'),
+      lines: [
+        '刺骨的阴冷瞬间钻进了骨头缝里。',
+        sm ? sm.line : ('你触犯了「' + gh.name + '」的杀人规律，灵异力量直接侵入身体，意识在几秒内彻底中断。'),
+        '四周重归死寂。卫星手机掉在地上，屏幕上的定位红点闪了两下，灭了。'
+      ],
+      how: sm ? sm.how : ('遭「' + gh.name + '」袭杀，生命耗尽身亡')
+    };
+  }
+
   // ---------- 状态 ----------
   function makeGhostState() {
     return {
@@ -928,6 +1229,7 @@ MR.ENGINE = (function () {
       })(),
       ghostIndex: 0, ghostT0: 0, defeatedKinds: [], pendingNext: null,
       hitSeq: 0, lastHit: null,
+      lastErosionCause: 'eye_drain', lastErosionEyeLv: 1,
       nailFxT: 0, nailFx: null,
       knifeEquipped: false, knifeSwingT: 0, knifeSwingDur: 0.42, knifeCd: 0, knifeSwingSeq: 0,
       knifeHitSeq: 0, lastKnifeHit: null, knifeFxT: 0, knifeFx: null,
@@ -1071,6 +1373,7 @@ MR.ENGINE = (function () {
     }
     p.x = bx; p.y = by;
     state.blinkCd = 2.2;
+    state.lastErosionCause = 'blink';
     state.erosion = Math.min(100, (state.erosion || 0) + 3);
     if (ui) {
       if (ui.sfx) ui.sfx('blink');
@@ -1078,7 +1381,7 @@ MR.ENGINE = (function () {
       if (ui.shake) ui.shake(2.4, 0.16);
       if (ui.toast) ui.toast('四层鬼域·缩地成寸！');
     }
-    guardErosionDeath(state, 'revive', ui, {});
+    guardErosionDeath(state, 'revive', ui, { cause: 'blink' });
     return true;
   }
   // 按难度分级：C/B 级需要 2 条凭据看透规律，A/S 级需要 3 条凭据（鬼镜/人皮纸直接看透）
@@ -1244,7 +1547,14 @@ MR.ENGINE = (function () {
       return;
     }
     state.ended = id;
-    state.info = info || {};
+    var normInfo = Object.assign({}, info || {});
+    if (id === 'revive' && !normInfo.cause) {
+      normInfo.cause = state.lastErosionCause || 'eye_drain';
+      if (normInfo.cause === 'eye_drain' && !normInfo.eyeLv) normInfo.eyeLv = state.lastErosionEyeLv || state.eyeLevel || 1;
+    }
+    if (id === 'devoured' && !normInfo.cause) normInfo.cause = normInfo.curse ? 'music_curse' : 'ghost_strike';
+    if (!normInfo.killer) normInfo.killer = state.ghostKind;
+    state.info = normInfo;
     ui.ending(id, state.info);
   }
 
@@ -1414,7 +1724,7 @@ MR.ENGINE = (function () {
     if (state.erosion < 100 && state.hp > 0 && !state.understood) gainInsight(state, ctx, ui, 1, '挨了这一下，你摸到一点门道');   // 挨了一下没死：只算一条凭据，还看不透
     if (state.hp <= 0) {
       state.hp = 0;
-      end(state, 'devoured', ui, {});
+      end(state, 'devoured', ui, { cause: 'ghost_strike', killer: kind });
       return;
     }
     if (kind === 'ku') {
@@ -1625,49 +1935,86 @@ MR.ENGINE = (function () {
     if (p && ui && ui.sfx && dist(npc.x, npc.y, p.x, p.y) < 480) ui.sfx('thud');
   }
 
-  // ---------- 里面的人会自己动：躲着的人平时挪几步、蹲一会儿；鬼一近就跑；敲门声里吓得不敢动 ----------
+  // ---------- 里面的人会自己动：结合当前厉鬼规律做出真实避险与同行预警 ----------
   function npcStep(state, dt, ctx) {
     var list = ctx.npcs || [];
     if (!list.length) return;
-    var g = state.ghost, kind = state.ghostKind;
+    var g = state.ghost, kind = state.ghostKind, p = ctx.player;
+    var calmG = (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish' || g.staggerT > 0);
     for (var i = 0; i < list.length; i++) {
       var n = list[i];
       if (n.dead) continue;
       var dx = n.x - g.x, dy = n.y - g.y;
       var d = Math.sqrt(dx * dx + dy * dy);
-      // 自己嘟囔（头顶飘一句，过几秒散掉）——纯人话，不提示任何东西
+      var persona = npcPersonaOf(state, n);
+      // 自己嘟囔（头顶飘一句，过几秒散掉）——结合副本身份与现场危机
       if (n.barkT === undefined) n.barkT = 2 + Math.random() * 6;
       if (n.barkT > 0) n.barkT -= dt;
+      if (n.warnCd > 0) n.warnCd -= dt;
       if (n.barkT <= 0 && !n.bark) {
         n.barkT = 6 + Math.random() * 9;
-        var npb = NPCS[n.who];
-        var bpool = (npb && npb.bark && Math.random() < 0.6) ? npb.bark : NPC_BARKS;
+        var bpool = (persona && persona.bark && Math.random() < 0.72) ? persona.bark : NPC_BARKS;
         n.bark = bpool[Math.floor(Math.random() * bpool.length)];
         n.barkA = 0;
       }
       if (n.bark) { n.barkA = (n.barkA || 0) + dt; if (n.barkA > 2.8) { n.bark = null; n.barkA = 0; } }
-      // 敲门声里：附近躲着的人连动都不敢动
-      if (kind === 'qiao' && g.knockOn && d < 420) { n.moving = false; n.walk = 0; n.t = 0; n.frozen = true; n.act = 'crouch'; continue; }
+
+      // 同行幸存者实时规则感知预警（活人会观察局势并喊话提醒，增强带入感与规则推演）
+      if (n.follow && !calmG && (!n.warnCd || n.warnCd <= 0)) {
+        var warnLine = '';
+        if (kind === 'qiao' && g.knockOn) warnLine = '嘘——敲门了！别动！';
+        else if (kind === 'kesou' && g.coughOn) warnLine = '别出声！屏住气站定！';
+        else if (kind === 'ku' && g.cryOn && d < g.cryR + 85) warnLine = '哭声雾圈扩过来了，快退！';
+        else if (kind === 'paijian' && g.patOn) warnLine = '别转头，闷头往前走！';
+        else if (kind === 'jiaoming' && g.callOn) warnLine = '别搭腔！装没听见！';
+        else if (kind === 'guicha' && d < 260) warnLine = '靠紧点！咱俩绝不能分开！';
+        else if ((kind === 'jing' || kind === 'guihua') && d < 260 && state.eyeLevel === 0) warnLine = '快移开眼睛，别直盯着它！';
+        else if ((kind === 'ying' || kind === 'guiying') && d < 220) warnLine = '盯着它！别把后背亮过去！';
+        if (warnLine) { n.bark = warnLine; n.barkA = 0; n.warnCd = 5.5; }
+      }
+
+      // 敲门声 / 咳嗽声中：附近冷静或同行的人会立刻蹲下屏息静止（只有个别惊慌路人可能乱跑撞枪口）
+      if ((kind === 'qiao' && g.knockOn && d < 420) || (kind === 'kesou' && g.coughOn && d < 360 && (n.follow || i % 3 !== 0))) {
+        n.moving = false; n.walk = 0; n.t = 0; n.frozen = true; n.act = 'crouch'; continue;
+      }
       n.frozen = false;
-      var danger = d < 70 || g.mode === 'hunt' || g.mode === 'attack';
-      if (danger && g.mode !== 'pinned' && g.mode !== 'trapped' && g.mode !== 'vanish') {
-        // 逃：往背离鬼的方向跑，撞墙就横着绕
+
+      // 同行幸存者才会主动协同避险（未汇合的落单路人仍可能因惊慌误触杀人规律惨死，留下现场验尸线索）
+      var cryDanger = (n.follow && kind === 'ku' && !calmG && g.cryOn && d < g.cryR + 55);
+      // 鬼绳垂落绳套时：同行幸存者贴近绳套会主动绕开并大喊提醒
+      var ropePushX = 0, ropePushY = 0;
+      if (n.follow && kind === 'sheng' && !calmG && g.ropes && g.ropes.length) {
+        for (var rpi = 0; rpi < g.ropes.length; rpi++) {
+          var rp0 = g.ropes[rpi], rdx = n.x - rp0.x, rdy = n.y - rp0.y, rd0 = Math.sqrt(rdx * rdx + rdy * rdy) || 1;
+          if (rd0 < (rp0.r || 30) + 42) {
+            ropePushX += (rdx / rd0) * 1.4; ropePushY += (rdy / rd0) * 1.4;
+            if (n.follow && (!n.warnCd || n.warnCd <= 0)) { n.bark = '头顶垂着红绳，绕开！'; n.barkA = 0; n.warnCd = 4.5; }
+          }
+        }
+      }
+
+      var danger = cryDanger || d < 70 || g.mode === 'hunt' || g.mode === 'attack';
+      if ((danger || ropePushX || ropePushY) && !calmG) {
         var al = d || 1;
-        var sp = 96 * dt;
-        var mx = (dx / al) * sp, my = (dy / al) * sp;
+        var sp = (cryDanger ? 108 : 96) * dt;
+        var vx0 = ropePushX ? ropePushX : (dx / al);
+        var vy0 = ropePushY ? ropePushY : (dy / al);
+        var vl0 = Math.sqrt(vx0 * vx0 + vy0 * vy0) || 1;
+        var mx = (vx0 / vl0) * sp, my = (vy0 / vl0) * sp;
         var moved = false;
         if (!ctx.blocked(n.x + mx, n.y, 9)) { n.x += mx; moved = true; }
         else if (!ctx.blocked(n.x, n.y + (i % 2 ? sp : -sp), 9)) { n.y += (i % 2 ? sp : -sp); moved = true; }
         if (!ctx.blocked(n.x, n.y + my, 9)) { n.y += my; moved = true; }
         n.moving = moved; n.walk = 0; n.t = 0; n.act = 'run';
-        if (!n.barkRunT || n.barkRunT <= 0) { n.bark = '别过来——！'; n.barkA = 0; n.barkRunT = 5; }
+        if (!n.barkRunT || n.barkRunT <= 0) { n.bark = cryDanger ? '雾圈过来了，快退！' : '别过来——！'; n.barkA = 0; n.barkRunT = 5; }
         n.barkRunT -= dt;
       } else if (n.follow) {
-        // 跟在你后面（说过话的人会跟着走）：离太远就追上来
-        var pdx = ctx.player.x - n.x, pdy = ctx.player.y - n.y;
+        // 跟在你后面（说过话的人会跟着走）：遇鬼差时贴得更紧
+        var pdx = p.x - n.x, pdy = p.y - n.y;
         var pd = Math.sqrt(pdx * pdx + pdy * pdy);
-        if (pd > 46) {
-          var fsp = Math.min(pd - 40, 80 * dt);
+        var keepDist = (kind === 'guicha') ? 34 : 46;
+        if (pd > keepDist) {
+          var fsp = Math.min(pd - (keepDist - 6), (kind === 'guicha' ? 96 : 84) * dt);
           var ox2 = n.x, oy2 = n.y;
           if (!ctx.blocked(n.x + (pdx / pd) * fsp, n.y, 9)) n.x += (pdx / pd) * fsp;
           if (!ctx.blocked(n.x, n.y + (pdy / pd) * fsp, 9)) n.y += (pdy / pd) * fsp;
@@ -1683,10 +2030,12 @@ MR.ENGINE = (function () {
           n.t = 2.0 + Math.random() * 3.5;
           n.ta = Math.random() * Math.PI * 2;
           n.walk = Math.random() < 0.6 ? 50 + Math.random() * 90 : 0;
-          // 平时的小动作：蹲着缩成一团 / 探着头听动静 / 挪几步
           var ar = Math.random();
           n.act = ar < 0.42 ? 'crouch' : (ar < 0.78 ? 'peek' : 'pace');
-          if (ar < 0.42 && !n.bark && Math.random() < 0.5) { n.bark = NPC_BARKS[Math.floor(Math.random() * NPC_BARKS.length)]; n.barkA = 0; }
+          if (ar < 0.42 && !n.bark && Math.random() < 0.5) {
+            var bpool2 = (persona && persona.bark && Math.random() < 0.65) ? persona.bark : NPC_BARKS;
+            n.bark = bpool2[Math.floor(Math.random() * bpool2.length)]; n.barkA = 0;
+          }
         }
         if (n.walk > 0) {
           var st = 30 * dt;
@@ -1914,9 +2263,10 @@ MR.ENGINE = (function () {
     // 听到哭声：待在圈里 → 侵蚀 + 被带走
     if (g.cryOn && dP < g.cryR && !candle) {
       g.exposed += dt;
+      state.lastErosionCause = 'ku_cry';
       state.erosion += (5.5 + 2.0 * state.escal) * dt;
       if (state.erosion >= 100) {
-        if (guardErosionDeath(state, 'revive', ui, {}) || state.musicT > 0) return;
+        if (guardErosionDeath(state, 'revive', ui, { cause: 'ku_cry', killer: 'ku' }) || state.musicT > 0) return;
       }
       if (g.hitCool <= 0 && g.exposed > 1.25) {
         g.exposed = 0;
@@ -2315,11 +2665,12 @@ MR.ENGINE = (function () {
     g.callT -= dt;
     if (ctx.acted) {            // 应声了
       g.callOn = false; g.callT = 0; g.callCycle = 8 + Math.random() * 4;
+      state.lastErosionCause = 'jiaoming_call';
       state.erosion = Math.min(100, state.erosion + 30);
       noteAttack(state, 'jiaoming', g, p);
       if (ui && ui.sfx) ui.sfx('strike_jiaoming');
       ui.shake(6, 0.4); ui.flash('blood');
-      if (guardErosionDeath(state, 'devoured', ui, {})) return;
+      if (guardErosionDeath(state, 'devoured', ui, { cause: 'jiaoming_call', killer: 'jiaoming' })) return;
       startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
@@ -2373,11 +2724,11 @@ MR.ENGINE = (function () {
       if (state.items && state.items.porcelain > 0) { state.items.porcelain--; pdmg *= 0.35; if (ui && ui.sfx) ui.sfx('item_porcelain'); if (ui && ui.toast) ui.toast('怀中鬼瓷咔嚓裂开，替你分担了大部分伤害。'); }
       state.hp = (state.hp === undefined ? 100 : state.hp) - pdmg;
       if (state.musicT > 0) state.hp = Math.max(1, state.hp);
-      if (state.hp <= 0) { state.hp = 0; end(state, 'devoured', ui, {}); return; }
+      if (state.hp <= 0) { state.hp = 0; end(state, 'devoured', ui, { cause: 'paijian_lookback', killer: 'paijian' }); return; }
       noteAttack(state, 'paijian', g, p);
       if (ui && ui.sfx) ui.sfx('strike_paijian');
       ui.shake(7, 0.45); ui.flash('blood');
-      if (guardErosionDeath(state, 'devoured', ui, {})) return;
+      if (guardErosionDeath(state, 'revive', ui, {})) return;
       startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
@@ -2466,8 +2817,9 @@ MR.ENGINE = (function () {
       g.watchT += dt;
       // 鬼眼免直视诅咒；肉眼直视鬼画则持续中咒并引来追杀
       if (state.eyeLevel >= 1) { g.watchT = 0; return; }
+      state.lastErosionCause = 'guihua_gaze';
       state.erosion = Math.min(100, state.erosion + 3.6 * diffOf(state).eye * dt);
-      if (guardErosionDeath(state, 'revive', ui, {})) return;
+      if (guardErosionDeath(state, 'revive', ui, { cause: 'guihua_gaze', killer: 'guihua' })) return;
       if (g.watchT > 6.5 * diffOf(state).watch && g.hitCool <= 0) startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
@@ -2487,6 +2839,7 @@ MR.ENGINE = (function () {
     g.trapT = (g.trapT || 0) + dt;
     if (g.trapT < hold) return true;
     g.trapT = 0; g.freeT = 1.8; g.mode = 'idle'; g.staggerT = 0; g.calmT = 0.2;
+    state.lastErosionCause = 'trap_break';
     state.erosion = Math.min(100, state.erosion + 8);
     if (ui && ui.toast) ui.toast('它挣开了你的鬼域。');
     if (ui && ui.sfx) ui.sfx('creak');
@@ -2671,7 +3024,7 @@ MR.ENGINE = (function () {
       if (state.erosion >= 100) state.erosion = 99;
       if (state.musicT <= 0 && !state.flags.rewound && !state.ended) {
         state.hp = 0;
-        end(state, 'devoured', ui, { curse: true });
+        end(state, 'devoured', ui, { curse: true, cause: 'music_curse', killer: state.ghostKind });
         return;
       }
     }
@@ -2756,10 +3109,13 @@ MR.ENGINE = (function () {
       if (state.eyeLevel >= 6 && prevEyeLv < 6) {
         state.staticT = 0;
         state.flags.staticBroke = false;
+        state.lastErosionCause = 'static_open';
         state.erosion = Math.min(100, state.erosion + STATIC_OPEN_COST);
-        if (guardErosionDeath(state, 'revive', ui, {})) return;
+        if (guardErosionDeath(state, 'revive', ui, { cause: 'static_open' })) return;
       }
       // 每秒侵蚀严格按当前档位实时扣除（不再有 5 秒免费免侵蚀盾）
+      state.lastErosionCause = 'eye_drain';
+      state.lastErosionEyeLv = state.eyeLevel;
       state.erosion += eyeDrain(state) * dt;
     } else {
       state.staticT = 0;
@@ -2775,6 +3131,7 @@ MR.ENGINE = (function () {
       if (state.staticT >= staticResistLimit(state)) {
         state.flags.staticBroke = true;
         eyeStatic = false;
+        state.lastErosionCause = 'static_break';
         state.erosion = Math.min(100, state.erosion + 10);
         if (ui && ui.toast) ui.toast(state.diff === 'S' ? 'S 级厉鬼硬生生撕开了静止鬼域！' : 'A 级厉鬼挣脱了静止压制，开始追杀！');
         if (ui && ui.shake) ui.shake(6, 0.45);
@@ -2784,7 +3141,7 @@ MR.ENGINE = (function () {
           gsb.staggerT = 0; gsb.trapT = 0; gsb.calmT = 0; gsb.freeT = Math.max(gsb.freeT || 0, 4.0);
           startHunt(state, ctx, ui, HUNT_TIME);
         }
-        if (guardErosionDeath(state, 'revive', ui, {})) return;
+        if (guardErosionDeath(state, 'revive', ui, { cause: 'static_break', killer: state.ghostKind })) return;
       }
     }
     var eyeStop = eyeStatic;
@@ -2798,6 +3155,7 @@ MR.ENGINE = (function () {
       // 送不走的（A / S 级）：反噬——侵蚀 +18、破域挣脱并立刻追杀。每趟只咬一次
       if (!state.flags.sentBite && cfgDiffLv(state.diff) >= 3 && dm6.inside) {
         state.flags.sentBite = true;
+        state.lastErosionCause = 'sent_bite';
         state.erosion = Math.min(100, state.erosion + 18);
         if (ui && ui.toast) ui.toast('……送不走。');
         var gs6 = state.ghost;
@@ -2921,6 +3279,7 @@ MR.ENGINE = (function () {
       state.flags.pinWeak = true;
       var gb = state.ghost;
       gb.mode = 'idle'; gb.pinT = 0; gb.staggerT = 0; gb.calmT = 0;
+      state.lastErosionCause = 'pin_break';
       state.erosion = Math.min(100, state.erosion + 8);
       if (ui && ui.toast) ui.toast('钉子松了——它挣开了。');
       ui.shake(5, 0.4);
@@ -2993,8 +3352,9 @@ MR.ENGINE = (function () {
       if (lv >= 6 && prevLv < 6) {
         state.staticT = 0;
         state.flags.staticBroke = false;
+        state.lastErosionCause = 'static_open';
         state.erosion = Math.min(100, state.erosion + STATIC_OPEN_COST);
-        guardErosionDeath(state, 'revive', ui, {});
+        guardErosionDeath(state, 'revive', ui, { cause: 'static_open' });
       }
       if (lv < 6) { state.staticT = 0; state.flags.staticBroke = false; }
       if (lv >= 5 && !state.ended) {
@@ -3131,7 +3491,7 @@ MR.ENGINE = (function () {
       ui.shake(dmg > 0.001 ? 8 : 4.5, dmg > 0.001 ? 0.55 : 0.32);
       ui.flash(dmg > 0.001 ? 'blood' : 'gold');
     }
-    if (state.hp <= 0) { state.hp = 0; end(state, 'devoured', ui, { cause: 'knife' }); return; }
+    if (state.hp <= 0) { state.hp = 0; end(state, 'devoured', ui, { cause: 'knife', killer: kind, viaMedium: !!medHit }); return; }
     var learned = false;
     if (state.flags.knife >= 2 && !state.understood) { learnGhost(state, ctx, ui); learned = true; }
     if (ui && ui.toast) {
@@ -3453,8 +3813,8 @@ MR.ENGINE = (function () {
       var lw = u.slice(5);
       var lb = null, planD = state.npcPlan && state.npcPlan.dead;
       if (planD) for (var dd = 0; dd < planD.length; dd++) if (planD[dd].who === lw) lb = planD[dd];
-      var lp = NPCS[lw];
-      var lname = (lb && lb.name) || (lp && lp.name) || ent.name || '不认识的人';
+      var lp = npcPersonaOf(state, lw);
+      var lname = (lp && lp.name) || (lb && lb.name) || ent.name || '不认识的人';
       var lline = ent.clue || (lb && lb.line) || CORPSE_LINES[0];
       var exLines = [];
       if (ent.ghostKilled && ent.clue && !ent.inspected) {
@@ -3469,9 +3829,9 @@ MR.ENGINE = (function () {
       return;
     }
     if (u.indexOf('talk:') === 0) {
-      // 活人幸存者：讲出自身遭遇 + 首次对话附带针对当前厉鬼的现场目击证词（帮助推理杀人规律）
+      // 活人幸存者：按当前副本呈现本土身份对话 + 首次对话附带针对当前厉鬼的现场目击证词（帮助推理杀人规律）
       var who = u.slice(5);
-      var npc = NPCS[who];
+      var npc = npcPersonaOf(state, who);
       if (!npc) return;
       var firstTalk = !ent.talked;
       if (!ent.dead) {
@@ -3542,8 +3902,9 @@ MR.ENGINE = (function () {
       state.tear += dt;
       if (state.tear >= TEAR_TIME) {
         state.tear = 0;
+        state.lastErosionCause = 'tear';
         state.erosion += TEAR_COST;
-        if (guardErosionDeath(state, 'revive', ui, {})) return;
+        if (guardErosionDeath(state, 'revive', ui, { cause: 'tear' })) return;
         // 数一数：跟着你、还活着、就在门口附近的活人（带人这一单要看这个）
         var rescued = 0, nl = ctx.npcs || [];
         var pl = ctx.player;
@@ -3655,10 +4016,10 @@ MR.ENGINE = (function () {
     SELF_REWIND_COSTS: SELF_REWIND_COSTS, SELF_REWIND_MAX: SELF_REWIND_MAX, BIG_REWIND_COST: BIG_REWIND_COST, STATIC_OPEN_COST: STATIC_OPEN_COST, STATIC_RESIST_T: STATIC_RESIST_T, staticResistLimit: staticResistLimit,
     NAIL_RANGE: NAIL_RANGE, BOX_RANGE: BOX_RANGE, S_PIN_BREAK: S_PIN_BREAK,
     tryRewind: tryRewind, tryBlink: tryBlink, inspectOmen: inspectOmen, WITNESS_LINES: WITNESS_LINES,
-    NPCS: NPCS, NPC_POOL: NPC_POOL, NPC_COUNT: NPC_COUNT, NPC_DEAD: NPC_DEAD, CORPSE_LINES: CORPSE_LINES, NPC_BARKS: NPC_BARKS, makeNpcPlan: makeNpcPlan,
+    NPCS: NPCS, NPC_POOL: NPC_POOL, SCENE_NPC_PERSONAS: SCENE_NPC_PERSONAS, npcPersonaOf: npcPersonaOf, NPC_COUNT: NPC_COUNT, NPC_DEAD: NPC_DEAD, CORPSE_LINES: CORPSE_LINES, NPC_BARKS: NPC_BARKS, makeNpcPlan: makeNpcPlan,
     KNOCK_T: KNOCK_T, JING_WATCH_LIMIT: JING_WATCH_LIMIT,
     HUNT_TIME: HUNT_TIME, HUNT_SPEED: HUNT_SPEED, HUNT_QIAO_T: HUNT_QIAO_T, HUNT_JING_T: HUNT_JING_T, startHunt: startHunt, endHunt: endHunt,
-    ENDING_ORDER: ENDING_ORDER, ENDINGS: ENDINGS,
+    ENDING_ORDER: ENDING_ORDER, ENDINGS: ENDINGS, describeDeath: describeDeath,
     newState: newState, spawnGhost: spawnGhost, facing: facing, domain: domain,
     tick: tick, setEyeHold: setEyeHold, openEyeAt: openEyeAt, eyeStackStart: eyeStackStart, eyeStackStop: eyeStackStop, closeEye: closeEye, useItem: useItem, interact: interact,
     tearTick: tearTick, countNotes: countNotes, OMEN_INFO: OMEN_INFO, tripOmen: tripOmen, omensStep: omensStep
