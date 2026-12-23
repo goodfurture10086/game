@@ -2829,6 +2829,71 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     run(sN, uiN, cN, 0.3);
     return nN.dead === true && nN.killerKind === 'ying';
   })());
+
+  // 2.41 复合多条杀人规律（A/S 级）+ 柴刀肢解斩断规律失灵 + 随时间递增恐怖曲线
+  ok('高难复合多规律：C/B 级 0 条附加规律，A 级 1 条，S 级 2 条，且绝不与主规律产生无解矛盾', (() => {
+    const sC = newStateRaw('qiao', seedPlan, { daylight: false, domain: false }, 'C');
+    const sB = newStateRaw('qiao', seedPlan, { daylight: false, domain: false }, 'B');
+    const sA = newStateRaw('qiao', seedPlan, { daylight: false, domain: false }, 'A');
+    const sS = newStateRaw('qiao', seedPlan, { daylight: false, domain: false }, 'S');
+    const noConflict = E.GHOST_KINDS.every(k => {
+      for (let t = 0; t < 15; t++) {
+        const subs = E.pickSubRules(k, 'S');
+        if (subs.length !== 2 || subs[0].id === subs[1].id) return false;
+        if ((k === 'qiao' || k === 'kesou') && subs.some(r => r.id === 'no_still')) return false;
+        if ((k === 'ying' || k === 'guiying' || k === 'jing' || k === 'guihua') && subs.some(r => r.id === 'no_eye_stare')) return false;
+      }
+      return true;
+    });
+    return sC.subRules.length === 0 && sB.subRules.length === 0 && sA.subRules.length === 1 && sS.subRules.length === 2 && noConflict;
+  })());
+  ok('柴刀肢解斩断规律失灵：S 级 1 刀断附加规律 #1、2 刀断附加规律 #2、3 刀彻底肢解主规律使主律失灵', (() => {
+    const pK = { x: 1024, y: 700 }, cK = makeCtx(pK); const { ui: uiK } = makeUi();
+    const sS2 = newStateRaw('ku', seedPlan, { daylight: false, domain: false }, 'S', { knife: 1 });
+    sS2.aim = -Math.PI / 2; sS2.ghost.x = 1024; sS2.ghost.y = 640; sS2.ghost.mode = 'idle'; sS2.ghost.hitCool = 9;
+    sS2.candleOn = true; sS2.candleFuel = 1; // 红烛代扛反噬便于连测三刀
+    E.useItem(sS2, 11, cK, uiK); // 拔刀
+    E.useItem(sS2, 11, cK, uiK); // 第 1 刀
+    const cut1 = sS2.subRules[0].disabled === true && sS2.subRules[1].disabled === false && !E.primaryRuleOff(sS2);
+    sS2.knifeCd = 0; sS2.candleOn = true; sS2.candleFuel = 1;
+    E.useItem(sS2, 11, cK, uiK); // 第 2 刀
+    const cut2 = sS2.subRules[0].disabled === true && sS2.subRules[1].disabled === true && !E.primaryRuleOff(sS2);
+    sS2.knifeCd = 0; sS2.candleOn = true; sS2.candleFuel = 1;
+    E.useItem(sS2, 11, cK, uiK); // 第 3 刀
+    const cut3 = sS2.primaryRuleSevered === true && E.primaryRuleOff(sS2) === true;
+    // 主规律失灵后哭坟鬼无法起哭
+    sS2.ghost.staggerT = 0; sS2.ghost.cryT = 5.0;
+    run(sS2, uiK, cK, 0.3);
+    return cut1 && cut2 && cut3 && sS2.ghost.cryOn === false;
+  })());
+  ok('附加规律实战生效与失灵对比：禁奔跑（no_sprint）激活时疾跑触发追杀，被柴刀斩断后疾跑安全不触发', (() => {
+    const pR2 = { x: 1024, y: 700 }, cR2 = makeCtx(pR2); const { ui: uiR2 } = makeUi();
+    const sR2 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'A');
+    sR2.subRules = [{ id: 'no_sprint', name: '禁奔跑', short: '近身切忌疾跑', disabled: false, t: 0, warn: false }];
+    sR2.aim = -Math.PI / 2; sR2.ghost.x = 1024; sR2.ghost.y = 540; sR2.ghost.mode = 'hidden'; sR2.ghost.mannequin = -1; sR2.ghost.watchedT = 0; sR2.ghost.hitCool = 9;
+    cR2.sprinting = true; cR2.moving = true;
+    run(sR2, uiR2, cR2, 1.3);
+    const hitActive = sR2.ghost.mode === 'hunt';
+    // 斩断失灵后再疾跑：不再触发追杀
+    sR2.ghost.mode = 'hidden'; sR2.ghost.huntT = 0; sR2.ghost.watchedT = 0; sR2.subRules[0].disabled = true;
+    run(sR2, uiR2, cR2, 1.4);
+    return hitActive && sR2.ghost.mode !== 'hunt';
+  })());
+  ok('时间越往后厉鬼越恐怖（terrorInfo）：随时间推移恐怖度 Lv.0→Lv.4，规律触发倍率飙升、周期大幅缩短、范围扩大', (() => {
+    const t0 = E.terrorInfo({ t: 10, ghostT0: 0, diff: 'B' });
+    const t2 = E.terrorInfo({ t: 110, ghostT0: 0, diff: 'B' });
+    const t4 = E.terrorInfo({ t: 240, ghostT0: 0, diff: 'B' });
+    const tS = E.terrorInfo({ t: 170, ghostT0: 0, diff: 'S' });
+    // 恐怖度 Lv.4 下镜鬼肉眼直视触发追杀明显更快
+    const pT = { x: 1024, y: 700 }, cT = makeCtx(pT); const { ui: uiT } = makeUi();
+    const sLate = newStateRaw('jing', seedPlan, { daylight: false, domain: false }, 'B');
+    sLate.t = 240; sLate.aim = -Math.PI / 2; sLate.ghost.x = 1024; sLate.ghost.y = 400; sLate.ghost.mode = 'idle'; sLate.ghost.hitCool = 0;
+    run(sLate, uiT, cT, 0.72); // 平时需要 1.35s，Lv.4 只需 ~0.57s 即暴走追杀！
+    return t0.stage === 0 && t0.triggerMul === 1 &&
+      t2.stage === 2 && t2.triggerMul > 1.4 && t2.cycleMul < 0.8 &&
+      t4.stage === 4 && t4.triggerMul > 2.2 && t4.rangeMul > 1.5 && t4.cycleMul < 0.5 &&
+      tS.stage >= 4 && sLate.ghost.mode === 'hunt';
+  })());
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');

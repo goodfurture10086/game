@@ -112,6 +112,58 @@ MR.ENGINE = (function () {
     var balMul = (state && state.flags && state.flags.balancedActive && Math.abs(state.balance || 0) <= 30) ? 0.80 : 1;
     return l.cost * diffOf(state || {}).eye * (state && state.fused ? 0.5 : 1) * masteryK * balMul;
   }
+  // ---------- 高难复合附加杀人规律（A 级 +1 条 / S 级 +2 条；绝不与主规律矛盾；柴刀劈中可直接斩断使其失灵） ----------
+  var SUB_RULES = {
+    no_sprint:    { id: 'no_sprint',    name: '禁奔跑', short: '近身切忌疾跑（Shift）', exclude: [] },
+    no_light:     { id: 'no_light',     name: '熄灯律', short: '切忌用手电直射厉鬼（按 F 关灯）', exclude: [] },
+    no_door:      { id: 'no_door',      name: '忌动声', short: '近身切忌开关门或交互操作', exclude: ['jiaoming'] },
+    no_still:     { id: 'no_still',     name: '莫驻足', short: '近身切忌原地久停不动', exclude: ['qiao', 'kesou'] },
+    no_eye_stare: { id: 'no_eye_stare', name: '忌对目', short: '肉眼切忌直视厉鬼（开鬼眼免除）', exclude: ['ying', 'guiying', 'jing', 'guihua'] },
+    no_back:      { id: 'no_back',      name: '忌露背', short: '近身切忌长时间背对厉鬼', exclude: ['ying', 'guiying', 'paijian', 'jing', 'guihua'] }
+  };
+  var SUB_RULE_ORDER = ['no_sprint', 'no_light', 'no_door', 'no_still', 'no_eye_stare', 'no_back'];
+  function pickSubRules(kind, diff, forceCount) {
+    var want = forceCount != null ? forceCount : (diff === 'S' ? 2 : diff === 'A' ? 1 : 0);
+    if (want <= 0) return [];
+    var cands = [];
+    for (var i = 0; i < SUB_RULE_ORDER.length; i++) {
+      var sr = SUB_RULES[SUB_RULE_ORDER[i]];
+      if (sr.exclude.indexOf(kind) >= 0) continue;
+      cands.push(sr);
+    }
+    for (var j = cands.length - 1; j > 0; j--) {
+      var k = Math.floor(Math.random() * (j + 1));
+      var tmp = cands[j]; cands[j] = cands[k]; cands[k] = tmp;
+    }
+    var out = [];
+    for (var m = 0; m < want && m < cands.length; m++) {
+      out.push({ id: cands[m].id, name: cands[m].name, short: cands[m].short, disabled: false, t: 0, warn: false });
+    }
+    return out;
+  }
+
+  // ---------- 随时间推进的恐怖递增曲线（越往后厉鬼越恐怖，规律更易触发、周期缩短、范围扩大） ----------
+  var TERROR_TIERS = [
+    { stage: 0, at: 0,   name: '初期潜伏', triggerMul: 1.00, rangeMul: 1.00, cycleMul: 1.00 },
+    { stage: 1, at: 45,  name: '灵异复苏', triggerMul: 1.25, rangeMul: 1.15, cycleMul: 0.84 },
+    { stage: 2, at: 95,  name: '鬼域压境', triggerMul: 1.55, rangeMul: 1.30, cycleMul: 0.70 },
+    { stage: 3, at: 155, name: '死寂失控', triggerMul: 1.92, rangeMul: 1.48, cycleMul: 0.56 },
+    { stage: 4, at: 220, name: '绝望深渊', triggerMul: 2.38, rangeMul: 1.66, cycleMul: 0.44 }
+  ];
+  function terrorInfo(state) {
+    if (!state) return TERROR_TIERS[0];
+    var el = Math.max(0, (state.t || 0) - (state.ghostT0 || 0));
+    var dk = state.diff === 'S' ? 0.72 : state.diff === 'A' ? 0.84 : state.diff === 'B' ? 1.0 : 1.18;
+    var tier = TERROR_TIERS[0];
+    for (var i = TERROR_TIERS.length - 1; i >= 0; i--) {
+      if (el >= TERROR_TIERS[i].at * dk) { tier = TERROR_TIERS[i]; break; }
+    }
+    return tier;
+  }
+  function primaryRuleOff(state) {
+    return !!(state && (state.primaryRuleSevered || (state.primaryRuleDisabledT || 0) > 0));
+  }
+
   // 鬼的相对时间倍率（鬼域压制：按鬼眼层数与厉鬼定级动态对抗——能明显拖慢厉鬼逼近与袭击节奏，但绝不超标/免费定死）
   function ghostTimeScale(state) {
     var lv = (state && state.eyeLevel) || 0;
@@ -1112,6 +1164,18 @@ MR.ENGINE = (function () {
           how: '副鬼拼图使用过度导致体内双鬼严重失衡，侵蚀突破 100% 引发厉鬼复苏'
         };
       }
+      if (cause === 'sub_rule_stare') {
+        return {
+          kind: '死亡 · 附加规律',
+          title: '触犯附加「忌对目」规律复苏',
+          lines: [
+            '这只高危厉鬼体内拼接着额外的「忌对目」杀人规律。',
+            '你用肉眼直视了它太久，复合灵异瞬间灌满身体，鬼眼在剧痛中失控复苏。',
+            '面对复合多规律厉鬼，先以老旧柴刀斩断附加拼图才是生路。'
+          ],
+          how: '触犯「' + gh.name + '」的复合附加规律【忌对目】，肉眼直视致侵蚀满溢复苏'
+        };
+      }
       var elv = info.eyeLv || (state && (state.lastErosionEyeLv || state.eyeLevel)) || 1;
       return {
         kind: '死亡 · 厉鬼复苏',
@@ -1246,6 +1310,9 @@ MR.ENGINE = (function () {
       balance: 0, subGhostCd: 0, powerBoostT: 0, darkCoverT: 0,
       hiding: false, hideId: null, hideBreath: 100,
       clashGhost: null,
+      subRules: pickSubRules(kind, diff),
+      primaryRuleSevered: false, primaryRuleDisabledT: 0,
+      terrorStage: 0,
       nailFxT: 0, nailFx: null,
       knifeEquipped: false, knifeSwingT: 0, knifeSwingDur: 0.42, knifeCd: 0, knifeSwingSeq: 0,
       knifeHitSeq: 0, lastKnifeHit: null, knifeFxT: 0, knifeFx: null,
@@ -1685,6 +1752,8 @@ MR.ENGINE = (function () {
     state.understood = false; state.lookT = 0; state.insight = 0; state.clueList = [];
     state.escal = 0; state.ghostT0 = state.t;
     state.domainOpen = false;
+    state.subRules = pickSubRules(nextKind, state.diff);
+    state.primaryRuleSevered = false; state.primaryRuleDisabledT = 0; state.terrorStage = 0;
     state.hist = []; state.histAcc = 0; state.ghostTrail = []; state.mediumSlashFx = null;
     state.flags.sentTry = false; state.flags.sentBite = false; state.flags.rageOn = false; state.flags.lookInsight = false;
     state.flags.pinStart = 0; state.flags.eyeStart = null;
@@ -2335,9 +2404,10 @@ MR.ENGINE = (function () {
     }
 
     dP = dist(g.x, g.y, p.x, p.y);
-    if (!candle && !suppressed && f.behind && dP < 62) {
+    var tfY = terrorInfo(state);
+    if (!primaryRuleOff(state) && !candle && !suppressed && f.behind && dP < 62 * Math.min(1.45, tfY.rangeMul)) {
       g.mode = 'attack';
-      g.windT = 0.34;
+      g.windT = 0.34 / tfY.triggerMul;
       g.preWarned = false;
     }
   }
@@ -2370,25 +2440,29 @@ MR.ENGINE = (function () {
       return;
     }
     var suppressed = suppressedBy(state, dom);   // 鬼域·展开压着 → 哭不出来
+    var tfKu = terrorInfo(state);
+    var kuRuleOff = primaryRuleOff(state);
 
-    // 哭声循环
-    if (!suppressed) g.cryT += dt;
-    var phase = g.cryT % CRY_CYCLE;
-    if (suppressed || phase < CRY_IDLE) { g.cryOn = false; g.cryR = 0; g.cryWarned = false; g.cryExposedWarned = false; }
+    // 哭声循环（随恐怖度推进，歇息变短、哭声雾圈变大、暴露致死阈值缩紧；若主规律被柴刀劈残则暂时失灵）
+    if (!suppressed && !kuRuleOff) g.cryT += dt;
+    var cryIdle = CRY_IDLE * tfKu.cycleMul;
+    var cryCycle = cryIdle + (CRY_CYCLE - CRY_IDLE);
+    var phase = g.cryT % cryCycle;
+    if (suppressed || kuRuleOff || phase < cryIdle) { g.cryOn = false; g.cryR = 0; g.cryWarned = false; g.cryExposedWarned = false; }
     else {
       g.cryOn = true;
-      var cp = (phase - CRY_IDLE) / (CRY_CYCLE - CRY_IDLE);
-      g.cryR = CRY_MAX * Math.pow(Math.sin(Math.min(1, cp) * Math.PI), 0.55);
+      var cp = (phase - cryIdle) / (cryCycle - cryIdle);
+      g.cryR = CRY_MAX * Math.min(1.45, tfKu.rangeMul) * Math.pow(Math.sin(Math.min(1, cp) * Math.PI), 0.55);
     }
     // 听到哭声：待在圈里 → 侵蚀 + 被带走
     if (g.cryOn && dP < g.cryR && !candle) {
       g.exposed += dt;
       state.lastErosionCause = 'ku_cry';
-      state.erosion += (5.5 + 2.0 * state.escal) * dt;
+      state.erosion += (5.5 + 2.0 * state.escal) * tfKu.triggerMul * dt;
       if (state.erosion >= 100) {
         if (guardErosionDeath(state, 'revive', ui, { cause: 'ku_cry', killer: 'ku' }) || state.musicT > 0) return;
       }
-      if (g.hitCool <= 0 && g.exposed > 1.25) {
+      if (g.hitCool <= 0 && g.exposed > (1.25 / tfKu.triggerMul)) {
         g.exposed = 0;
         startHunt(state, ctx, ui, HUNT_TIME);
         return;
@@ -2441,11 +2515,14 @@ MR.ENGINE = (function () {
       return;
     }
     var suppressed = suppressedBy(state, dom);
+    var tfSh = terrorInfo(state);
+    var shOff = primaryRuleOff(state);
 
-    // 绳套：在它周围刷新
+    // 绳套：在它周围刷新（恐怖度越高绳套越密、刷新越快；主规律被柴刀劈残则不再垂绳）
     g.ropeT -= gdt;
-    if (g.ropeT <= 0 && g.ropes.length < 7) {
-      g.ropeT = 1.7 / (1 + 0.15 * state.escal);
+    var maxRopes = Math.min(11, 7 + tfSh.stage);
+    if (!shOff && g.ropeT <= 0 && g.ropes.length < maxRopes) {
+      g.ropeT = (1.7 / (1 + 0.15 * state.escal)) * tfSh.cycleMul;
       var rmx = worldMaxX(), rmy = worldMaxY();
       for (var tries = 0; tries < 6; tries++) {
         var ang = Math.random() * Math.PI * 2, rd = 60 + Math.random() * 190;
@@ -2454,10 +2531,11 @@ MR.ENGINE = (function () {
         if (ctx.blocked(rx, ry, 14)) continue;
         if (candle && dist(rx, ry, p.x, p.y) < CANDLE_R + 24) continue;
         if (dist(rx, ry, p.x, p.y) < 50) continue;
-        g.ropes.push({ x: rx, y: ry, r: 30, life: 7.5, born: 0 });
+        g.ropes.push({ x: rx, y: ry, r: 30 * Math.min(1.28, tfSh.rangeMul), life: 7.5, born: 0 });
         break;
       }
     }
+    if (shOff && g.ropes.length) g.ropes = [];
     // 更新绳套并检查“碰到绳套”
     var keep = [];
     for (var i = 0; i < g.ropes.length; i++) {
@@ -2537,6 +2615,8 @@ MR.ENGINE = (function () {
     }
 
     if (g.hitCool > 0) return;
+    var tfQ = terrorInfo(state);
+    if (primaryRuleOff(state)) { g.knockOn = false; g.knockT = 0; g.marked = false; return; }
     if (!g.knockOn) {
       if (suppressed) return;
       g.knockCycle -= gdt;
@@ -2551,7 +2631,7 @@ MR.ENGINE = (function () {
     if (ctx.moving || ctx.acted) g.marked = true;
     if (g.knockT > 0) return;
     g.knockOn = false;
-    g.knockCycle = (Math.max(5.0, 11 - 1.3 * state.escal) + Math.random() * 2.5) * diffOf(state).tempo;
+    g.knockCycle = (Math.max(5.0, 11 - 1.3 * state.escal) + Math.random() * 2.5) * diffOf(state).tempo * tfQ.cycleMul;
     // 应声的同行者
     var list = ctx.npcs || [];
     for (var i = 0; i < list.length; i++) {
@@ -2625,14 +2705,16 @@ MR.ENGINE = (function () {
       return;
     }
     var f = facing(state, ctx);
+    var tfJg = terrorInfo(state);
+    if (primaryRuleOff(state)) { g.watchT = 0; return; }
     if (f.inCone) {
-      // 被肉眼盯着：它朝你过来，越看越快（贴近到 24px 时停在面前不再穿背）
+      // 被肉眼盯着：它朝你过来，越看越快（恐怖度越高直视容忍时间越短）
       g.watchT += dt;
       var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
       var jf = JING_FAST * diffOf(state).speed * rageMul(state);
       var stepJ = Math.min(Math.max(0, dl - 24), jf * gdt);
       if (stepJ > 0) moveGhost(g, (dx / dl) * stepJ, (dy / dl) * stepJ, ctx);
-      if (g.watchT > JING_WATCH_LIMIT * diffOf(state).watch && g.hitCool <= 0 && !candle) {
+      if (g.watchT > (JING_WATCH_LIMIT * diffOf(state).watch / tfJg.triggerMul) && g.hitCool <= 0 && !candle) {
         startHunt(state, ctx, ui, HUNT_JING_T);
         return;
       }
@@ -2676,12 +2758,14 @@ MR.ENGINE = (function () {
     g.looked = rawWatch || state.eyeLevel >= 1 || suppressed;   // 被看着 / 睁着鬼眼：它缩着不动
     if (g.looked) return;
     // 没被看住：朝你爬——背对时爬得最快，从背后扑上来直接带走
+    var tfGy = terrorInfo(state);
+    if (primaryRuleOff(state)) return;
     var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
     var sp = (f.behind ? 152 : 72) * (1 + 0.12 * state.escal) * diffOf(state).speed * rageMul(state) * (suppressed ? 0.45 : 1);
     moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
     dP = dist(g.x, g.y, p.x, p.y);
     // 背刺不预警：没看住的时候它爬到背后，同一帧直接带走
-    if (g.hitCool <= 0 && dP < 52 && !candle) {
+    if (g.hitCool <= 0 && dP < 52 * Math.min(1.4, tfGy.rangeMul) && !candle) {
       if (f.behind) hitPlayer(state, ctx, ui);
       else startHunt(state, ctx, ui, HUNT_TIME);
       return;
@@ -2693,9 +2777,10 @@ MR.ENGINE = (function () {
   // ============================================================
   function hasCompanion(state, ctx) {
     var p = ctx.player, list = ctx.npcs || [];
+    var safeR = 340 / Math.min(1.38, terrorInfo(state).rangeMul);
     for (var i = 0; i < list.length; i++) {
       var nn = list[i];
-      if (nn && !nn.dead && nn.follow && dist(nn.x, nn.y, p.x, p.y) < 340) return true;
+      if (nn && !nn.dead && nn.follow && dist(nn.x, nn.y, p.x, p.y) < safeR) return true;
     }
     return false;
   }
@@ -2719,7 +2804,7 @@ MR.ENGINE = (function () {
     if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
     var suppressed = suppressedBy(state, dom);
     g.mode = 'idle';
-    if (state.eyeLevel >= 1 || suppressed) { g.alone = false; g.aloneWarned = false; return; }
+    if (state.eyeLevel >= 1 || suppressed || primaryRuleOff(state)) { g.alone = false; g.aloneWarned = false; return; }
     var withSomeone = hasCompanion(state, ctx);
     g.alone = !withSomeone;
     if (withSomeone) {
@@ -2763,6 +2848,7 @@ MR.ENGINE = (function () {
     g.mode = 'idle';
     if (g.callCycle === undefined) g.callCycle = 5.5 + Math.random() * 3;
     if (!g.callOn) {
+      if (primaryRuleOff(state)) return;
       g.callCycle -= dt;
       if (g.callCycle <= 0 && !suppressed && state.eyeLevel === 0) {
         g.callOn = true; g.callT = 3.4;
@@ -2794,7 +2880,7 @@ MR.ENGINE = (function () {
       startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
-    if (g.callT <= 0) { g.callOn = false; g.callCycle = (8 + Math.random() * 4) * diffOf(state).tempo; rewardRuleSurvive(state, ctx, ui, '闻名不应'); }
+    if (g.callT <= 0) { g.callOn = false; g.callCycle = (8 + Math.random() * 4) * diffOf(state).tempo * terrorInfo(state).cycleMul; rewardRuleSurvive(state, ctx, ui, '闻名不应'); }
   }
 
   // ============================================================
@@ -2820,16 +2906,17 @@ MR.ENGINE = (function () {
     if (candle && dP < 90 && g.patOn) { g.staggerT = 1.0; g.mode = 'idle'; g.patOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
     var suppressed = suppressedBy(state, dom);
     g.mode = 'idle';
-    if (suppressed || state.eyeLevel >= 1) { g.patOn = false; return; }   // 鬼眼开着：它拍不上
+    if (suppressed || state.eyeLevel >= 1 || primaryRuleOff(state)) { g.patOn = false; return; }   // 鬼眼开着或主规律失灵：它拍不上
     if (g.patCycle === undefined) g.patCycle = 7 + Math.random() * 3;
     var f = facing(state, ctx);
+    var tfPj = terrorInfo(state);
     if (!g.patOn) {
       g.patCycle -= dt;
       // 平时它总往你背后那个点挪
       var bx = p.x - Math.cos(state.aim) * 78, by = p.y - Math.sin(state.aim) * 78;
       var ax = bx - g.x, ay = by - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
       if (al > 14) moveGhost(g, (ax / al) * 82 * diffOf(state).speed * gdt, (ay / al) * 82 * diffOf(state).speed * gdt, ctx);
-      if (g.patCycle <= 0 && dist(g.x, g.y, p.x, p.y) < 155) {
+      if (g.patCycle <= 0 && dist(g.x, g.y, p.x, p.y) < 155 * Math.min(1.4, tfPj.rangeMul)) {
         g.patOn = true; g.patT = 4.2;
         if (ui && ui.toast) ui.toast('肩膀一沉——千万别回头！');
         if (ui && ui.sfx) ui.sfx('pre_paijian');
@@ -2852,7 +2939,7 @@ MR.ENGINE = (function () {
       startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
-    if (g.patT <= 0) { g.patOn = false; g.patCycle = (11 + Math.random() * 4) * diffOf(state).tempo; rewardRuleSurvive(state, ctx, ui, '拍肩不回'); }
+    if (g.patT <= 0) { g.patOn = false; g.patCycle = (11 + Math.random() * 4) * diffOf(state).tempo * tfPj.cycleMul; rewardRuleSurvive(state, ctx, ui, '拍肩不回'); }
   }
 
   // ============================================================
@@ -2880,6 +2967,7 @@ MR.ENGINE = (function () {
     g.mode = 'idle';
     if (g.coughCycle === undefined) g.coughCycle = 5 + Math.random() * 3;
     if (!g.coughOn) {
+      if (primaryRuleOff(state)) return;
       g.coughCycle -= dt;
       if (g.coughCycle <= 0 && !suppressed && state.eyeLevel === 0) {
         g.coughOn = true; g.coughT = 2.4;
@@ -2905,7 +2993,7 @@ MR.ENGINE = (function () {
       if (g.mode !== 'pinned' && g.mode !== 'trapped') startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
-    if (g.coughT <= 0) { g.coughOn = false; g.coughCycle = (7 + Math.random() * 4) * diffOf(state).tempo; rewardRuleSurvive(state, ctx, ui, '闻咳屏息'); }
+    if (g.coughT <= 0) { g.coughOn = false; g.coughCycle = (7 + Math.random() * 4) * diffOf(state).tempo * terrorInfo(state).cycleMul; rewardRuleSurvive(state, ctx, ui, '闻咳屏息'); }
   }
 
   // ============================================================
@@ -2932,15 +3020,16 @@ MR.ENGINE = (function () {
     if (candle && dP < 92 && f.inCone) { g.staggerT = 1.0; g.mode = 'idle'; g.watchT = 0; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
     var suppressed = suppressedBy(state, dom);
     g.mode = 'idle';
-    if (suppressed) { g.watchT = 0; return; }
+    if (suppressed || primaryRuleOff(state)) { g.watchT = 0; return; }
+    var tfGh = terrorInfo(state);
     if (f.inCone) {
       g.watchT += dt;
-      // 鬼眼免直视诅咒；肉眼直视鬼画则持续中咒并引来追杀
+      // 鬼眼免直视诅咒；肉眼直视鬼画则持续中咒并引来追杀（随恐怖度加深更易触发）
       if (state.eyeLevel >= 1) { g.watchT = 0; return; }
       state.lastErosionCause = 'guihua_gaze';
-      state.erosion = Math.min(100, state.erosion + 3.6 * diffOf(state).eye * dt);
+      state.erosion = Math.min(100, state.erosion + 3.6 * diffOf(state).eye * tfGh.triggerMul * dt);
       if (guardErosionDeath(state, 'revive', ui, { cause: 'guihua_gaze', killer: 'guihua' })) return;
-      if (g.watchT > 6.5 * diffOf(state).watch && g.hitCool <= 0) startHunt(state, ctx, ui, HUNT_TIME);
+      if (g.watchT > (6.5 * diffOf(state).watch / tfGh.triggerMul) && g.hitCool <= 0) startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
     // 遵守规律（移开视线不直视鬼画）：安全规避！它仅在远处缓缓游移营造压迫，不会贴脸无故追杀强迫拼道具
@@ -3087,6 +3176,92 @@ MR.ENGINE = (function () {
     }
   }
 
+  // ---------- 高难复合附加杀人规律结算（A/S 级厉鬼的额外规律，受时间恐怖递增影响，被柴刀肢解后永久失灵） ----------
+  function subRulesStep(state, dt, ctx, ui) {
+    var list = state.subRules;
+    if (!list || !list.length || state.ended) return;
+    var g = state.ghost, p = ctx.player;
+    if (!g || !p || g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish' || g.mode === 'hunt' || g.mode === 'attack' || g.staggerT > 0) {
+      for (var ci = 0; ci < list.length; ci++) list[ci].warn = false;
+      return;
+    }
+    var dom = domain(state, ctx);
+    if (suppressedBy(state, dom) || candleActive(state) || state.cloakT > 0 || state.hiding) {
+      for (var ci2 = 0; ci2 < list.length; ci2++) { list[ci2].t = Math.max(0, (list[ci2].t || 0) - dt * 2); list[ci2].warn = false; }
+      return;
+    }
+    var tf = terrorInfo(state);
+    var f = facing(state, ctx);
+    var dP = f.d;
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (r.disabled) { r.warn = false; r.t = 0; continue; }
+      r.warn = false;
+      var rad = 320 * Math.min(1.45, tf.rangeMul);
+      if (r.id === 'no_sprint') {
+        if (ctx.sprinting && dP < rad && state.eyeLevel === 0) {
+          r.warn = true; r.t = (r.t || 0) + dt;
+          if (r.t >= 1.1 / tf.triggerMul) {
+            r.t = 0;
+            if (ui && ui.toast) ui.toast('触犯附加规律【禁奔跑】——疾跑脚步声引来了厉鬼追杀！');
+            startHunt(state, ctx, ui, HUNT_TIME);
+            return;
+          }
+        } else r.t = Math.max(0, (r.t || 0) - dt * 1.6);
+      } else if (r.id === 'no_light') {
+        if (ctx.flashOn && f.inCone && dP < rad && state.eyeLevel === 0) {
+          r.warn = true; r.t = (r.t || 0) + dt;
+          if (r.t >= 1.2 / tf.triggerMul) {
+            r.t = 0;
+            if (ui && ui.toast) ui.toast('触犯附加规律【熄灯律】——手电光照射激怒了厉鬼！');
+            startHunt(state, ctx, ui, HUNT_TIME);
+            return;
+          }
+        } else r.t = Math.max(0, (r.t || 0) - dt * 1.6);
+      } else if (r.id === 'no_door') {
+        if (ctx.acted && dP < 300 * Math.min(1.45, tf.rangeMul) && state.eyeLevel === 0) {
+          r.warn = true;
+          if (ui && ui.toast) ui.toast('触犯附加规律【忌动声】——近身操作声响惊动了厉鬼！');
+          startHunt(state, ctx, ui, HUNT_TIME);
+          return;
+        }
+      } else if (r.id === 'no_still') {
+        if (!ctx.moving && dP < 300 * Math.min(1.45, tf.rangeMul) && state.eyeLevel === 0) {
+          r.warn = true; r.t = (r.t || 0) + dt;
+          if (r.t >= 2.8 / tf.triggerMul) {
+            r.t = 0;
+            if (ui && ui.toast) ui.toast('触犯附加规律【莫驻足】——原地停顿过久触发厉鬼追杀！');
+            startHunt(state, ctx, ui, HUNT_TIME);
+            return;
+          }
+        } else r.t = Math.max(0, (r.t || 0) - dt * 2.0);
+      } else if (r.id === 'no_eye_stare') {
+        if (f.inCone && dP < rad && state.eyeLevel === 0) {
+          r.warn = true; r.t = (r.t || 0) + dt;
+          state.lastErosionCause = 'sub_rule_stare';
+          state.erosion = Math.min(100, state.erosion + 4.2 * tf.triggerMul * dt);
+          if (guardErosionDeath(state, 'revive', ui, { cause: 'sub_rule_stare', killer: state.ghostKind })) return;
+          if (r.t >= 2.4 / tf.triggerMul) {
+            r.t = 0;
+            if (ui && ui.toast) ui.toast('触犯附加规律【忌对目】——肉眼直视触发追杀！');
+            startHunt(state, ctx, ui, HUNT_TIME);
+            return;
+          }
+        } else r.t = Math.max(0, (r.t || 0) - dt * 1.8);
+      } else if (r.id === 'no_back') {
+        if (f.behind && dP < 240 * Math.min(1.45, tf.rangeMul) && state.eyeLevel === 0) {
+          r.warn = true; r.t = (r.t || 0) + dt;
+          if (r.t >= 1.6 / tf.triggerMul) {
+            r.t = 0;
+            if (ui && ui.toast) ui.toast('触犯附加规律【忌露背】——背对厉鬼过久引来袭杀！');
+            startHunt(state, ctx, ui, HUNT_TIME);
+            return;
+          }
+        } else r.t = Math.max(0, (r.t || 0) - dt * 1.8);
+      }
+    }
+  }
+
   // ---------- 每帧 ----------
   function tick(state, dt, ctx, ui) {
     if (state.ended) return;
@@ -3098,6 +3273,7 @@ MR.ENGINE = (function () {
     if (state.subGhostCd > 0) state.subGhostCd = Math.max(0, state.subGhostCd - dt);
     if (state.powerBoostT > 0) state.powerBoostT = Math.max(0, state.powerBoostT - dt);
     if (state.darkCoverT > 0) state.darkCoverT = Math.max(0, state.darkCoverT - dt);
+    if (state.primaryRuleDisabledT > 0) state.primaryRuleDisabledT = Math.max(0, state.primaryRuleDisabledT - dt);
     if (state.hiding) {
       state.hideBreath = Math.max(0, (state.hideBreath == null ? 100 : state.hideBreath) - 13 * dt);
       if (state.hideBreath <= 0) {
@@ -3357,7 +3533,7 @@ MR.ENGINE = (function () {
       }
     }
 
-    // 鬼域收拢（时间点按难度：state.escalate）——停时里也停住
+    // 鬼域收拢（时间点按难度：state.escalate）+ 随时间递增的恐怖度阶段（terrorStage 0→4）——停时里也停住
     var stage = 0;
     var escT = state.escalate || ESCALATE;
     if (!eyeStop) {
@@ -3372,6 +3548,13 @@ MR.ENGINE = (function () {
           if (ui && ui.toast) ui.toast(state.diff === 'S' ? '它不装了。' : '它翻脸了。');
           ui.shake(5, 0.55);
         }
+      }
+      var tfNow = terrorInfo(state);
+      if (tfNow.stage > (state.terrorStage || 0)) {
+        state.terrorStage = tfNow.stage;
+        if (ui && ui.sfx) ui.sfx('creak');
+        if (ui && ui.shake) ui.shake(2.6 + tfNow.stage * 0.5, 0.4);
+        if (ui && ui.toast) ui.toast('【恐怖升级 · Lv.' + tfNow.stage + ' ' + tfNow.name + '】时间拖延令厉鬼越发凶戾——杀人规律更易触发、覆盖范围扩大！');
       }
     }
 
@@ -3456,6 +3639,8 @@ MR.ENGINE = (function () {
         ghostLure(state, dt, ctx);
       } else {
         ghostStep(state, dt, ctx, ui);
+        if (state.ended) return;
+        subRulesStep(state, dt, ctx, ui);
         if (state.ended) return;
       }
       // 鬼杀鬼 · 群鬼副本或白鬼烛期间，另一只潜伏厉鬼游荡并可与主厉鬼发生规律对撞死机
@@ -3659,6 +3844,25 @@ MR.ENGINE = (function () {
     }
     g.severed = (g.severed || 0) + 1;
     state.flags.knife = (state.flags.knife || 0) + 1;
+    // 柴刀肢解厉鬼拼图：优先永久斩断一条复合附加杀人规律使其彻底失灵；若附加规律已清空，则重创/永久斩断主杀人规律！
+    var severedRuleMsg = '';
+    var srList = state.subRules || [];
+    var cutSub = null;
+    for (var sri = 0; sri < srList.length; sri++) {
+      if (!srList[sri].disabled) { cutSub = srList[sri]; break; }
+    }
+    if (cutSub) {
+      cutSub.disabled = true;
+      cutSub.t = 0;
+      cutSub.warn = false;
+      severedRuleMsg = '【附加规律「' + cutSub.name + '」已被斩断彻底失灵！】';
+    } else if (g.severed >= 3) {
+      state.primaryRuleSevered = true;
+      severedRuleMsg = '【核心主规律已被彻底肢解失灵！】';
+    } else {
+      state.primaryRuleDisabledT = Math.max(state.primaryRuleDisabledT || 0, 18);
+      severedRuleMsg = '【核心主规律被劈残失灵 18 秒！】';
+    }
     g.staggerT = Math.max(g.staggerT || 0, 4.5);
     if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; g.preWarned = false; }
     state.knifeFxT = 0.62; state.knifeFx = { x: medHit ? medHit.x : g.x, y: medHit ? medHit.y : g.y, cut: g.severed, kind: kind, viaMedium: !!medHit };
@@ -3693,8 +3897,8 @@ MR.ENGINE = (function () {
     if (state.flags.knife >= 2 && !state.understood) { learnGhost(state, ctx, ui); learned = true; }
     if (ui && ui.toast) {
       var msg = medHit
-        ? ('柴刀斩断厉鬼媒介脚印，灵异隔空传导——目标已被肢解（' + g.severed + '/3）！')
-        : ('柴刀斩中媒介（' + g.severed + '/3），目标灵异被肢解削弱。');
+        ? ('柴刀斩断厉鬼媒介脚印，灵异隔空传导——目标已被肢解（' + g.severed + '/3）！' + severedRuleMsg)
+        : ('柴刀斩中媒介（' + g.severed + '/3），目标灵异被肢解削弱。' + severedRuleMsg);
       if (candleAbsorbed >= needFrac - 1e-6) {
         msg += '左手红鬼烛幽火暴涨，瞬烧九成烛身替你硬扛下了全部反噬（自身无伤）！';
       } else if (candleAbsorbed > 0) {
@@ -4159,16 +4363,32 @@ MR.ENGINE = (function () {
     var kind = state.ghostKind, g = state.ghost, p = ctx && ctx.player;
     var need = insightNeedOf(state), ins = state.insight || 0;
     var G = GHOSTS[kind] || {};
+    var tf = terrorInfo(state);
+    var pOff = primaryRuleOff(state);
+    var subOut = (state.subRules || []).map(function (r) {
+      return { id: r.id, name: r.name, short: r.short, disabled: !!r.disabled, warn: !!r.warn };
+    });
+    var subWarn = null;
+    for (var swi = 0; swi < subOut.length; swi++) if (!subOut[swi].disabled && subOut[swi].warn) { subWarn = subOut[swi]; break; }
     var out = {
       understood: !!state.understood,
       insight: ins,
       need: need,
       ghostName: G.name || '未知厉鬼',
       shortRule: SHORT_RULES[kind] || G.rule || '',
+      primaryOff: pOff,
+      primarySevered: !!state.primaryRuleSevered,
+      primaryOffT: Math.ceil(state.primaryRuleDisabledT || 0),
+      subRules: subOut,
+      terror: tf,
       safe: true,
       warn: false,
-      reason: '遵守规律 · 安全'
+      reason: pOff ? (state.primaryRuleSevered ? '主规律已肢解失灵' : ('主规律失灵中（' + Math.ceil(state.primaryRuleDisabledT || 0) + 's）')) : '遵守规律 · 安全'
     };
+    if (subWarn) {
+      out.safe = false; out.warn = true;
+      out.reason = '触犯附加律【' + subWarn.name + '】！';
+    }
     if (!p) return out;
     if (g.mode === 'pinned') { out.reason = '已被棺材钉压制'; return out; }
     if (g.mode === 'trapped') { out.reason = '已被鬼域定身'; return out; }
@@ -4177,6 +4397,7 @@ MR.ENGINE = (function () {
       out.reason = '触发规律 · 正在追杀！';
       return out;
     }
+    if (pOff && !subWarn) return out;
     var f = facing(state, ctx);
     var dP = dist(g.x, g.y, p.x, p.y);
     if (kind === 'ying' || kind === 'guiying') {
@@ -4228,7 +4449,7 @@ MR.ENGINE = (function () {
     TEAR_TIME: TEAR_TIME, TEAR_COST: TEAR_COST, GRADE_S: GRADE_S, GRADE_A: GRADE_A,
     NOTE_ORDER: NOTE_ORDER, NOTES: NOTES, SCENE_NOTES: SCENE_NOTES, noteOf: noteOf, SKIN: SKIN,
     GHOST_KINDS: GHOST_KINDS, GHOSTS: GHOSTS, GHOST_DOMAINS: GHOST_DOMAINS, MANIFESTS: MANIFESTS,
-    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, eyeMoveBonus: eyeMoveBonus, ghostTimeScale: ghostTimeScale, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE, ruleStatus: ruleStatus,
+    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, eyeMoveBonus: eyeMoveBonus, ghostTimeScale: ghostTimeScale, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE, SUB_RULES: SUB_RULES, pickSubRules: pickSubRules, TERROR_TIERS: TERROR_TIERS, terrorInfo: terrorInfo, primaryRuleOff: primaryRuleOff, ruleStatus: ruleStatus,
     RECOVER_ITEMS: RECOVER_ITEMS, ROOTS: RECOVER_ITEMS, learnGhost: learnGhost, gainInsight: gainInsight, insightNeedOf: insightNeedOf, canExtract: canExtract, tryExtract: tryExtract, DEATH_CLUES: DEATH_CLUES, ghostHard: ghostHard, candleWard: candleWard, RELICS: RELICS, TASK_INFO: TASK_INFO, MISSIONS: MISSIONS, GHOST_SIGN: GHOST_SIGN, makeTask: makeTask, makeTasks: makeTasks, TASK_VERSION: TASK_VERSION,
     SCENES: SCENES, SCENE_LIST: SCENE_LIST, sceneOf: sceneOf, pickScene: pickScene, BRIEF_LINES: BRIEF_LINES, pickGhost: pickGhost, MUT_INFO: MUT_INFO, pickMut: pickMut,
     rewardFor: rewardFor, makeEnv: makeEnv, briefFor: briefFor,

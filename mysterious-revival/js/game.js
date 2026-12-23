@@ -1613,10 +1613,17 @@
     else if (id === 'devoured') how = '被它带走了';
     var allSeen = (state.defeatedKinds || []).slice(); if (allSeen.indexOf(state.ghostKind) < 0) allSeen.push(state.ghostKind);
     var namesSeen = allSeen.map(function (kk) { return E.GHOSTS[kk] ? E.GHOSTS[kk].name : '？'; });
+    var subSummary = '';
+    if (state.subRules && state.subRules.length) {
+      subSummary = '复合附加规律：' + state.subRules.map(function (r) { return '【' + r.name + (r.disabled ? '·已柴刀斩断失灵' : '·' + r.short) + '】'; }).join('、') + '<br>';
+    }
+    var tfEnd = E.terrorInfo ? E.terrorInfo(state) : null;
+    var terrorTxt = tfEnd ? ('终局恐怖度：Lv.' + tfEnd.stage + ' ' + tfEnd.name + '（触发灵敏度 ×' + tfEnd.triggerMul.toFixed(2) + '）<br>') : '';
     rw += '<div class="rw-ghost"><b>这东西叫「' + esc(gh.name) + '」</b><span class="rw-note">' + esc(dk) + ' 级事件' + (allSeen.length > 1 ? ' · 共 ' + allSeen.length + ' 只厉鬼' : '') + '</span><br>' +
       (allSeen.length > 1 ? '这一趟撞见的：' + esc(namesSeen.join('、')) + '<br>' : '') +
       (gh.form ? '它的形貌：' + esc(gh.form) + '<br>' : '') +
-      '它的规律：' + esc(gh.rule || '——') + '<br>' +
+      '它的主规律：' + esc(gh.rule || '——') + (state.primaryRuleSevered ? '（已被柴刀彻底肢解失灵）' : '') + '<br>' +
+      subSummary + terrorTxt +
       '这一趟：' + esc(how) + '</div>';
     rw += '<div class="' + (rwInfo.ok ? 'rw-ok' : 'rw-fail') + '">总部评定：' + esc(rwInfo.note) + (rwInfo.ok ? ' · 任务完成' : ' · 任务未完成') + '</div>';
     var got = [];
@@ -1814,24 +1821,37 @@
         setTxt(elChHint, litC ? '按 1 熄灭' : ((cf0 > 0 || resC > 0) ? '按 1 点燃' : '无可用'));
       }
     }
-    // 高清 DOM 杀人规律实时看板（凸显「找到规律即可存活」）
+    // 高清 DOM 杀人规律实时看板（凸显「多条规律 / 柴刀斩断失灵 / 随时间递增恐怖度」）
     if (elRuleHud && E.ruleStatus) {
       var showRH = !!(state && !state.ended);
       elRuleHud.classList.toggle('hidden', !showRH);
       if (showRH) {
         var rs = E.ruleStatus(state, ctxObj);
+        var tfH = (rs && rs.terror) || { stage: 0, name: '初期潜伏' };
+        var tTag = tfH.stage > 0 ? (' · 恐怖Lv.' + tfH.stage + ' ' + tfH.name) : '';
         elRuleHud.classList.toggle('shift-down', !!(state.musicT > 0 || state.eyeLevel >= 6));
         elRuleHud.classList.toggle('is-known', !!(rs && rs.understood));
-        elRuleHud.classList.toggle('is-warn', !!(rs && rs.understood && rs.warn));
+        elRuleHud.classList.toggle('is-warn', !!(rs && (rs.warn || tfH.stage >= 3)));
         if (rs && rs.understood) {
-          setTxt(elRhTag, rs.ghostName);
-          setTxt(elRhRule, rs.shortRule);
+          setTxt(elRhTag, rs.ghostName + tTag);
+          var rParts = [(rs.primaryOff ? '[主律已失灵] ' : '') + rs.shortRule];
+          if (rs.subRules && rs.subRules.length) {
+            for (var sbi = 0; sbi < rs.subRules.length; sbi++) {
+              var sb = rs.subRules[sbi];
+              rParts.push(sb.disabled ? ('✗[' + sb.name + '·已斩断失灵]') : ('+[' + sb.name + '] ' + sb.short));
+            }
+          }
+          setTxt(elRhRule, rParts.join('  |  '));
           setTxt(elRhState, (rs.warn ? '⚠ ' : '✓ ') + rs.reason);
         } else {
           var ins0 = (rs && rs.insight) || 0, need0 = (rs && rs.need) || 2;
-          setTxt(elRhTag, '规律推演 ' + ins0 + '/' + need0);
-          setTxt(elRhRule, '验尸 / 翻笔记 / 观察同伴死法以识破杀人规律');
-          setTxt(elRhState, '尚未明朗');
+          var subCnt = (rs && rs.subRules) ? rs.subRules.length : 0;
+          var cutCnt = (rs && rs.subRules) ? rs.subRules.filter(function (x) { return x.disabled; }).length : 0;
+          setTxt(elRhTag, '规律推演 ' + ins0 + '/' + need0 + tTag);
+          setTxt(elRhRule, subCnt > 0
+            ? ('高危复合多规律厉鬼（含 ' + subCnt + ' 条附加规律' + (cutCnt ? '，已柴刀斩断 ' + cutCnt + ' 条' : '，柴刀可斩断使其失灵') + '）')
+            : '验尸 / 翻笔记 / 观察同伴死法以识破杀人规律');
+          setTxt(elRhState, tfH.stage >= 2 ? ('⚠ 恐怖Lv.' + tfH.stage) : '尚未明朗');
         }
       }
     }
@@ -3045,6 +3065,8 @@
 
     // 引擎
     ctxObj.moving = moving;
+    ctxObj.sprinting = sprinting;
+    ctxObj.flashOn = !!(flashOn && flashPow > 0.05 && flashState !== 'dead');
     ctxObj.acted = acted;
     acted = false;
     E.tick(state, dt, ctxObj, ui);
