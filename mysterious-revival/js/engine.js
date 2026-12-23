@@ -76,17 +76,22 @@ MR.ENGINE = (function () {
   // 棺材钉钉住的时间越短（pin）；它越快、鬼眼越烧人、鬼域收拢越急、追杀越久、一进来就在鬼域里的概率越大
   var DIFF_ORDER = ['C', 'B', 'A', 'S'];
   var DIFFS = {
-    C: { grade: 'C', name: '低危', speed: 0.85, eye: 0.85, escalation: [90, 180, 270], hunt: 0.8,  tempo: 1.25, watch: 1.35, candle: 0.75, suppressLv: 2, seeLv: 1, pin: 1.25, domainChance: 0.15, trapExtra: 0, trapHold: 9,
+    C: { grade: 'C', name: '低危', speed: 0.85, eye: 0.85, escalation: [95, 190, 285], hunt: 0.8,  tempo: 1.25, watch: 1.35, candle: 0.75, suppressLv: 2, seeLv: 1, pin: 1.25, domainChance: 0.15, trapExtra: 0, trapHold: 9,
          desc: '总部定级 C 级。灵异强度偏低，一层鬼眼即可看清真身，鬼烛燃烧慢，二层鬼域即可压制。' },
-    B: { grade: 'B', name: '常规', speed: 1.0,  eye: 1.0,  escalation: [60, 120, 180], hunt: 1.0,  tempo: 1.0,  watch: 1.0,  candle: 1.0,  suppressLv: 2, seeLv: 2, pin: 1.0,  domainChance: 0.3, trapExtra: 0, trapHold: 5,
+    B: { grade: 'B', name: '常规', speed: 1.0,  eye: 1.0,  escalation: [75, 150, 225], hunt: 1.0,  tempo: 1.0,  watch: 1.0,  candle: 1.0,  suppressLv: 2, seeLv: 2, pin: 1.0,  domainChance: 0.3, trapExtra: 0, trapHold: 5,
          desc: '总部定级 B 级。一层鬼眼仅见模糊波动，须二层鬼眼才看清真身，棺材钉可压制约 7 秒。' },
-    A: { grade: 'A', name: '高危', speed: 1.15, eye: 1.15, escalation: [45, 90, 135],  hunt: 1.15, tempo: 0.8,  watch: 0.8,  candle: 1.45, suppressLv: 3, seeLv: 3, pin: 0.75, domainChance: 0.4, trapExtra: 1, trapHold: 3.2, rage: true,
-         desc: '总部定级 A 级。须开至三层鬼眼方能看清真身（或借鬼烛/鬼镜/柴刀媒介），鬼烛消耗极快（×1.45），须柴刀削弱或镇魂符/六层静止才钉得进。' },
-    S: { grade: 'S', name: '重大', speed: 1.3,  eye: 1.3,  escalation: [30, 60, 90],   hunt: 1.3,  tempo: 0.65, watch: 0.65, candle: 2.0,  suppressLv: 3, seeLv: 4, pin: 0.55, domainChance: 0.5, trapExtra: 1, trapHold: 2.2, rage: true, breakPin: true,
-         desc: '总部最高定级 S 级。灵异强度极高，须四层死机鬼眼方能彻底锁定真身（低层仅见扭曲盲区），鬼烛燃烧如浇油（×2.0），钉住后极易挣脱。' }
+    A: { grade: 'A', name: '高危', speed: 1.09, eye: 1.15, escalation: [60, 125, 190], hunt: 1.12, tempo: 0.90, watch: 0.85, candle: 1.35, suppressLv: 3, seeLv: 3, pin: 0.75, domainChance: 0.4, trapExtra: 1, trapHold: 3.2, rage: true,
+         desc: '总部定级 A 级。未识破规律前须三层鬼眼看清真身（识破规律后二层即可洞悉），遵守规律即可零耗材周旋；若欲强行关押则须柴刀/镇魂符/六层静止配合。' },
+    S: { grade: 'S', name: '重大', speed: 1.18, eye: 1.3,  escalation: [50, 105, 165], hunt: 1.24, tempo: 0.82, watch: 0.75, candle: 1.60, suppressLv: 3, seeLv: 4, pin: 0.55, domainChance: 0.5, trapExtra: 1, trapHold: 2.2, rage: true, breakPin: true,
+         desc: '总部最高定级 S 级。未摸清规律前灵异压迫极强（须四层鬼眼看清真身）；一旦看透杀人规律即可凭规避铁律低耗材存活，唯有强行关押才须拼重器与高层鬼域。' }
   };
   function diffOf(state) { return DIFFS[state.diff] || DIFFS.B; }
-  function eyeSeeNeed(state) { return (diffOf(state || {}).seeLv) || 1; }
+  function eyeSeeNeed(state) {
+    var lv = (diffOf(state || {}).seeLv) || 1;
+    // 看透杀人规律后，不再强迫高难副本全程烧 3~4 层鬼眼找鬼：二层即可锁定真身轮廓
+    if (state && state.understood) return Math.min(lv, 2);
+    return lv;
+  }
   // 鬼眼睁到第几层，每秒侵蚀就按那一层扣（越深越快：一档 3.6 → 八档 44，再乘难度系数；已死机减半）
   // 还原原著：鬼眼上限越高（5~8 层），压制低层鬼眼越游刃有余（例如八层驭鬼者开一/二层几乎无负担），高层 6~8 层仍保持重压。
   function eyeDrain(state, lv) {
@@ -1367,10 +1372,10 @@ MR.ENGINE = (function () {
     return h * Math.max(0.4, 1 - 0.2 * k);
   }
 
-  // A / S 级「翻脸」：鬼域收拢到一半之后它更快（A ×1.2 / S ×1.3）
+  // A / S 级「翻脸」：鬼域收拢到一半之后加速（克制幅度，避免数值碾压覆盖规律博弈）
   function rageMul(state) {
     if (!(state.flags && state.flags.rageOn)) return 1;
-    return state.diff === 'S' ? 1.3 : 1.2;
+    return state.diff === 'S' ? 1.16 : 1.10;
   }
 
   // ---------- 追杀：规则被触发后，它会真的朝你扑过来 ----------
@@ -1419,12 +1424,30 @@ MR.ENGINE = (function () {
       ui.sfx('ward'); ui.flash('gold');
       return;
     }
-    if (kind === 'ku') { g.cryOn = false; g.cryR = 0; }
+    if (kind === 'ku') {
+      g.cryOn = false; g.cryR = 0;
+      if (dP > 260) {
+        g.huntLoseT += dt;
+        if (g.huntLoseT > 1.35) { endHunt(state, ctx, ui); return; }
+      } else g.huntLoseT = 0;
+    }
     if (kind === 'guicha' && hasCompanion(state, ctx)) { endHunt(state, ctx, ui); return; }
     if (kind === 'kesou') {
       if (!ctx.moving && !ctx.acted) {
         g.huntLoseT += dt;
-        if (g.huntLoseT > 1.6) { endHunt(state, ctx, ui); return; }
+        if (g.huntLoseT > 1.4) { endHunt(state, ctx, ui); return; }
+      } else g.huntLoseT = 0;
+    }
+    if (kind === 'guihua') {
+      if (state.eyeLevel >= 1 || !facing(state, ctx).inCone) {
+        g.huntLoseT += dt;
+        if (g.huntLoseT > 1.35) { endHunt(state, ctx, ui); return; }
+      } else g.huntLoseT = 0;
+    }
+    if (kind === 'paijian') {
+      if (!facing(state, ctx).inCone) {
+        g.huntLoseT += dt;
+        if (g.huntLoseT > 1.55) { endHunt(state, ctx, ui); return; }
       } else g.huntLoseT = 0;
     }
     var suppressed = suppressedBy(state, dom);
@@ -1645,7 +1668,7 @@ MR.ENGINE = (function () {
         if (npc._t > 0.5) { killNpc(state, ctx, ui, npc); return; }
       } else if (kind === 'guicha') {
         if (!calm && d < 80) npc._t += dt; else decayNpcT(npc, dt);
-        if (npc._t > 0.9) { killNpc(state, ctx, ui, npc); return; }
+        if (npc._t > 2.6) { killNpc(state, ctx, ui, npc); return; }
       } else if (kind === 'jiaoming') {
         if (!calm && g.callOn && d < 220) npc._t += dt; else decayNpcT(npc, dt);
         if (npc._t > 0.8) { killNpc(state, ctx, ui, npc); return; }
@@ -1797,7 +1820,7 @@ MR.ENGINE = (function () {
     }
     if (g.hitCool > 0) g.hitCool -= dt;
     var candle = candleActive(state);
-    if (candle && dP < CANDLE_R + 10 && g.mode !== 'attack') {
+    if (candle && dP < 92 && (g.cryOn || g.mode === 'attack')) {
       g.staggerT = 1.0; g.mode = 'idle'; g.cryOn = false; g.cryR = 0; g.cryT = 0;
       candleWard(state, g, ui);
       ui.sfx('ward'); ui.flash('gold');
@@ -1829,7 +1852,7 @@ MR.ENGINE = (function () {
     } else {
       g.exposed = Math.max(0, g.exposed - dt * 2);
     }
-    if (g.hitCool <= 0 && dP < 50 && !candle) { startHunt(state, ctx, ui, HUNT_TIME); return; }
+    // 遵守规律（不哭或待在哭声圈外）时，哭坟鬼绝不无故贴脸追杀
 
     // 停哭的时候慢慢挪一点
     if (g.mode !== 'pinned' && g.mode !== 'trapped' && g.mode !== 'vanish') g.mode = 'idle';
@@ -1867,7 +1890,7 @@ MR.ENGINE = (function () {
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
-    if (candle && dP < CANDLE_R + 10) {
+    if (candle && dP < 92) {
       g.staggerT = 1.0; g.mode = 'idle'; g.ropes = [];
       candleWard(state, g, ui);
       ui.sfx('ward'); ui.flash('gold');
@@ -1879,10 +1902,11 @@ MR.ENGINE = (function () {
     g.ropeT -= gdt;
     if (g.ropeT <= 0 && g.ropes.length < 7) {
       g.ropeT = 1.7 / (1 + 0.15 * state.escal);
+      var rmx = worldMaxX(), rmy = worldMaxY();
       for (var tries = 0; tries < 6; tries++) {
         var ang = Math.random() * Math.PI * 2, rd = 60 + Math.random() * 190;
         var rx = g.x + Math.cos(ang) * rd, ry = g.y + Math.sin(ang) * rd;
-        if (rx < 30 || ry < 30 || rx > 2018 || ry > 1122) continue;
+        if (rx < 30 || ry < 30 || rx > rmx || ry > rmy) continue;
         if (ctx.blocked(rx, ry, 14)) continue;
         if (candle && dist(rx, ry, p.x, p.y) < CANDLE_R + 24) continue;
         if (dist(rx, ry, p.x, p.y) < 50) continue;
@@ -1905,8 +1929,7 @@ MR.ENGINE = (function () {
       keep.push(rp);
     }
     g.ropes = keep;
-
-    if (g.hitCool <= 0 && dP < 48 && !candle) { startHunt(state, ctx, ui, HUNT_TIME); return; }
+    // 遵守规律（绕开绳套）时，鬼绳本体不无故贴脸追杀
 
     g.mode = 'idle';
     if (g.calmT > 0) { g.calmT -= dt; return; }
@@ -2058,11 +2081,12 @@ MR.ENGINE = (function () {
     }
     var f = facing(state, ctx);
     if (f.inCone) {
-      // 被肉眼盯着：它朝你过来，越看越快
+      // 被肉眼盯着：它朝你过来，越看越快（贴近到 24px 时停在面前不再穿背）
       g.watchT += dt;
       var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
       var jf = JING_FAST * diffOf(state).speed * rageMul(state);
-      moveGhost(g, (dx / dl) * jf * gdt, (dy / dl) * jf * gdt, ctx);
+      var stepJ = Math.min(Math.max(0, dl - 24), jf * gdt);
+      if (stepJ > 0) moveGhost(g, (dx / dl) * stepJ, (dy / dl) * stepJ, ctx);
       if (g.watchT > JING_WATCH_LIMIT * diffOf(state).watch && g.hitCool <= 0 && !candle) {
         startHunt(state, ctx, ui, HUNT_JING_T);
         return;
@@ -2070,14 +2094,11 @@ MR.ENGINE = (function () {
     } else {
       g.watchT = Math.max(0, g.watchT - dt * 1.4);
       if (g.calmT > 0) { g.calmT -= dt; return; }
-      // 没被看：慢慢挪（往玩家方向，但很慢）
-      var ax2 = p.x - g.x, ay2 = p.y - g.y, al = Math.sqrt(ax2 * ax2 + ay2 * ay2) || 1;
-      var jsp = JING_SLOW * (1 + 0.12 * state.escal) * diffOf(state).speed * rageMul(state);
-      moveGhost(g, (ax2 / al) * jsp * gdt, (ay2 / al) * jsp * gdt, ctx);
-      dP = dist(g.x, g.y, p.x, p.y);
-      if (g.hitCool <= 0 && dP < 42 && !candle) {
-        startHunt(state, ctx, ui, HUNT_JING_T);
-        return;
+      // 没被看：只在较远处慢慢挪近营造压迫感，但只要你不看它，它绝不会越过安全线无故追杀
+      if (dP > 90) {
+        var ax2 = p.x - g.x, ay2 = p.y - g.y, al = Math.sqrt(ax2 * ax2 + ay2 * ay2) || 1;
+        var jsp = JING_SLOW * (1 + 0.1 * state.escal) * diffOf(state).speed * rageMul(state);
+        moveGhost(g, (ax2 / al) * jsp * gdt, (ay2 / al) * jsp * gdt, ctx);
       }
     }
   }
@@ -2123,13 +2144,13 @@ MR.ENGINE = (function () {
   }
 
   // ============================================================
-  // 鬼差：落单必死——身边没有活人跟着的时候它才动手
+  // 鬼差：落单必死——身边没有活人同行的时候它才动手（按 E 让任一活人跟随并在 340px 内即免死）
   // ============================================================
   function hasCompanion(state, ctx) {
     var p = ctx.player, list = ctx.npcs || [];
     for (var i = 0; i < list.length; i++) {
       var nn = list[i];
-      if (nn && !nn.dead && nn.follow && dist(nn.x, nn.y, p.x, p.y) < 260) return true;
+      if (nn && !nn.dead && nn.follow && dist(nn.x, nn.y, p.x, p.y) < 340) return true;
     }
     return false;
   }
@@ -2164,12 +2185,12 @@ MR.ENGINE = (function () {
       if (fl > 320) moveGhost(g, (fx / fl) * 60 * gdt, (fy / fl) * 60 * gdt, ctx);
       return;
     }
-    // 落单：它真的会过来
+    // 落单：它真的会过来（速度克制，给玩家寻找并靠近幸存者破局的空间）
     var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
-    var sp = 136 * (1 + 0.1 * state.escal) * diffOf(state).speed * rageMul(state);
+    var sp = 114 * (1 + 0.08 * state.escal) * diffOf(state).speed * rageMul(state);
     moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
     dP = dist(g.x, g.y, p.x, p.y);
-    if (g.hitCool <= 0 && dP < 54 && !candle) { startHunt(state, ctx, ui, HUNT_TIME); return; }
+    if (g.hitCool <= 0 && dP < 52 && !candle) { startHunt(state, ctx, ui, HUNT_TIME); return; }
   }
 
   // ============================================================
@@ -2192,19 +2213,27 @@ MR.ENGINE = (function () {
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
-    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; g.callOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    if (candle && dP < 90 && g.callOn) { g.staggerT = 1.0; g.mode = 'idle'; g.callOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
     var suppressed = suppressedBy(state, dom);
     g.mode = 'idle';
-    if (g.callCycle === undefined) g.callCycle = 5 + Math.random() * 3;
+    if (g.callCycle === undefined) g.callCycle = 5.5 + Math.random() * 3;
     if (!g.callOn) {
       g.callCycle -= dt;
       if (g.callCycle <= 0 && !suppressed && state.eyeLevel === 0) {
         g.callOn = true; g.callT = 3.4;
-        if (ui && ui.toast) ui.toast('有人在叫你的名字……');
+        if (ui && ui.toast) ui.toast('有人在叫你的名字……（切勿按 E 或使用道具应声）');
         if (ui && ui.sfx) ui.sfx('pre_jiaoming');
       } else {
-        var ax = p.x - g.x, ay = p.y - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
-        moveGhost(g, (ax / al) * 34 * diffOf(state).speed * gdt, (ay / al) * 34 * diffOf(state).speed * gdt, ctx);
+        // 平时在各房间漫游，不无脑贴脸粘着玩家
+        var jcs = ctx.mannequins || [];
+        if (!g.tx && !g.ty) { g.tx = g.x; g.ty = g.y; }
+        g.wanderT = (g.wanderT || 0) + gdt;
+        if (dist(g.x, g.y, g.tx, g.ty) < 22 || g.wanderT > 7) {
+          if (jcs.length) { var jpk = jcs[Math.floor(Math.random() * jcs.length)]; g.tx = jpk.x; g.ty = jpk.y; }
+          g.wanderT = 0;
+        }
+        var ax = g.tx - g.x, ay = g.ty - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
+        moveGhost(g, (ax / al) * 32 * diffOf(state).speed * gdt, (ay / al) * 32 * diffOf(state).speed * gdt, ctx);
       }
       return;
     }
@@ -2242,21 +2271,21 @@ MR.ENGINE = (function () {
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
-    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; g.patOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    if (candle && dP < 90 && g.patOn) { g.staggerT = 1.0; g.mode = 'idle'; g.patOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
     var suppressed = suppressedBy(state, dom);
     g.mode = 'idle';
     if (suppressed || state.eyeLevel >= 1) { g.patOn = false; return; }   // 鬼眼开着：它拍不上
-    if (g.patCycle === undefined) g.patCycle = 6 + Math.random() * 3;
+    if (g.patCycle === undefined) g.patCycle = 7 + Math.random() * 3;
     var f = facing(state, ctx);
     if (!g.patOn) {
       g.patCycle -= dt;
       // 平时它总往你背后那个点挪
-      var bx = p.x - Math.cos(state.aim) * 70, by = p.y - Math.sin(state.aim) * 70;
+      var bx = p.x - Math.cos(state.aim) * 78, by = p.y - Math.sin(state.aim) * 78;
       var ax = bx - g.x, ay = by - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
-      if (al > 12) moveGhost(g, (ax / al) * 88 * diffOf(state).speed * gdt, (ay / al) * 88 * diffOf(state).speed * gdt, ctx);
-      if (g.patCycle <= 0 && dist(g.x, g.y, p.x, p.y) < 150) {
-        g.patOn = true; g.patT = 4.5;
-        if (ui && ui.toast) ui.toast('肩膀一沉——');
+      if (al > 14) moveGhost(g, (ax / al) * 82 * diffOf(state).speed * gdt, (ay / al) * 82 * diffOf(state).speed * gdt, ctx);
+      if (g.patCycle <= 0 && dist(g.x, g.y, p.x, p.y) < 155) {
+        g.patOn = true; g.patT = 4.2;
+        if (ui && ui.toast) ui.toast('肩膀一沉——千万别回头！');
         if (ui && ui.sfx) ui.sfx('pre_paijian');
         if (ui && ui.shake) ui.shake(2, 0.2);
       }
@@ -2264,7 +2293,7 @@ MR.ENGINE = (function () {
     }
     g.patT -= dt;
     if (f.inCone && dist(g.x, g.y, p.x, p.y) < 320) {   // 回头了
-      g.patOn = false; g.patCycle = (9 + Math.random() * 4) * diffOf(state).tempo;
+      g.patOn = false; g.patCycle = (11 + Math.random() * 4) * diffOf(state).tempo;
       var pdmg = 32;
       if (state.items && state.items.porcelain > 0) { state.items.porcelain--; pdmg *= 0.35; if (ui && ui.sfx) ui.sfx('item_porcelain'); if (ui && ui.toast) ui.toast('怀中鬼瓷咔嚓裂开，替你分担了大部分伤害。'); }
       state.hp = (state.hp === undefined ? 100 : state.hp) - pdmg;
@@ -2277,7 +2306,7 @@ MR.ENGINE = (function () {
       startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
-    if (g.patT <= 0) { g.patOn = false; g.patCycle = (9 + Math.random() * 4) * diffOf(state).tempo; }
+    if (g.patT <= 0) { g.patOn = false; g.patCycle = (11 + Math.random() * 4) * diffOf(state).tempo; }
   }
 
   // ============================================================
@@ -2300,19 +2329,26 @@ MR.ENGINE = (function () {
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
-    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; g.coughOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    if (candle && dP < 90 && g.coughOn) { g.staggerT = 1.0; g.mode = 'idle'; g.coughOn = false; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
     var suppressed = suppressedBy(state, dom);
     g.mode = 'idle';
-    if (g.coughCycle === undefined) g.coughCycle = 4 + Math.random() * 3;
+    if (g.coughCycle === undefined) g.coughCycle = 5 + Math.random() * 3;
     if (!g.coughOn) {
       g.coughCycle -= dt;
       if (g.coughCycle <= 0 && !suppressed && state.eyeLevel === 0) {
         g.coughOn = true; g.coughT = 2.4;
-        if (ui && ui.toast) ui.toast('屋里有人咳嗽了两声。');
+        if (ui && ui.toast) ui.toast('屋里有人咳嗽了两声……（立刻静止别动！）');
         if (ui && ui.sfx) ui.sfx('pre_kesou');
       } else {
-        var ax = p.x - g.x, ay = p.y - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
-        moveGhost(g, (ax / al) * 30 * diffOf(state).speed * gdt, (ay / al) * 30 * diffOf(state).speed * gdt, ctx);
+        var kcs = ctx.mannequins || [];
+        if (!g.tx && !g.ty) { g.tx = g.x; g.ty = g.y; }
+        g.wanderT = (g.wanderT || 0) + gdt;
+        if (dist(g.x, g.y, g.tx, g.ty) < 22 || g.wanderT > 7) {
+          if (kcs.length) { var kpk = kcs[Math.floor(Math.random() * kcs.length)]; g.tx = kpk.x; g.ty = kpk.y; }
+          g.wanderT = 0;
+        }
+        var ax = g.tx - g.x, ay = g.ty - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
+        moveGhost(g, (ax / al) * 28 * diffOf(state).speed * gdt, (ay / al) * 28 * diffOf(state).speed * gdt, ctx);
       }
       return;
     }
@@ -2346,26 +2382,27 @@ MR.ENGINE = (function () {
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
-    if (candle && dP < CANDLE_R + 10) { g.staggerT = 1.0; g.mode = 'idle'; g.watchT = 0; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
+    var f = facing(state, ctx);
+    if (candle && dP < 92 && f.inCone) { g.staggerT = 1.0; g.mode = 'idle'; g.watchT = 0; candleWard(state, g, ui); ui.sfx('ward'); ui.flash('gold'); return; }
     var suppressed = suppressedBy(state, dom);
     g.mode = 'idle';
     if (suppressed) { g.watchT = 0; return; }
-    var f = facing(state, ctx);
     if (f.inCone) {
       g.watchT += dt;
-      // 鬼眼只免直视诅咒，不会把它定住；开着眼却背对它，它照样逼近。
+      // 鬼眼免直视诅咒；肉眼直视鬼画则持续中咒并引来追杀
       if (state.eyeLevel >= 1) { g.watchT = 0; return; }
       state.erosion = Math.min(100, state.erosion + 3.6 * diffOf(state).eye * dt);
       if (guardErosionDeath(state, 'revive', ui, {})) return;
       if (g.watchT > 6.5 * diffOf(state).watch && g.hitCool <= 0) startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
+    // 遵守规律（移开视线不直视鬼画）：安全规避！它仅在远处缓缓游移营造压迫，不会贴脸无故追杀强迫拼道具
     g.watchT = Math.max(0, g.watchT - dt * 1.5);
-    var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
-    var sp = 96 * (1 + 0.12 * state.escal) * diffOf(state).speed * rageMul(state);
-    moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
-    dP = dist(g.x, g.y, p.x, p.y);
-    if (g.hitCool <= 0 && dP < 46 && !candle) startHunt(state, ctx, ui, HUNT_TIME);
+    if (dP > 95) {
+      var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+      var sp = 62 * (1 + 0.08 * state.escal) * diffOf(state).speed * rageMul(state);
+      moveGhost(g, (dx / dl) * sp * gdt, (dy / dl) * sp * gdt, ctx);
+    }
   }
 
   // 钉住 / 定身 的通用前置（哭坟鬼、鬼绳、敲门鬼、镜鬼 + 新鬼共用）：返回 true 表示这一帧已被占用
@@ -3009,7 +3046,7 @@ MR.ENGINE = (function () {
     var p = ctx.player, g = state.ghost;
     var f = facing(state, ctx);
     var kind = state.ghostKind;
-    if (slot !== 11 && state.knifeEquipped) state.knifeEquipped = false;
+    if (slot !== 1 && slot !== 11 && state.knifeEquipped) state.knifeEquipped = false;
 
     if (slot === 1) { // 红鬼烛：点着 / 按一下吹灭（没烧完还能再点） / 烧完了自动换下一根
       if (state.candleOn) {          // 熄灭：把火吹灭，剩下的烛身留着
@@ -3389,6 +3426,79 @@ MR.ENGINE = (function () {
     }
   }
 
+  // 实时杀人规律看板状态（供 HUD 清晰展示「规律已明 / 规避中安全 / 触发警告」）
+  var SHORT_RULES = {
+    ying: '切忌背对它 · 保持面向即可令其停滞',
+    ku: '远离哭声扩散雾圈 · 停哭时安全通过',
+    sheng: '绕开地面悬吊绳套 · 不踩绳即安全',
+    qiao: '敲门声响立刻静止 · 绝不动弹或交互',
+    jing: '切勿肉眼直视 · 移开视线或开鬼眼即安全',
+    guiying: '正面盯住它 · 切忌背对（开鬼眼亦定身）',
+    guicha: '绝不落单 · 按 E 带上任一活人同行即免死',
+    jiaoming: '听见唤名切勿按 E 或使用道具应声',
+    paijian: '肩膀一沉切勿回头 · 径直向前走开',
+    kesou: '听见咳嗽声立刻停步 · 切勿移动或操作',
+    guihua: '绝不肉眼直视画作 · 移开视线或开鬼眼即安全'
+  };
+  function ruleStatus(state, ctx) {
+    if (!state || !state.ghost) return null;
+    var kind = state.ghostKind, g = state.ghost, p = ctx && ctx.player;
+    var need = insightNeedOf(state), ins = state.insight || 0;
+    var G = GHOSTS[kind] || {};
+    var out = {
+      understood: !!state.understood,
+      insight: ins,
+      need: need,
+      ghostName: G.name || '未知厉鬼',
+      shortRule: SHORT_RULES[kind] || G.rule || '',
+      safe: true,
+      warn: false,
+      reason: '遵守规律 · 安全'
+    };
+    if (!p) return out;
+    if (g.mode === 'pinned') { out.reason = '已被棺材钉压制'; return out; }
+    if (g.mode === 'trapped') { out.reason = '已被鬼域定身'; return out; }
+    if (g.mode === 'hunt' || g.mode === 'attack') {
+      out.safe = false; out.warn = true;
+      out.reason = '触发规律 · 正在追杀！';
+      return out;
+    }
+    var f = facing(state, ctx);
+    var dP = dist(g.x, g.y, p.x, p.y);
+    if (kind === 'ying' || kind === 'guiying') {
+      if (f.behind && dP < 260 && state.eyeLevel === 0) { out.safe = false; out.warn = true; out.reason = '背后露空！速转身正视'; }
+      else out.reason = f.inCone ? '正面盯住 · 安全' : '保持警觉 · 莫留后背';
+    } else if (kind === 'ku') {
+      if (g.cryOn && dP < g.cryR) { out.safe = false; out.warn = true; out.reason = '身处哭声圈内！速撤离'; }
+      else out.reason = g.cryOn ? '在哭声圈外 · 安全' : '停哭间隙 · 安全';
+    } else if (kind === 'sheng') {
+      var nearR = false;
+      for (var ri = 0; ri < (g.ropes || []).length; ri++) if (dist(g.ropes[ri].x, g.ropes[ri].y, p.x, p.y) < g.ropes[ri].r + 22) { nearR = true; break; }
+      if (nearR) { out.safe = false; out.warn = true; out.reason = '脚下临近绳套！绕行'; }
+      else out.reason = '避开绳套 · 安全';
+    } else if (kind === 'qiao') {
+      if (g.knockOn) { out.safe = false; out.warn = true; out.reason = '正在敲门！立刻站定勿动'; }
+      else out.reason = '未敲门 · 可安全行动';
+    } else if (kind === 'jing' || kind === 'guihua') {
+      if (f.inCone && state.eyeLevel === 0) { out.safe = false; out.warn = true; out.reason = '正在肉眼直视！移开视线或开鬼眼'; }
+      else out.reason = state.eyeLevel >= 1 ? '鬼眼护目 · 安全' : '避开视线 · 安全';
+    } else if (kind === 'guicha') {
+      var comp = hasCompanion(state, ctx);
+      if (!comp && state.eyeLevel === 0) { out.safe = false; out.warn = true; out.reason = '当前落单！速寻找附近活人结伴'; }
+      else out.reason = comp ? '有活人同行 · 铁律免死' : '鬼眼遮蔽 · 安全';
+    } else if (kind === 'jiaoming') {
+      if (g.callOn) { out.safe = false; out.warn = true; out.reason = '正在唤名！切勿按 E 或用道具'; }
+      else out.reason = '未唤名 · 可安全行动';
+    } else if (kind === 'paijian') {
+      if (g.patOn) { out.safe = false; out.warn = true; out.reason = '肩膀被拍！绝对不要回头'; }
+      else out.reason = '未触发拍肩 · 安全';
+    } else if (kind === 'kesou') {
+      if (g.coughOn) { out.safe = false; out.warn = true; out.reason = '咳嗽声响！立刻静止勿动'; }
+      else out.reason = '未咳嗽 · 可安全行动';
+    }
+    return out;
+  }
+
   function countNotes(state) {
     var n = 0;
     for (var k in state.notes) if (state.notes[k]) n++;
@@ -3404,7 +3514,7 @@ MR.ENGINE = (function () {
     TEAR_TIME: TEAR_TIME, TEAR_COST: TEAR_COST, GRADE_S: GRADE_S, GRADE_A: GRADE_A,
     NOTE_ORDER: NOTE_ORDER, NOTES: NOTES, SCENE_NOTES: SCENE_NOTES, noteOf: noteOf, SKIN: SKIN,
     GHOST_KINDS: GHOST_KINDS, GHOSTS: GHOSTS, GHOST_DOMAINS: GHOST_DOMAINS, MANIFESTS: MANIFESTS,
-    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, ghostTimeScale: ghostTimeScale, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE,
+    DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, ghostTimeScale: ghostTimeScale, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE, ruleStatus: ruleStatus,
     RECOVER_ITEMS: RECOVER_ITEMS, ROOTS: RECOVER_ITEMS, learnGhost: learnGhost, gainInsight: gainInsight, insightNeedOf: insightNeedOf, canExtract: canExtract, tryExtract: tryExtract, DEATH_CLUES: DEATH_CLUES, ghostHard: ghostHard, candleWard: candleWard, RELICS: RELICS, TASK_INFO: TASK_INFO, MISSIONS: MISSIONS, GHOST_SIGN: GHOST_SIGN, makeTask: makeTask, makeTasks: makeTasks, TASK_VERSION: TASK_VERSION,
     SCENES: SCENES, SCENE_LIST: SCENE_LIST, sceneOf: sceneOf, pickScene: pickScene, BRIEF_LINES: BRIEF_LINES, pickGhost: pickGhost, MUT_INFO: MUT_INFO, pickMut: pickMut,
     rewardFor: rewardFor, makeEnv: makeEnv, briefFor: briefFor,

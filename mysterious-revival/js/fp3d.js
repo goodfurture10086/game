@@ -2055,66 +2055,7 @@ MR.FP3D = (function () {
       vctx.fillStyle = hpg; vctx.fillRect(0, 0, w, h);
       vctx.restore();
     }
-    // 红鬼烛实体等长竖式进度条（点燃或选中红鬼烛时在左下显眼呈现，红蜡柱高度与左手 3D 蜡烛 1:1 严格同步）
-    if (st && !st.ended && (candle || (v.itemSel === 1 && ((st.candleFuel || 0) > 0 || (st.items && st.items.candle > 0))))) {
-      var cf0 = Math.max(0, Math.min(1, st.candleFuel || 0));
-      var resC = (st.items && st.items.candle) || 0;
-      var cx0 = 26, cBaseY = h - 68, cW = 16, cH = 126;
-      var fillH = Math.max(cf0 > 0 ? 4 : 0, Math.round(cH * cf0));
-      var topY = cBaseY - fillH;
-      var hot = candle ? candleHot : 0;
-      vctx.save();
-      // 外壳底槽 + 刻度线（100% / 50% / 25%）
-      vctx.fillStyle = 'rgba(10,12,11,0.78)';
-      vctx.fillRect(cx0 - 6, cBaseY - cH - 22, cW + 78, cH + 46);
-      vctx.strokeStyle = hot > 0.25 ? 'rgba(98,255,166,0.82)' : 'rgba(214,174,104,0.42)';
-      vctx.lineWidth = 1;
-      vctx.strokeRect(cx0 - 6, cBaseY - cH - 22, cW + 78, cH + 46);
-      vctx.fillStyle = 'rgba(22,16,16,0.92)';
-      vctx.fillRect(cx0, cBaseY - cH, cW, cH);
-      // 刻度线
-      vctx.fillStyle = 'rgba(214,174,104,0.35)';
-      vctx.fillRect(cx0 + cW + 1, cBaseY - Math.round(cH * 0.5), 5, 1);
-      vctx.fillRect(cx0 + cW + 1, cBaseY - Math.round(cH * 0.25), 5, 1);
-      vctx.fillRect(cx0 + cW + 1, cBaseY - Math.round(cH * 0.75), 5, 1);
-      // 红蜡柱（与 3D 左手蜡烛等比例缩短）
-      if (fillH > 0) {
-        var wg = vctx.createLinearGradient(cx0, topY, cx0 + cW, topY);
-        wg.addColorStop(0, '#781414');
-        wg.addColorStop(0.45, '#cc2824');
-        wg.addColorStop(1, '#580d0e');
-        vctx.fillStyle = wg;
-        vctx.fillRect(cx0 + 1, topY, cW - 2, fillH);
-        // 顶部熔蜡亮面
-        vctx.fillStyle = 'rgba(255,140,120,0.42)';
-        vctx.fillRect(cx0 + 1, topY, cW - 2, 2);
-      }
-      // 顶端阴绿鬼火（随鬼靠近暴涨跳动）
-      if (candle && cf0 > 0) {
-        var flS = 1 + hot * 0.95 + 0.16 * Math.sin(v.time * (18 + hot * 24));
-        var flX = cx0 + cW / 2 + Math.sin(v.time * (14 + hot * 18)) * (1.2 + hot * 2.5);
-        var flR = 8 * flS;
-        var fg = vctx.createRadialGradient(flX, topY - 6 * flS, 1, flX, topY - 7 * flS, flR * 1.9);
-        fg.addColorStop(0, 'rgba(235,255,244,0.98)');
-        fg.addColorStop(0.35, 'rgba(84,255,156,0.88)');
-        fg.addColorStop(1, 'rgba(20,180,92,0)');
-        vctx.fillStyle = fg;
-        vctx.beginPath(); vctx.ellipse(flX, topY - 8 * flS, flR * 0.85, flR * 1.45, 0, 0, Math.PI * 2); vctx.fill();
-      }
-      // 右侧文字读数：清晰百分比 + 备用支数 + 剧烈燃烧预警
-      vctx.font = 'bold 13px "Songti SC","SimSun",serif'; vctx.textAlign = 'left';
-      vctx.fillStyle = candle ? (hot > 0.25 ? '#98ffc4' : '#f2e4c2') : '#b8ad94';
-      vctx.fillText('红鬼烛', cx0 + cW + 10, cBaseY - cH + 14);
-      vctx.font = 'bold 16px Georgia, serif';
-      vctx.fillStyle = cf0 <= 0.22 ? '#ff7c72' : (candle ? '#a4ffd0' : '#dfd2b2');
-      vctx.fillText(Math.round(cf0 * 100) + '%', cx0 + cW + 10, cBaseY - cH + 38);
-      vctx.font = '11px "Songti SC","SimSun",serif';
-      vctx.fillStyle = 'rgba(218,204,174,0.82)';
-      vctx.fillText(candle ? (hot > 0.28 ? '▲ 剧烈燃烧!' : '● 燃烧护身') : '○ 未点燃', cx0 + cW + 10, cBaseY - cH + 62);
-      vctx.fillStyle = 'rgba(186,174,148,0.78)';
-      vctx.fillText('备用 ×' + resC, cx0 + cW + 10, cBaseY - 8);
-      vctx.restore();
-    }
+    // （红鬼烛竖向进度条已迁移至高清 DOM+SVG 组件 #candle-hud，彻底告别 960×540 画布缩放模糊）
     // 六~八层静止鬼域实时倒计时 / 重启快捷提示条（让玩家清晰掌握剩余暂停时间）
     if (st && st.eyeLevel >= 6 && !st.ended) {
       var stBroke = !!(st.flags && st.flags.staticBroke);

@@ -938,8 +938,8 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   const a1 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'C'); calm(a1); E.setEyeHold(a1, true, ui); run(a1, ui, ctx, 0.5);
   const a2 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'S'); calm(a2); E.setEyeHold(a2, true, ui); run(a2, ui, ctx, 0.5);
   ok('C 级鬼眼更省、S 级更烧（一重 0.5 秒）', Math.abs((a1.erosion - 12) - 0.5 * 3.6 * E.DIFFS.C.eye) < 0.06 && Math.abs((a2.erosion - 12) - 0.5 * 3.6 * E.DIFFS.S.eye) < 0.06, (a1.erosion - 12).toFixed(2) + ' / ' + (a2.erosion - 12).toFixed(2));
-  const a3 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'S'); calm(a3); run(a3, ui, ctx, 31);
-  ok('S 级 31 秒：鬼域已经收拢（escal 1）', a3.escal === 1, a3.escal);
+  const a3 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'S'); calm(a3); run(a3, ui, ctx, 51);
+  ok('S 级 51 秒：鬼域才进入第一阶段收拢（给足调查规律时间）', a3.escal === 1, a3.escal);
   const a4 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'C'); calm(a4); run(a4, ui, ctx, 31);
   ok('C 级 31 秒：还没开始收拢（escal 0）', a4.escal === 0, a4.escal);
   // 鬼域：有大有小、有的没有
@@ -1068,8 +1068,8 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   // 鬼越强：蜡烛烧得越快
   const cRate = (dg) => { const q = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, dg); q.candleOn = true; q.candleFuel = 1; q.ghost.x = 300; q.ghost.y = 300; q.ghost.mode = 'pinned'; q.ghost.pinT = 9999; return E.candleRate(q, ctx); };
   const rC = cRate('C'), rB = cRate('B'), rA = cRate('A'), rS = cRate('S');
-  ok('鬼越强，烛烧得越快（C < B < A < S；S 是 C 的 2.5 倍以上）', rC < rB && rB < rA && rA < rS && rS / rC > 2.5, [rC, rB, rA, rS].map(v => (v * 60).toFixed(2)).join('/') + ' 支/分');
-  ok('C 慢燃 ×0.75（一支 80 秒）、S 慢燃 ×2（一支 30 秒）', Math.abs(rC - E.CANDLE_BASE * E.DIFFS.C.candle) < 1e-9 && Math.abs(rS - E.CANDLE_BASE * E.DIFFS.S.candle) < 1e-9 && Math.abs(E.DIFFS.C.candle - 0.75) < 1e-9 && Math.abs(E.DIFFS.S.candle - 2.0) < 1e-9);
+  ok('鬼越强，烛烧得越快（C < B < A < S；S 是 C 的 2.0 倍以上）', rC < rB && rB < rA && rA < rS && rS / rC > 2.0, [rC, rB, rA, rS].map(v => (v * 60).toFixed(2)).join('/') + ' 支/分');
+  ok('C 慢燃 ×0.75、S 慢燃 ×1.60（合理控制高难道具消耗，突出规律求生）', Math.abs(rC - E.CANDLE_BASE * E.DIFFS.C.candle) < 1e-9 && Math.abs(rS - E.CANDLE_BASE * E.DIFFS.S.candle) < 1e-9 && Math.abs(E.DIFFS.C.candle - 0.75) < 1e-9 && Math.abs(E.DIFFS.S.candle - 1.60) < 1e-9);
   // 鬼越强：鬼眼要更深才压得住（A/S 二档压不住，得三档）
   const rawD = (dg) => newStateRaw('ying', seedPlan, { daylight: false, domain: false }, dg);
   ok('C/B：鬼眼二档就压得住它；A/S：二档压不住，得三档',
@@ -1908,10 +1908,12 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
     sDoll.hp = 12; sDoll.aim = -Math.PI / 2; sDoll.ghost.x = 1024; sDoll.ghost.y = 640; sDoll.ghost.mode = 'idle'; sDoll.ghost.hitCool = 9;
     E.useItem(sDoll, 11, ctx, ku); E.useItem(sDoll, 11, ctx, ku);
     ok('替死娃娃替柴刀反噬死一次：人还在、血拉回 45、娃娃碎掉', sDoll.ended === null && sDoll.hp === 45 && sDoll.items.doll === 0 && sDoll.flags.dollUsed === true && sDoll.ghost.severed === 1, sDoll.ended + '/' + sDoll.hp + '/' + sDoll.items.doll);
-    const sSw = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { knife: 1, candle: 1 });
+    const sSw = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { knife: 1, candle: 1, coin: 1 });
     sSw.ghost.x = 1024; sSw.ghost.y = 640; sSw.ghost.mode = 'idle'; sSw.ghost.hitCool = 9;
     E.useItem(sSw, 11, ctx, ku); E.useItem(sSw, 1, ctx, ku);
-    ok('切去用别的道具（红鬼烛）：自动收刀，柴刀不再端在手里', sSw.knifeEquipped === false && sSw.candleOn === true, sSw.knifeEquipped + '/' + sSw.candleOn);
+    ok('左手 1 键独立点燃红鬼烛：不影响右手继续握着老旧柴刀', sSw.knifeEquipped === true && sSw.candleOn === true, sSw.knifeEquipped + '/' + sSw.candleOn);
+    E.useItem(sSw, 6, ctx, ku);
+    ok('切去用其它右手道具（铜钱）：自动收刀，柴刀不再端在手里', sSw.knifeEquipped === false, String(sSw.knifeEquipped));
 
     // 七层「重启自身」与柴刀：反噬后能把自己救回来（但已碎的鬼瓷不返还、侵蚀 +16%、鬼的肢解保留）
     const sRw = newStateRaw('guihua', seedPlan, { daylight: false, domain: false }, 'B', { knife: 1, porcelain: 1 }, { eyeMax: 8, fused: true });
@@ -2633,6 +2635,30 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     W.build({ seed: 1, scene: E.SCENES.qizhong }).outdoorMap.some(r => r.some(c => c === 1)) &&
     W.build({ seed: 1, scene: E.SCENES.hospital }).landmarks.some(l => l.kind === 'opLamp') &&
     W.build({ seed: 1, scene: E.SCENES.funeral }).landmarks.some(l => l.kind === 'altar'));
+
+  // S 级规律求生核心优化校验：看透规律后降低显形鬼眼门槛 + 全 11 鬼实时规律看板 + 遵守规律绝不无故贴脸追杀
+  ok('S 级看透杀人规律后：观察真身所需鬼眼层数由 4 层降至 2 层（低耗材周旋）',
+    E.eyeSeeNeed({ diff: 'S', understood: false }) === 4 && E.eyeSeeNeed({ diff: 'S', understood: true }) === 2);
+  ok('全 11 种厉鬼均具备实时杀人规律看板（ruleStatus）',
+    E.GHOST_KINDS.every(k => {
+      const stR = E.newState(k); stR.understood = true;
+      const rs = E.ruleStatus(stR, { player: { x: 1024, y: 700 }, npcs: [] });
+      return rs && rs.understood && rs.shortRule.length >= 6 && typeof rs.safe === 'boolean';
+    }));
+  ok('遵守规律不无故贴脸追杀：哭坟鬼停哭 / 鬼绳未踩绳 / 鬼画移开视线均安全不触发 hunt', (() => {
+    const pR = { x: 1024, y: 700 };
+    const ctxR = makeCtx(pR);
+    const { ui: uiR } = makeUi();
+    const sKuR = E.newState('ku'); sKuR.ghost.x = 1024; sKuR.ghost.y = 665; sKuR.ghost.cryT = 0.2; sKuR.ghost.hitCool = 0; sKuR.ghost.calmT = 99;
+    run(sKuR, uiR, ctxR, 0.4);
+    const sShR = E.newState('sheng'); sShR.ghost.x = 1024; sShR.ghost.y = 665; sShR.ghost.ropes = []; sShR.ghost.ropeT = 99; sShR.ghost.hitCool = 0; sShR.ghost.calmT = 99;
+    run(sShR, uiR, ctxR, 0.4);
+    const sGhR = E.newState('guihua'); sGhR.aim = Math.PI / 2; sGhR.ghost.x = 1024; sGhR.ghost.y = 665; sGhR.ghost.hitCool = 0;
+    run(sGhR, uiR, ctxR, 0.6);
+    return sKuR.ghost.mode !== 'hunt' && sShR.ghost.mode !== 'hunt' && sGhR.ghost.mode !== 'hunt';
+  })());
+  ok('index.html 已包含高清 DOM 红鬼烛仪表、规律看板与个人存档管理弹窗',
+    idxHtml.indexOf('id="candle-hud"') >= 0 && idxHtml.indexOf('id="rule-hud"') >= 0 && idxHtml.indexOf('id="saves-modal"') >= 0);
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');

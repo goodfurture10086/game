@@ -59,6 +59,46 @@
       <div id="obj-box"></div>
     </div>
 
+    <!-- 高清 DOM+SVG 杀人规律看板 -->
+    <div id="rule-hud" class="hidden" aria-live="polite">
+      <span class="rh-tag" id="rh-tag">规律推演</span>
+      <span class="rh-rule" id="rh-rule"></span>
+      <span class="rh-state" id="rh-state"></span>
+    </div>
+
+    <!-- 高清 DOM+SVG 红鬼烛竖向进度仪表（1 键独立开关，与左手 3D 红蜡烛 1:1 同步） -->
+    <div id="candle-hud" class="hidden" aria-label="红鬼烛状态">
+      <div class="ch-tube">
+        <div class="ch-ticks"><i></i><i></i><i></i></div>
+        <div class="ch-wax" id="ch-wax">
+          <div class="ch-wick"></div>
+          <svg class="ch-flame" id="ch-flame" viewBox="0 0 36 52" aria-hidden="true">
+            <defs>
+              <radialGradient id="chFlameOuter" cx="50%" cy="68%" r="54%">
+                <stop offset="0%" stop-color="#f2fff8" stop-opacity="1"/>
+                <stop offset="32%" stop-color="#6cffaa" stop-opacity="0.95"/>
+                <stop offset="68%" stop-color="#19c46d" stop-opacity="0.65"/>
+                <stop offset="100%" stop-color="#0a723d" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="chFlameCore" cx="50%" cy="74%" r="48%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+                <stop offset="55%" stop-color="#b8ffd8" stop-opacity="0.9"/>
+                <stop offset="100%" stop-color="#3ae88a" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <path class="ch-flame-halo" d="M18 3 C26 16 32 28 30 39 C28 47 23 50 18 50 C13 50 8 47 6 39 C4 28 10 16 18 3 Z" fill="url(#chFlameOuter)"/>
+            <path class="ch-flame-core" d="M18 17 C22 25 25 32 23 40 C22 45 20 47 18 47 C16 47 14 45 13 40 C11 32 14 25 18 17 Z" fill="url(#chFlameCore)"/>
+          </svg>
+        </div>
+      </div>
+      <div class="ch-info">
+        <div class="ch-title"><kbd>1</kbd><span>红鬼烛</span></div>
+        <div class="ch-pct" id="ch-pct">100%</div>
+        <div class="ch-status" id="ch-status">○ 未点燃</div>
+        <div class="ch-meta"><span id="ch-res">备用 ×0</span><em id="ch-hint">按 1 点燃</em></div>
+      </div>
+    </div>
+
     <div id="items">
       <div class="slot" id="slot-1"><b>1</b><i class="ico ico-candle"></i><span>红鬼烛</span><em id="cnt-1">×1</em></div>
       <div class="slot" id="slot-2"><b>2</b><i class="ico ico-nail"></i><span>棺材钉</span><em id="cnt-2">×1</em></div>
@@ -117,11 +157,12 @@
       <div class="t-keys">
         <span><b>WASD</b> 移动 · <b>Shift</b> 消耗体力奔跑 · <b>空格</b> 跳跃</span>
         <span><b>鼠标</b> 转头 / 手电（点画面锁鼠标，Esc 暂停）</span>
+        <span><b>1</b> 独立开关红鬼烛（左手，不占右手道具） · <b>F</b> 手电</span>
         <span><b>Q</b> 短按开关鬼眼 · 长按叠层 · <b>R</b> 七/八层重启</span>
-        <span><b>Tab</b> 短按档案 · 长按道具轮盘 · <b>滚轮 / [ ]</b> 切道具</span>
-        <span><b>左键</b> 使用当前道具 · <b>滚轮 / 数字键 / Tab</b> 切道具 · <b>E</b> 场景交互 · <b>F</b> 手电</span>
+        <span><b>Tab</b> 短按档案 · 长按右手道具轮盘 · <b>左键</b> 使用右手道具 · <b>E</b> 交互</span>
       </div>
       <div class="p-strip" id="title-profile"></div>
+      <div class="t-save-row"><button type="button" id="title-saves" class="t-save-btn">个人存档管理 / 开启新档</button></div>
       <div class="t-foot"><span id="t-progress">已收录结局 0/6</span> · 按 <b>Enter</b> 或点击进入总部终端 · 建议戴耳机</div>
     </div>
   </div>
@@ -145,8 +186,9 @@
         <div class="st-keys">
           <b>键 位</b>
           <span>WASD / 方向键 移动 · Shift 奔跑 · 空格 跳跃 · 鼠标 转头（点画面锁鼠标，Esc 暂停菜单）</span>
-          <span>E 交互 / 翻看 · F 手电 · 短按 Q 开关鬼眼 / 长按 Q 叠层 · R 重启（七/八层）· Shift+R 重开本局</span>
-          <span>长按 Tab 道具轮盘 · 短按 Tab 档案 · 滚轮 / 数字键 切道具 · 左键 用当前道具 · E 专注场景交互 · M 静音</span>
+          <span>1 键 独立开关红鬼烛（一按点燃、再按熄灭留残烛，左手持烛不占右手道具）· F 手电 · E 交互 / 翻看</span>
+          <span>短按 Q 开关鬼眼 / 长按 Q 叠层 · R 重启（七/八层）· Shift+R 重开本局</span>
+          <span>长按 Tab 右手道具轮盘 · 短按 Tab 档案 · 滚轮 / 2~9 切右手道具 · 左键 用右手道具 · M 静音</span>
         </div>
       </div>
     </div>
@@ -213,6 +255,11 @@
             <button id="hub-settings" class="hub-btn hub-btn-sub" type="button">
               <span class="hub-btn-idx" aria-hidden="true">04</span>
               <span class="hub-btn-body"><b>设置</b><em>灵敏度 · 视野 · 音量 · 画质</em></span>
+              <span class="hub-btn-arrow" aria-hidden="true">→</span>
+            </button>
+            <button id="hub-saves" class="hub-btn hub-btn-sub" type="button">
+              <span class="hub-btn-idx" aria-hidden="true">05</span>
+              <span class="hub-btn-body"><b>个人存档</b><em>多档切换 · 新开荒 · 导出分享</em></span>
               <span class="hub-btn-arrow" aria-hidden="true">→</span>
             </button>
 
@@ -482,6 +529,32 @@
           <div class="clue unknown">？？？</div>
         </div>
         <div class="p-foot">点击左上角「返回主页」离开档案 · 档案随出勤自动更新</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 个人存档管理（多槽位 / 一键开新档 / 导出导入 / 分享纯净新档链接） -->
+  <div id="saves-modal" class="overlay hidden" aria-label="个人存档管理">
+    <div class="sv-card">
+      <div class="sv-head">
+        <div>
+          <div class="sv-kicker">国际刑警总部 · 负责人档案库</div>
+          <h2>个 人 存 档 管 理</h2>
+        </div>
+        <button class="page-back" type="button" id="sv-close">返回</button>
+      </div>
+      <div class="sv-tip">
+        每个浏览器默认独立存档（分享网页给他人时，对方打开即是全新 1 层开荒档）。若同一台电脑供多人游玩或想重新体验开荒，可切换下方槽位或使用「纯净新档链接」。
+      </div>
+      <div id="sv-slots" class="sv-slots"></div>
+      <div class="sv-foot">
+        <div class="sv-io">
+          <button type="button" id="sv-export">导出当前存档 (.json)</button>
+          <button type="button" id="sv-import">导入存档 (.json)</button>
+          <button type="button" id="sv-share">复制纯净新档链接 (?fresh=1)</button>
+          <input type="file" id="sv-file" accept=".json,application/json" style="display:none">
+        </div>
+        <div id="sv-msg" class="sv-msg"></div>
       </div>
     </div>
   </div>

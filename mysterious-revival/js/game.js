@@ -43,6 +43,9 @@
   var elTitleProfile = $('title-profile'), elSelectProfile = $('select-profile'), elMenuItem = $('menu-items');
   var elTearWrap = $('tear-wrap'), elBarTear = $('bar-tear');
   var elPrompt = $('prompt'), elBanner = $('banner'), elToast = $('toast');
+  var elCandleHud = $('candle-hud'), elChWax = $('ch-wax'), elChPct = $('ch-pct'), elChStatus = $('ch-status'), elChRes = $('ch-res'), elChHint = $('ch-hint');
+  var elRuleHud = $('rule-hud'), elRhTag = $('rh-tag'), elRhRule = $('rh-rule'), elRhState = $('rh-state');
+  var elSavesModal = $('saves-modal'), elSvSlots = $('sv-slots'), elSvMsg = $('sv-msg');
   var elMTitle = $('m-title'), elMBody = $('m-body'), elMFoot = $('m-foot');
   var elABody = $('a-body'), elTProgress = $('t-progress');
   var elEKind = $('e-kind'), elETitle = $('e-title'), elEBody = $('e-body'), elEReward = $('e-reward'), elEFoot = $('e-foot');
@@ -89,11 +92,11 @@
   var EYE_HOLD_OPEN = 0.26;
   var qDown = false, qHoldT = 0, qStacking = false, EYE_TAP_T = 0.22;   // 按住 Q 叠鬼眼（qStacking=正在叠）；点按 Q = 闭眼
   var eyePopT = [0, 0, 0, 0, 0, 0, 0, 0, 0], stackFx = [];               // 鬼眼叠加：每只鬼眼弹出动画 / “二重 · 鬼眼”飘字
-  var itemSel = 1, itemSelManualT = 0;                                     // 当前道具（长按 Q 轮盘 / 滚轮 / [ ] 换；自动推荐最顺手的）
-  var pauseOpen = false, jumpZ = 0, jumpV = 0;                             // Esc 暂停菜单 / 空格跳跃
+  var itemSel = 2, itemSelManualT = 0;                                     // 当前右手道具（长按 Tab 轮盘 / 滚轮 / [ ] / 2~9 换；1 键独立开关左手红鬼烛）
+  var pauseOpen = false, savesOpen = false, jumpZ = 0, jumpV = 0;          // Esc 暂停菜单 / 个人存档管理 / 空格跳跃
   var wheelOpen = false, wheelEl = null, wheelSel = 0, wheelMx = 0, wheelMy = 0, medWorld = null;
-  var tabDown = false, tabHoldT = 0, tabWheel = false, lastEyeLv = 1, passiveEl = null;   // 长按 Tab = 道具轮盘；短按 Tab = 档案
-  var CYCLE_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  var tabDown = false, tabHoldT = 0, tabWheel = false, lastEyeLv = 1, passiveEl = null;   // 长按 Tab = 右手道具轮盘；短按 Tab = 档案
+  var CYCLE_SLOTS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   var SLOT_DOM = { 1: 0, 2: 1, 3: 2, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13 };
   var SLOT_KEY = { 1: 'candle', 2: 'nail', 3: 'box', 4: 'mirror', 5: 'cloak', 6: 'coin', 7: 'skin', 8: 'charm', 9: 'incense', 10: 'white', 11: 'knife', 12: 'music', 13: 'porcelain' };
   var flashOn = true;
@@ -133,11 +136,29 @@
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
-  // ---------- 个人存档（localStorage）：功勋 / 仓库里的灵异物品 / 出勤记录 / 结局收录 ----------
+  // ---------- 个人存档（多槽位 localStorage + 纯净新档分享 ?fresh=1）：功勋 / 仓库 / 出勤记录 / 结局收录 ----------
   var PROFILE_KEY = 'mr_profile_v1';
+  var ACTIVE_SLOT_KEY = 'mr_active_slot_v1';
+  var SAVE_SLOTS = [
+    { id: 1, key: 'mr_profile_v1',       label: '档案一 · 主档',       defName: '杨间' },
+    { id: 2, key: 'mr_profile_slot2_v1', label: '档案二 · 备用档',     defName: '备用调查员' },
+    { id: 3, key: 'mr_profile_slot3_v1', label: '档案三 · 新开荒/访客', defName: '新调查员' }
+  ];
+  function getSlotMeta(id) {
+    for (var i = 0; i < SAVE_SLOTS.length; i++) if (SAVE_SLOTS[i].id === id) return SAVE_SLOTS[i];
+    return SAVE_SLOTS[0];
+  }
+  var activeSlotId = (function () {
+    try {
+      if (typeof location !== 'undefined' && /[?&](fresh|new)=1/i.test(location.search || '')) return 3;
+      var savedId = Number(localStorage.getItem(ACTIVE_SLOT_KEY) || '1');
+      if (savedId === 1 || savedId === 2 || savedId === 3) return savedId;
+    } catch (e) {}
+    return 1;
+  })();
   var ITEM_NAMES = { candle: '红鬼烛', nail: '棺材钉', box: '黄金盒', doll: '替死娃娃', mirror: '鬼镜', cloak: '血衣', coin: '铜钱', skin: '人皮纸', charm: '镇魂符', incense: '引魂香', white: '白鬼烛', knife: '老旧柴刀', music: '八音盒', porcelain: '鬼瓷' };
   var ITEM_SHOP_COST = { candle: 8, nail: 12, box: 12, coin: 10, incense: 12, white: 16, charm: 18, cloak: 20, mirror: 22, skin: 24, porcelain: 28, doll: 35, music: 40, knife: 45 };
-  function defaultProfile() { return { pts: 0, inv: { knife: 1, porcelain: 1, music: 1 }, v6Starter: true, endings: {}, best: { C: '', B: '', A: '', S: '' }, runs: 0, caps: 0, deaths: 0, esc: 0, deadlock: false, eyeMax: 1, eyeVersion: 2, relics: {}, ghosts: {}, tasks: [], taskDone: {}, taskArchive: [], seenHelp: false }; }
+  function defaultProfile(nameOpt) { return { name: nameOpt || '杨间', pts: 0, inv: { knife: 1, porcelain: 1, music: 1 }, v6Starter: true, endings: {}, best: { C: '', B: '', A: '', S: '' }, runs: 0, caps: 0, deaths: 0, esc: 0, deadlock: false, eyeMax: 1, eyeVersion: 2, relics: {}, ghosts: {}, tasks: [], taskDone: {}, taskArchive: [], seenHelp: false }; }
   // 鬼眼成长：从一档开始，用副本赚来的功勋逐档推进死机，最高八档（四档起算第一次死机，睁眼侵蚀减半）
   var EYE_UP_COST = { 1: 50, 2: 90, 3: 150, 4: 240, 5: 360, 6: 520, 7: 750 };
   var EYE_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八'];
@@ -145,41 +166,80 @@
   function eyeNextCost() { return eyeMaxNow() < 8 ? EYE_UP_COST[eyeMaxNow()] : 0; }
   function eyeStateLabel() { var n = eyeMaxNow(); return EYE_NUM[n] + '档 · ' + (n >= 4 ? '已死机' : '未死机'); }
   function eyeNextLabel() { var n = eyeMaxNow() + 1; return EYE_NUM[n] + '档' + (n === 4 ? ' · 首次死机' : ''); }
-  function loadProfile() {
-    var p = null;
-    try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch (e) { p = null; }
-    if (!p || typeof p !== 'object') p = defaultProfile();
-    var d = defaultProfile();
+  function normalizeProfile(p, slotId) {
+    var meta = getSlotMeta(slotId || activeSlotId);
+    var d = defaultProfile(meta.defName);
+    if (!p || typeof p !== 'object') p = d;
     for (var k in d) if (!(k in p) || p[k] === undefined || p[k] === null) p[k] = d[k];
+    if (!p.name || !String(p.name).trim()) p.name = meta.defName;
     if (!p.inv) p.inv = {};
     if (!p.endings) p.endings = {};
     if (!p.best) p.best = { C: '', B: '', A: '', S: '' };
     if (!Array.isArray(p.taskArchive)) p.taskArchive = [];
     if (!Array.isArray(p.tasks)) p.tasks = [];
-    // v6 配发迁移：为既有存档一次性补发「老旧柴刀×1、鬼瓷×1、八音盒×1」，便于体验媒介隔空斩与道具联动
     if (!p.v6Starter) {
       p.v6Starter = true;
       if (!p.inv.knife) p.inv.knife = 1;
       if (!p.inv.porcelain) p.inv.porcelain = 1;
       if (!p.inv.music) p.inv.music = 1;
     }
-    // v4.2 成长迁移：旧版一次解锁八层的存档不再直接给八层；鬼眼从一档重新起步（功勋、仓库、图鉴保留）
     p.eyeMax = Math.min(8, Math.max(1, Math.floor(Number(p.eyeMax) || 1)));
     p.eyeVersion = 2;
     p.deadlock = p.eyeMax >= 4;
-    // 迁移旧版存档（mr_ghost_v1 的 endings）
-    try {
-      var old = JSON.parse(localStorage.getItem('mr_ghost_v1') || 'null');
-      if (old && old.endings) for (var ok in old.endings) if (old.endings[ok]) p.endings[ok] = true;
-    } catch (e) {}
     return p;
   }
-  function saveProfile() { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (e) {} }
-  function countEndings() {
-    var n = 0;
-    for (var i = 0; i < E.ENDING_ORDER.length; i++) if (profile.endings[E.ENDING_ORDER[i]]) n++;
+  function loadProfileSlot(slotId) {
+    var meta = getSlotMeta(slotId || activeSlotId);
+    var p = null;
+    try { p = JSON.parse(localStorage.getItem(meta.key) || 'null'); } catch (e) { p = null; }
+    p = normalizeProfile(p, meta.id);
+    if (meta.id === 1) {
+      // 迁移旧版存档（mr_ghost_v1 的 endings）
+      try {
+        var old = JSON.parse(localStorage.getItem('mr_ghost_v1') || 'null');
+        if (old && old.endings) for (var ok in old.endings) if (old.endings[ok]) p.endings[ok] = true;
+      } catch (e) {}
+    }
+    return p;
+  }
+  function loadProfile() {
+    // 若通过 ?fresh=1 / ?new=1 纯净新档链接打开，自动在槽位 3 开启全新 1 层开荒档（绝不覆盖槽位 1 主档）
+    try {
+      if (typeof location !== 'undefined' && /[?&](fresh|new)=1/i.test(location.search || '')) {
+        activeSlotId = 3;
+        var fresh = defaultProfile('新调查员');
+        localStorage.setItem(getSlotMeta(3).key, JSON.stringify(fresh));
+        localStorage.setItem(ACTIVE_SLOT_KEY, '3');
+        if (window.history && window.history.replaceState) {
+          var cleanUrl = location.pathname + (location.hash || '');
+          window.history.replaceState(null, '', cleanUrl);
+        }
+        return fresh;
+      }
+    } catch (e) {}
+    return loadProfileSlot(activeSlotId);
+  }
+  function saveProfile() {
+    try {
+      var meta = getSlotMeta(activeSlotId);
+      localStorage.setItem(meta.key, JSON.stringify(profile));
+      localStorage.setItem(ACTIVE_SLOT_KEY, String(activeSlotId));
+    } catch (e) {}
+  }
+  function peekSlotRaw(slotId) {
+    var meta = getSlotMeta(slotId);
+    try {
+      var raw = localStorage.getItem(meta.key);
+      if (!raw) return null;
+      return normalizeProfile(JSON.parse(raw), slotId);
+    } catch (e) { return null; }
+  }
+  function countEndingsOf(p) {
+    var n = 0, ends = (p && p.endings) || {};
+    for (var i = 0; i < E.ENDING_ORDER.length; i++) if (ends[E.ENDING_ORDER[i]]) n++;
     return n;
   }
+  function countEndings() { return countEndingsOf(profile); }
   var profile = loadProfile();
   function invText() {
     var parts = [];
@@ -187,9 +247,148 @@
     return parts.length ? parts.join('　') : '空';
   }
   function refreshProfileStrip() {
-    var t = '杨间　·　功勋 ' + (profile.pts || 0) + '　·　出勤 ' + (profile.runs || 0) + ' 次（关押 ' + (profile.caps || 0) + ' / 没回来 ' + (profile.deaths || 0) + '）　·　仓库：' + invText();
+    var meta = getSlotMeta(activeSlotId);
+    var pName = (profile && profile.name) || meta.defName || '杨间';
+    var t = '[' + meta.label + '] ' + pName + '　·　鬼眼 ' + eyeMaxNow() + '档　·　功勋 ' + (profile.pts || 0) + '　·　出勤 ' + (profile.runs || 0) + ' 次（关押 ' + (profile.caps || 0) + '）　·　仓库：' + invText();
     if (elTitleProfile) elTitleProfile.textContent = t;
     if (elSelectProfile) elSelectProfile.textContent = t;
+    var hdName = document.querySelector('.hub-dossier-name b');
+    if (hdName) hdName.textContent = pName;
+    var hdSub = document.querySelector('.hub-dossier-name span');
+    if (hdSub) hdSub.textContent = meta.label + ' · 负责人';
+  }
+  var svResetArm = 0;
+  function setSvMsg(txt) { if (elSvMsg) elSvMsg.textContent = txt || ''; }
+  function renderSavesModal() {
+    if (!elSvSlots) return;
+    var h = '';
+    for (var i = 0; i < SAVE_SLOTS.length; i++) {
+      var m = SAVE_SLOTS[i];
+      var isAct = m.id === activeSlotId;
+      var p = isAct ? profile : peekSlotRaw(m.id);
+      var metaLine = p
+        ? ('鬼眼 ' + Math.min(8, Math.max(1, p.eyeMax | 0)) + '/8 档 · 功勋 ' + (p.pts || 0) + ' · 出勤 ' + (p.runs || 0) + ' 次 · 关押 ' + (p.caps || 0) + ' · 结局 ' + countEndingsOf(p) + '/' + E.ENDING_ORDER.length)
+        : '空存档（点击「新建 / 切换」以 1 层鬼眼白手起家开荒）';
+      var dispName = p ? p.name : m.defName;
+      var armed = (svResetArm === m.id);
+      h += '<div class="sv-slot' + (isAct ? ' active' : '') + '">' +
+        '<div class="sv-slot-info">' +
+          '<div class="sv-slot-title"><span>' + esc(dispName) + '</span><span class="sv-badge">' + esc(isAct ? '当前使用 · ' + m.label : m.label) + '</span></div>' +
+          '<div class="sv-slot-meta">' + esc(metaLine) + '</div>' +
+        '</div>' +
+        '<div class="sv-slot-acts">' +
+          (isAct ? '' : '<button type="button" class="sv-primary" data-sv-use="' + m.id + '">' + (p ? '切换此档' : '新建并切换') + '</button>') +
+          '<button type="button" data-sv-ren="' + m.id + '">改名</button>' +
+          '<button type="button" class="sv-danger" data-sv-rst="' + m.id + '">' + (armed ? '再次点击确认重置' : '重置为 1 层新档') + '</button>' +
+        '</div></div>';
+    }
+    elSvSlots.innerHTML = h;
+  }
+  function openSavesModal() {
+    if (!elSavesModal) return;
+    svResetArm = 0; savesOpen = true;
+    setSvMsg('');
+    renderSavesModal();
+    elSavesModal.classList.remove('hidden');
+    if (A && A.play) A.play('blip');
+  }
+  function closeSavesModal() {
+    if (!elSavesModal) return;
+    svResetArm = 0; savesOpen = false;
+    elSavesModal.classList.add('hidden');
+  }
+  function applySwitchedProfile() {
+    runLoadout = null; runLoadoutGrade = ''; taskIdx = 0; currentTask = null;
+    refreshProfileStrip();
+    if (elTProgress) elTProgress.textContent = '已收录结局 ' + countEndings() + '/' + E.ENDING_ORDER.length;
+    renderMenu();
+    if (casesOpen) renderCaseBoard();
+    if (itemsOpen) renderItemsPage();
+    if (profileOpen) renderProfilePage();
+    renderSavesModal();
+  }
+  function switchSaveSlot(id) {
+    var m = getSlotMeta(id);
+    activeSlotId = m.id;
+    profile = loadProfileSlot(m.id);
+    saveProfile();
+    svResetArm = 0;
+    applySwitchedProfile();
+    setSvMsg('已切换至【' + m.label + ' · ' + profile.name + '】（鬼眼 ' + eyeMaxNow() + ' 档 · 功勋 ' + (profile.pts || 0) + '）。');
+    if (A && A.play) A.play('blip');
+  }
+  function resetSaveSlot(id) {
+    var m = getSlotMeta(id);
+    if (svResetArm !== m.id) {
+      svResetArm = m.id;
+      renderSavesModal();
+      setSvMsg('警告：再次点击「确认重置」将清空【' + m.label + '】的全部功勋与鬼眼进度，回到 1 层重新开荒（不影响其他槽位）。');
+      return;
+    }
+    svResetArm = 0;
+    var fresh = defaultProfile(m.defName);
+    try { localStorage.setItem(m.key, JSON.stringify(fresh)); } catch (e) {}
+    if (activeSlotId === m.id) {
+      profile = fresh;
+      saveProfile();
+    }
+    applySwitchedProfile();
+    setSvMsg('【' + m.label + '】已重置为全新 1 层开荒档。');
+    if (A && A.play) A.play('blip');
+  }
+  function renameSaveSlot(id) {
+    var m = getSlotMeta(id);
+    var cur = (id === activeSlotId ? profile : (peekSlotRaw(id) || defaultProfile(m.defName)));
+    var nn = typeof prompt === 'function' ? prompt('输入该档案的负责人代号（最多 12 字）：', cur.name || m.defName) : null;
+    if (nn == null) return;
+    nn = String(nn).trim().slice(0, 12);
+    if (!nn) return;
+    cur.name = nn;
+    try { localStorage.setItem(m.key, JSON.stringify(cur)); } catch (e) {}
+    if (id === activeSlotId) profile = cur;
+    applySwitchedProfile();
+    setSvMsg('已将【' + m.label + '】更名为「' + nn + '」。');
+  }
+  function exportCurrentSave() {
+    try {
+      var blob = new Blob([JSON.stringify({ format: 'mr-save-v1', slot: activeSlotId, exportedAt: new Date().toISOString(), profile: profile }, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'mysterious-revival-' + (profile.name || 'save') + '-lv' + eyeMaxNow() + '.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      setSvMsg('已导出当前存档 JSON 文件，可用于备份或在其他电脑导入。');
+    } catch (e) { setSvMsg('导出失败：' + e.message); }
+  }
+  function importSaveFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var obj = JSON.parse(String(reader.result || ''));
+        var p = (obj && obj.profile && typeof obj.profile === 'object') ? obj.profile : obj;
+        if (!p || typeof p !== 'object' || (p.pts === undefined && !p.inv)) throw new Error('非有效存档格式');
+        profile = normalizeProfile(p, activeSlotId);
+        saveProfile();
+        applySwitchedProfile();
+        setSvMsg('存档导入成功！已覆盖当前槽位【' + getSlotMeta(activeSlotId).label + '】（鬼眼 ' + eyeMaxNow() + ' 档 · 功勋 ' + (profile.pts || 0) + '）。');
+      } catch (err) { setSvMsg('导入失败：' + err.message); }
+    };
+    reader.readAsText(file);
+  }
+  function copyFreshShareLink() {
+    var base = (typeof location !== 'undefined' && location.href) ? location.href.split('?')[0].split('#')[0] : '';
+    var link = base + '?fresh=1';
+    if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(function () {
+        setSvMsg('已复制纯净新档链接：' + link + '（打开即自动在访客槽以 1 层新档开局，不覆盖主档）。');
+      }).catch(function () {
+        setSvMsg('纯净新档链接：' + link);
+      });
+    } else {
+      setSvMsg('纯净新档链接：' + link);
+    }
   }
 
   // ---------- 预渲染 ----------
@@ -464,6 +663,7 @@
   }
   function renderMenu() {
     ensureTasks();
+    refreshProfileStrip();
     if (elHubSummary) {
       elHubSummary.innerHTML =
         '<div class="hs-row"><span>功勋</span><b>' + (profile.pts || 0) + '</b></div>' +
@@ -485,7 +685,7 @@
     for (var hi = 0; hi < hb.length; hi++) if (hb[hi]) { hb[hi].classList.toggle('sel', hi === hubIdx); hb[hi].classList.toggle('is-sel', hi === hubIdx); }
   }
   var ITEM_DESC = {
-    candle: '1 键：红鬼烛。无鬼时阴绿细火慢燃约 75 秒；厉鬼逼近则火势暴涨，抵挡袭击按目标灵异强度消耗烛身。再按吹灭保留残烛。',
+    candle: '1 键（左手独立开关）：红鬼烛。按一下立刻点燃，再按一下立刻熄灭保留残烛——完全不占右手道具槽，可一边举红鬼烛一边持柴刀/棺材钉/黄金盒！',
     nail: '2 键：棺材钉。须先看透杀人规律并开启鬼眼，趁目标被鬼域、镇魂符、烛火或停时定身时近身刺入（<92px），强行压制死机。',
     box: '3 键：黄金盒。目标被棺材钉钉死或鬼域定身时，贴近（<78px）按住 0.75 秒扣合封锁，中途挣脱或移开则失败。',
     doll: '被动：替死娃娃。濒临死亡或厉鬼复苏时自动碎裂，替你承受一次必死袭击并将侵蚀拉回安全线。',
@@ -1097,7 +1297,8 @@
     if (FP_ON && MR.FP) MR.FP.setWorld(world, ents);
     if (FP3D_ON && MR.FP3D) { MR.FP3D.setWorld(world, ents); if (elGlCanvas) elGlCanvas.style.display = 'block'; if (vctx) { vctx.canvas.style.background = 'transparent'; } }
 
-    held.clear(); eHeld = false; qDown = false; qHoldT = 0; qStacking = false; eyePopT = [0, 0, 0, 0, 0, 0, 0, 0, 0]; stackFx = []; itemSel = 1; itemSelManualT = 0; elHud.classList.remove('wheel-open'); elHud.classList.remove('fx-cinema');
+    var defaultRightSlot = (state.items && state.items.knife > 0) ? 11 : 2;
+    held.clear(); eHeld = false; qDown = false; qHoldT = 0; qStacking = false; eyePopT = [0, 0, 0, 0, 0, 0, 0, 0, 0]; stackFx = []; itemSel = defaultRightSlot; itemSelManualT = 0; elHud.classList.remove('wheel-open'); elHud.classList.remove('fx-cinema');
     moving = false; stamina = 100; staExhaustT = 0; staRegenDelay = 0; hbAcc = 0; stepAcc = 0; flashes.length = 0; rewindFx = null; clockWasCtrl = false; clockLastTick = null; hitFx = null; seenHitSeq = state.hitSeq || 0; ambT = 5.5 + Math.random() * 6; weatherSet = null; shakeT = 0; flashOn = true;
     flashPow = 1; flashState = 'ok'; flashFlickT = 0; flashWarned = false;
 
@@ -1481,12 +1682,10 @@
     if (elSlots[11]) elSlots[11].classList.toggle('equipped', !!state.knifeEquipped);
     if (passiveEl) {
       var pz = [];
-      var curKey2 = SLOT_KEY[itemSel] || 'candle';
+      var curKey2 = SLOT_KEY[itemSel] || 'nail';
       var curCnt2 = itemCountOf(itemSel) || 0;
-      var curStat = itemSel === 1 && state.candleOn
-        ? ('燃 ' + Math.max(0, Math.round(state.candleFuel * 100)) + '%')
-        : (itemSel === 11 && state.knifeEquipped ? '已握' : ('×' + curCnt2));
-      pz.push({ main: true, txt: '当前：' + (ITEM_NAMES[curKey2] || '') + ' ' + curStat + ' · [Tab] 轮盘 · 左键用' });
+      var curStat = (itemSel === 11 && state.knifeEquipped) ? '已握' : ('×' + curCnt2);
+      pz.push({ main: true, txt: '右手：' + (ITEM_NAMES[curKey2] || '') + ' ' + curStat + ' · [Tab] 轮盘 · 左键用' });
       if (state.knifeEquipped && itemSel !== 11) pz.push({ txt: '柴刀已握' });
       if (state.cloakT > 0) pz.push({ txt: '血衣 ' + Math.ceil(state.cloakT) + 's' });
       if (state.musicT > 0) pz.push({ txt: '八音盒 ' + Math.ceil(state.musicT) + 's' });
@@ -1502,6 +1701,55 @@
         ph += '<span style="' + stChip + '">' + it2.txt + '</span>';
       }
       if (passiveEl._h !== ph) { passiveEl._h = ph; passiveEl.innerHTML = ph; passiveEl.style.display = pz.length ? 'flex' : 'none'; }
+    }
+    // 高清 DOM+SVG 红鬼烛竖向仪表（1:1 匹配左手 3D 红蜡烛长度，彻底告别画布缩放模糊）
+    if (elCandleHud) {
+      var showCH = !!(state && !state.ended);
+      elCandleHud.classList.toggle('hidden', !showCH);
+      if (showCH) {
+        var cf0 = Math.max(0, Math.min(1, state.candleFuel || 0));
+        var resC = (state.items && state.items.candle) || 0;
+        var litC = !!state.candleOn && cf0 > 0;
+        var cRateNow = litC ? E.candleRate(state, ctxObj) : 0;
+        var cHot = litC ? clamp((cRateNow / E.CANDLE_BASE - 1.3) / 6.2, 0, 1) : 0;
+        elCandleHud.classList.toggle('is-lit', litC);
+        elCandleHud.classList.toggle('is-hot', litC && cHot > 0.25);
+        elCandleHud.classList.toggle('is-low', cf0 > 0 && cf0 <= 0.22);
+        elCandleHud.classList.toggle('is-empty', cf0 <= 0 && resC <= 0);
+        if (elChWax) {
+          var wPct = cf0 > 0 ? Math.max(4, Math.round(cf0 * 96)) : 0;
+          var wStr = wPct + '%';
+          if (elChWax._h !== wStr) { elChWax._h = wStr; elChWax.style.height = wStr; }
+        }
+        setTxt(elChPct, Math.round(cf0 * 100) + '%');
+        var stTxt = litC
+          ? (cHot > 0.25 ? '▲ 剧烈燃烧!' : '● 阴火护身')
+          : (cf0 > 0 && cf0 < 0.995 ? '○ 熄灭·留残烛' : (cf0 > 0 || resC > 0 ? '○ 未点燃' : '× 已燃尽'));
+        setTxt(elChStatus, stTxt);
+        setTxt(elChRes, '备用 ×' + resC);
+        setTxt(elChHint, litC ? '按 1 熄灭' : ((cf0 > 0 || resC > 0) ? '按 1 点燃' : '无可用'));
+      }
+    }
+    // 高清 DOM 杀人规律实时看板（凸显「找到规律即可存活」）
+    if (elRuleHud && E.ruleStatus) {
+      var showRH = !!(state && !state.ended);
+      elRuleHud.classList.toggle('hidden', !showRH);
+      if (showRH) {
+        var rs = E.ruleStatus(state, ctxObj);
+        elRuleHud.classList.toggle('shift-down', !!(state.musicT > 0 || state.eyeLevel >= 6));
+        elRuleHud.classList.toggle('is-known', !!(rs && rs.understood));
+        elRuleHud.classList.toggle('is-warn', !!(rs && rs.understood && rs.warn));
+        if (rs && rs.understood) {
+          setTxt(elRhTag, rs.ghostName);
+          setTxt(elRhRule, rs.shortRule);
+          setTxt(elRhState, (rs.warn ? '⚠ ' : '✓ ') + rs.reason);
+        } else {
+          var ins0 = (rs && rs.insight) || 0, need0 = (rs && rs.need) || 2;
+          setTxt(elRhTag, '规律推演 ' + ins0 + '/' + need0);
+          setTxt(elRhRule, '验尸 / 翻笔记 / 观察同伴死法以识破杀人规律');
+          setTxt(elRhState, '尚未明朗');
+        }
+      }
     }
     if (elItemCur) {
       var curKey = SLOT_KEY[itemSel] || 'candle';
@@ -1833,8 +2081,25 @@
     }
     return true;
   }
+  // 红鬼烛独立左手开关：按 1 立刻点燃 / 再按 1 立刻熄灭保留残烛，完全不切换右手道具也不收刀
+  function toggleRedCandle() {
+    if (!state || state.ended || isPaused()) return;
+    if (state.candleOn) {
+      acted = true;
+      E.useItem(state, 1, ctxObj, ui);
+      showToast('红鬼烛已熄灭（保留 ' + Math.round((state.candleFuel || 0) * 100) + '% 残烛）。');
+      return;
+    }
+    if ((state.candleFuel || 0) <= 0 && ((state.items && state.items.candle) || 0) <= 0) {
+      showToast('身上已无可用红鬼烛。');
+      return;
+    }
+    acted = true;
+    E.useItem(state, 1, ctxObj, ui);
+  }
   function useItemSlot(slot, keepManual) {
     if (!state || state.ended || isPaused() || !slot) return;
+    if (slot === 1) { toggleRedCandle(); return; }
     itemSel = slot;
     if (keepManual) itemSelManualT = 999;
     acted = true;
@@ -2049,6 +2314,10 @@
       if (k === 'escape') { briefOpen = false; elBriefing.classList.add('hidden'); openSelect(); return; }
       return;
     }
+    if (savesOpen) {
+      if (k === 'escape') { closeSavesModal(); return; }
+      return;
+    }
     if (tasksOpen || profileOpen) {
       if (k === 'escape' || k === 'enter' || k === 'e' || k === 'space') { closeSidePanels(); openMenu(); return; }
       return;
@@ -2151,7 +2420,8 @@
     if (k === 'space') { if (!state.ended && jumpZ <= 0.001) { jumpV = 2.7; if (A && A.play) A.play('jump'); } return; }
     if (k === '[') { cycleItem(-1); return; }
     if (k === ']') { cycleItem(1); return; }
-    var DIGIT_SLOT = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '0': 10, '-': 11, 'b': 12, 'c': 13 };
+    if (k === '1') { toggleRedCandle(); return; }
+    var DIGIT_SLOT = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '0': 10, '-': 11, 'b': 12, 'c': 13 };
     if (DIGIT_SLOT[k]) {
       var dsl = DIGIT_SLOT[k];
       if (dsl === 13) { useItemSlot(13, true); return; }
@@ -2259,8 +2529,27 @@
     elModal.addEventListener('click', function () {
       if (modalOpen && performance.now() - modalAt >= 180) closeModal(true);
     });
-    elTitle.addEventListener('click', function () {
+    elTitle.addEventListener('click', function (ev) {
+      if (ev.target && ev.target.closest && ev.target.closest('#title-saves')) return;
       if (titleOpen) { openMenu(); }
+    });
+    // 个人存档管理按钮与弹窗事件
+    var btnTitleSaves = $('title-saves'), btnHubSaves = $('hub-saves'), btnSvClose = $('sv-close');
+    var btnSvExport = $('sv-export'), btnSvImport = $('sv-import'), btnSvShare = $('sv-share'), inpSvFile = $('sv-file');
+    if (btnTitleSaves) btnTitleSaves.addEventListener('click', function (ev) { ev.stopPropagation(); openSavesModal(); });
+    if (btnHubSaves) btnHubSaves.addEventListener('click', function () { openSavesModal(); });
+    if (btnSvClose) btnSvClose.addEventListener('click', closeSavesModal);
+    if (btnSvExport) btnSvExport.addEventListener('click', exportCurrentSave);
+    if (btnSvImport && inpSvFile) btnSvImport.addEventListener('click', function () { inpSvFile.value = ''; inpSvFile.click(); });
+    if (inpSvFile) inpSvFile.addEventListener('change', function () { if (inpSvFile.files && inpSvFile.files[0]) importSaveFile(inpSvFile.files[0]); });
+    if (btnSvShare) btnSvShare.addEventListener('click', copyFreshShareLink);
+    if (elSvSlots) elSvSlots.addEventListener('click', function (ev) {
+      var bUse = ev.target && ev.target.closest ? ev.target.closest('[data-sv-use]') : null;
+      if (bUse) { switchSaveSlot(+bUse.getAttribute('data-sv-use')); return; }
+      var bRen = ev.target && ev.target.closest ? ev.target.closest('[data-sv-ren]') : null;
+      if (bRen) { renameSaveSlot(+bRen.getAttribute('data-sv-ren')); return; }
+      var bRst = ev.target && ev.target.closest ? ev.target.closest('[data-sv-rst]') : null;
+      if (bRst) { resetSaveSlot(+bRst.getAttribute('data-sv-rst')); return; }
     });
     [elHubCases, elHubItems, elHubProfile].forEach(function (btn, hbi) {
       if (!btn) return;
