@@ -166,7 +166,9 @@ MR.FP3DCHAR = (function () {
       }
     }
     if (!opt.noFace) {
-      // 眉骨 + 眼窝 + 鼻梁 + 嘴
+      // 双耳 + 眉骨 + 眼窝 + 鼻梁 + 嘴
+      part(head, 'sph', pal.skin, -0.078, 0.102, -0.002, 0.022, 0.042, 0.028, 0.75);
+      part(head, 'sph', pal.skin, 0.078, 0.102, -0.002, 0.022, 0.042, 0.028, 0.75);
       part(head, 'box', pal.hair, -0.032, 0.124, 0.078, 0.032, 0.008, 0.012, 0.85);
       part(head, 'box', pal.hair, 0.032, 0.124, 0.078, 0.032, 0.008, 0.012, 0.85);
       part(head, 'sph', '#0b0a09', -0.031, 0.106, 0.078, 0.02, 0.013, 0.014, 0.5);
@@ -175,13 +177,14 @@ MR.FP3DCHAR = (function () {
       part(head, 'box', '#56362e', 0, 0.052, 0.076, 0.036, 0.009, 0.012, 0.65);
     }
 
-    // 手臂：肩 → 上臂 → 肘 → 前臂 → 手
+    // 手臂：肩 → 上臂 → 肘 → 前臂 → 袖口 → 手
     function arm(sx) {
       var sh = grp(torso, sx * 0.184 * slim, 0.44, 0);
       part(sh, 'cyl', pal.coat, 0, -0.135, 0, 0.084, 0.28, 0.09, 0.86);
       var el = grp(sh, 0, -0.27, 0);
-      part(el, 'cyl', pal.coat, 0, -0.12, 0, 0.082, 0.25, 0.086, 0.86);
-      part(el, 'sph', pal.skin, 0, -0.265, 0, 0.084, 0.092, 0.082, 0.75);
+      part(el, 'cyl', pal.coat, 0, -0.115, 0, 0.082, 0.23, 0.086, 0.86);
+      part(el, 'cyl', pal.shirt || '#3a3d42', 0, -0.228, 0, 0.076, 0.026, 0.078, 0.82);
+      part(el, 'sph', pal.skin, 0, -0.265, 0, 0.080, 0.090, 0.078, 0.75);
       return { sh: sh, el: el };
     }
     var AL = arm(-1), AR = arm(1);
@@ -269,10 +272,12 @@ MR.FP3DCHAR = (function () {
       r.head.rotation.x = 0.36;
     }
     wrap.add(r.grp);
-    // 贴地暗红血泊（被厉鬼新杀的血迹范围更大更深）
-    var br = opts.ghostKilled ? 0.76 : 0.52;
+    // 贴地暗红血泊 + 散落随身物（掉落手机 / 钥匙），增强现场查验代入感
+    var br = opts.ghostKilled ? 0.78 : 0.54;
     part(wrap, 'cyl', '#3c0608', 0.04, 0.011, 0.16, br, 0.008, br * 0.78, 0.32, 0.08, '#1a0203');
     part(wrap, 'cyl', '#260305', -0.12, 0.013, 0.28, br * 0.55, 0.008, br * 0.48, 0.28, 0.1);
+    part(wrap, 'box', '#161a1e', 0.32, 0.018, 0.24, 0.075, 0.012, 0.13, 0.25, 0.4, '#1a2834'); // 屏幕微暗的掉落手机
+    part(wrap, 'torusThin', '#9c8a58', -0.28, 0.016, 0.14, 0.07, 0.07, 0.07, 0.4, 0.7).rotation.x = Math.PI / 2;
     r.grp = wrap;
     r.kind = 'corpse';
     return r;
@@ -286,7 +291,7 @@ MR.FP3DCHAR = (function () {
     qiao:     { h: 1.24, w: 0.27, hunch: 0.22, arm: 'knock' },
     jing:     { h: 1.12, w: 0.0,  hunch: 0,    arm: 'mirror' },
     guiying:  { h: 0.56, w: 0.22, hunch: 0.9,  arm: 'crawl' },
-    guicha:   { h: 1.56, w: 0.44, hunch: 0.0,  arm: 'down' },
+    guicha:   { h: 1.68, w: 0.46, hunch: 0.0,  arm: 'down' },
     jiaoming: { h: 1.26, w: 0.31, hunch: 0.26, arm: 'mouth' },
     paijian:  { h: 1.08, w: 0.0,  hunch: 0,    arm: 'hand' },
     kesou:    { h: 1.14, w: 0.0,  hunch: 0,    arm: 'mist' },
@@ -371,12 +376,18 @@ MR.FP3DCHAR = (function () {
       gm(bodyM, 'sph', 0, 1.28, 0, 0.12, 0.10, 0.06, bronzeM);
       // 镜面
       gm(bodyM, 'sph', 0, 0.74, 0, 0.60, 0.98, 0.04, glassM);
-      // 镜中影人与漆黑空洞双眼
+      // 镜中影人与漆黑空洞双眼 + 镜面裂纹 + 贴在镜面内侧的苍白鬼掌
       var ref = grp(bodyM, 0, 0.68, 0.032); o.head = ref;
       gm(ref, 'cylT', 0, -0.14, 0, 0.28, 0.36, 0.03, voidM);
-      gm(ref, 'sph', 0, 0.16, 0, 0.17, 0.21, 0.03, makeGhostMat(red ? '#763632' : '#788286', red, 0.85, red ? '#4a1210' : '#1e282c', 0.5));
+      var paleRefM = makeGhostMat(red ? '#7e3834' : '#889498', red, 0.88, red ? '#4a1210' : '#1e282c', 0.5);
+      gm(ref, 'sph', 0, 0.16, 0, 0.17, 0.21, 0.03, paleRefM);
       gm(ref, 'sph', -0.038, 0.18, 0.02, 0.032, 0.028, 0.02, voidM);
       gm(ref, 'sph', 0.038, 0.18, 0.02, 0.032, 0.028, 0.02, voidM);
+      gm(ref, 'box', -0.16, -0.04, 0.012, 0.09, 0.11, 0.015, paleRefM); // 左手按镜
+      gm(ref, 'box', 0.16, 0.04, 0.012, 0.09, 0.11, 0.015, paleRefM);  // 右手按镜
+      var crkM = makeGhostMat('#0a0d10', red, 0.72, '#000000', 0.3);
+      var cr1 = gm(bodyM, 'box', 0.06, 0.86, 0.026, 0.008, 0.42, 0.006, crkM); cr1.rotation.z = 0.45;
+      var cr2 = gm(bodyM, 'box', -0.08, 0.64, 0.026, 0.007, 0.34, 0.006, crkM); cr2.rotation.z = -0.62;
       attachSeverRings(o, root, cfg.h);
       return o;
     }
@@ -418,10 +429,14 @@ MR.FP3DCHAR = (function () {
         var cc = coords[ci];
         o.mist.push(gm(bodyK, 'sph', cc[0], cc[1], cc[2], cc[3], cc[3] * 0.92, cc[3], ashM));
       }
-      // 暗红双肺核心 + 探出的枯指
+      // 暗红双肺核心 + 灰白肋骨笼 + 探出的枯指
       var lungs = grp(bodyK, 0, 0.76, 0.02); o.lungs = lungs;
-      gm(lungs, 'sph', -0.075, 0, 0, 0.12, 0.22, 0.10, coreM);
-      gm(lungs, 'sph', 0.075, 0, 0, 0.12, 0.22, 0.10, coreM);
+      gm(lungs, 'sph', -0.075, 0, 0, 0.13, 0.23, 0.11, coreM);
+      gm(lungs, 'sph', 0.075, 0, 0, 0.13, 0.23, 0.11, coreM);
+      for (var rbi = 0; rbi < 3; rbi++) {
+        var rib = gm(lungs, 'torusThin', 0, -0.06 + rbi * 0.07, 0.01, 0.30, 0.24, 0.22, boneM);
+        rib.rotation.x = Math.PI / 2;
+      }
       for (var kf = -1; kf <= 1; kf++) {
         var kn = gm(lungs, 'cyl', kf * 0.055, -0.05, 0.18, 0.02, 0.14, 0.02, boneM);
         kn.rotation.x = Math.PI / 2 - 0.3;
@@ -444,13 +459,19 @@ MR.FP3DCHAR = (function () {
       gm(bodyH, 'box', -fw / 2, cy, 0, 0.07, fh, 0.07, goldFM);
       gm(bodyH, 'box', fw / 2, cy, 0, 0.07, fh, 0.07, goldFM);
       gm(bodyH, 'box', 0, cy, -0.012, fw - 0.02, fh - 0.02, 0.024, canvasM);
-      // 画中探身而出的红衣女子
+      // 画中探身而出的红衣女子 + 垂出画框的乌黑长发 + 伸出画外的苍白双臂
       var fig = grp(bodyH, 0, cy - 0.10, 0.04); o.torso = fig;
       gm(fig, 'cylL', 0, -0.16, 0.02, 0.30, 0.44, 0.14, dressM);
       gm(fig, 'cylT', 0, 0.12, 0.05, 0.22, 0.26, 0.12, dressM);
+      // 伸出画框抓向现实的苍白双臂
+      var ghaL = gm(fig, 'cyl', -0.16, 0.12, 0.22, 0.042, 0.32, 0.042, paleM); ghaL.rotation.set(Math.PI / 2 - 0.18, 0, 0.14);
+      var ghaR = gm(fig, 'cyl', 0.16, 0.12, 0.22, 0.042, 0.32, 0.042, paleM); ghaR.rotation.set(Math.PI / 2 - 0.18, 0, -0.14);
       var hHd = grp(fig, 0, 0.31, 0.08); o.head = hHd;
       gm(hHd, 'sph', 0, 0, 0, 0.15, 0.18, 0.13, paleM);
-      gm(hHd, 'box', 0, 0.01, -0.03, 0.19, 0.28, 0.08, makeGhostMat('#0c0a0a', red, 0.96, '#000000', 0.95));
+      var hairHM = makeGhostMat('#0a0808', red, 0.96, '#000000', 0.95);
+      gm(hHd, 'box', 0, 0.01, -0.03, 0.19, 0.28, 0.08, hairHM);
+      gm(hHd, 'box', -0.085, -0.18, 0.02, 0.045, 0.42, 0.04, hairHM); // 披落长发
+      gm(hHd, 'box', 0.085, -0.18, 0.02, 0.045, 0.42, 0.04, hairHM);
       var eL = gm(hHd, 'sph', -0.032, 0.01, 0.068, 0.024, 0.016, 0.014, eyeM);
       var eR = gm(hHd, 'sph', 0.032, 0.01, 0.068, 0.024, 0.016, 0.014, eyeM);
       o.eyes = [eL, eR];
@@ -505,13 +526,17 @@ MR.FP3DCHAR = (function () {
     gm(tor, 'sph', w * 0.50, h * 0.45, 0, w * 0.48, w * 0.40, w * 0.52, bodyMat);
 
     if (kind === 'ying') {
-      // 无头鬼影：真正无头！断颈断面 + 不断上升翻涌的漆黑/暗红黑气球
+      // 无头鬼影：真正无头！断颈断面 + 破损黑纱肩带 + 不断上升翻涌的黑红鬼气球
       var stump = grp(tor, 0, h * 0.49, 0); o.head = stump;
       gm(stump, 'cyl', 0, 0.01, 0, 0.11, 0.05, 0.11, makeGhostMat('#040406', red, 0.98, '#000000', 1));
+      gm(stump, 'cyl', 0, 0.03, 0, 0.045, 0.05, 0.045, makeGhostMat('#2a080a', red, 0.94, '#420a0c', 0.8)); // 暗红颈椎断口
+      var ragM = makeGhostMat(red ? '#260606' : '#08090c', red, 0.72, red ? '#420908' : '#050608', 1);
+      gm(tor, 'box', -w * 0.44, h * 0.18, -0.06, 0.06, h * 0.44, 0.04, ragM).rotation.z = 0.12;
+      gm(tor, 'box', w * 0.44, h * 0.18, -0.06, 0.06, h * 0.44, 0.04, ragM).rotation.z = -0.12;
       var mistM2 = makeGhostMat(red ? '#380909' : '#08090c', red, 0.58, red ? '#560d0b' : '#0a0b10', 1);
       o.mist = [];
-      for (var yi = 0; yi < 5; yi++) {
-        o.mist.push(gm(stump, 'sph', Math.sin(yi * 1.7) * 0.06, 0.07 + yi * 0.075, Math.cos(yi * 1.9) * 0.05, 0.13 - yi * 0.014, 0.13 - yi * 0.012, 0.13 - yi * 0.014, mistM2));
+      for (var yi = 0; yi < 6; yi++) {
+        o.mist.push(gm(stump, 'sph', Math.sin(yi * 1.7) * 0.07, 0.07 + yi * 0.068, Math.cos(yi * 1.9) * 0.06, 0.14 - yi * 0.014, 0.14 - yi * 0.012, 0.14 - yi * 0.014, mistM2));
       }
     } else {
       var hd = grp(tor, 0, h * 0.50, 0); o.head = hd; hd.rotation.x = hunch * 0.45;
@@ -522,43 +547,56 @@ MR.FP3DCHAR = (function () {
       gm(hd, 'sph', 0, h * 0.10, 0.01, w * 0.62, h * 0.17, w * 0.64, headMat);
 
       if (kind === 'ku') {
-        // 哭坟鬼：高白孝帽 + 垂落遮脸布 + 漆黑空洞 + 扩散哭声雾圈
+        // 哭坟鬼：高白孝帽 + 垂落遮脸布 + 渗血泪痕 + 漆黑空洞 + 扩散哭声雾圈
         var clothM = makeGhostMat(red ? '#7c3430' : '#d6d2c6', red, 0.92, red ? '#4c1412' : '#24221e', 0.95);
+        var tearM = makeGhostMat('#5a0a0c', red, 0.92, '#4a080a', 0.4);
         gm(hd, 'cyl', 0, h * 0.22, 0, w * 0.56, 0.24, w * 0.56, clothM);
         gm(hd, 'box', 0, h * 0.08, w * 0.34, w * 0.56, 0.28, 0.024, clothM);
+        gm(hd, 'box', -0.045, h * 0.06, w * 0.356, 0.016, 0.16, 0.008, tearM); // 渗出布面的血泪
+        gm(hd, 'box', 0.045, h * 0.05, w * 0.356, 0.016, 0.18, 0.008, tearM);
+        gm(tor, 'box', 0, 0.08, 0, w * 1.06, 0.075, w * 0.80, clothM); // 麻布孝带
         gm(hd, 'box', 0, h * 0.09, w * 0.29, w * 0.42, 0.20, 0.03, makeGhostMat('#040406', red, 0.98, '#000000', 1));
         o.rings = [];
         var cryM = makeGhostMat(red ? '#8a2622' : '#b8c0c4', red, 0.26, red ? '#6c1814' : '#3a4246', 1);
-        for (var kri = 0; kri < 2; kri++) {
-          var cr = gm(body2, 'torusThin', 0, 0.35 + kri * 0.42, 0, 0.95, 0.95, 0.5, cryM);
+        for (var kri = 0; kri < 3; kri++) {
+          var cr = gm(body2, 'torusThin', 0, 0.24 + kri * 0.36, 0, 0.95, 0.95, 0.5, cryM);
           cr.rotation.x = Math.PI / 2;
           o.rings.push(cr);
         }
       } else if (kind === 'qiao') {
-        // 敲门鬼：褐色尸斑 + 死灰浑浊双目
+        // 敲门鬼：民国旧长衫立领 + 褐色尸斑 + 死灰浑浊双目 + 阴冷叩门涟漪环
         var spotM = makeGhostMat('#422e20', red, 0.95, '#120a06', 0.9);
         var deadEyeM = makeGhostMat('#9aa09e', red, 0.95, '#343a38', 0.4);
+        gm(tor, 'cyl', 0, h * 0.47, 0, w * 0.52, 0.085, w * 0.52, bodyMat); // 旧长衫立领
         gm(hd, 'sph', -0.042, h * 0.11, w * 0.30, 0.036, 0.032, 0.02, deadEyeM);
         gm(hd, 'sph', 0.042, h * 0.11, w * 0.30, 0.036, 0.032, 0.02, deadEyeM);
         gm(hd, 'sph', -0.055, h * 0.075, w * 0.27, 0.038, 0.026, 0.02, spotM);
         gm(hd, 'sph', 0.048, h * 0.14, w * 0.26, 0.034, 0.022, 0.02, spotM);
+        var qRing = gm(body2, 'torusThin', 0, 0.12, 0, 0.92, 0.92, 0.4, makeGhostMat(red ? '#6e1a18' : '#3e444a', red, 0.30, red ? '#4c1010' : '#181c20', 0.8));
+        qRing.rotation.x = Math.PI / 2;
+        o.rings = [qRing];
       } else if (kind === 'guicha') {
-        // 鬼差：压低大檐黑制服帽 + 空洞眼窝 + 压制暗红光环 + 腰间铁链
+        // 鬼差：压低大檐黑制服帽 + 肩章黄铜扣 + 空洞眼窝 + 双层压制暗红光环 + 双侧摇晃铁链
         var capM = makeGhostMat(red ? '#2b0707' : '#0f1216', red, 0.96, red ? '#3e0808' : '#06080a', 0.75, 0.2);
+        var brassG = makeGhostMat('#a4843e', red, 0.95, '#3c2c10', 0.36, 0.82);
         var voidE = makeGhostMat('#020203', red, 1, '#000000', 1);
+        gm(tor, 'box', -w * 0.44, h * 0.47, 0, 0.16, 0.03, 0.12, brassG); // 肩章
+        gm(tor, 'box', w * 0.44, h * 0.47, 0, 0.16, 0.03, 0.12, brassG);
+        for (var gbi = 0; gbi < 3; gbi++) gm(tor, 'sph', 0, h * (0.18 + gbi * 0.09), w * 0.36, 0.028, 0.028, 0.018, brassG);
         gm(hd, 'cyl', 0, h * 0.19, 0, w * 0.72, 0.12, w * 0.74, capM);
         gm(hd, 'box', 0, h * 0.155, w * 0.34, w * 0.64, 0.022, 0.16, capM);
         gm(hd, 'sph', -0.056, h * 0.105, w * 0.28, 0.044, 0.044, 0.03, voidE);
         gm(hd, 'sph', 0.056, h * 0.105, w * 0.28, 0.044, 0.044, 0.03, voidE);
         var chainM = makeGhostMat('#3b2820', red, 0.95, '#180c08', 0.65, 0.72);
-        var chG = grp(tor, w * 0.44, 0.02, 0.04); o.chain = chG;
-        for (var li = 0; li < 5; li++) {
-          var lk = gm(chG, 'torus', 0, -li * 0.11, 0, 0.09, 0.11, 0.09, chainM);
+        var chG = grp(tor, w * 0.46, 0.04, 0.04); o.chain = chG;
+        for (var li = 0; li < 6; li++) {
+          var lk = gm(chG, 'torus', 0, -li * 0.11, 0, 0.095, 0.115, 0.095, chainM);
           if (li % 2) lk.rotation.y = Math.PI / 2;
         }
-        var supR = gm(body2, 'torusThin', 0, 0.08, 0, 1.15, 1.15, 0.6, makeGhostMat('#8c1012', true, 0.48, '#a41418', 0.4));
-        supR.rotation.x = Math.PI / 2;
-        o.rings = [supR];
+        var supR1 = gm(body2, 'torusThin', 0, 0.08, 0, 1.18, 1.18, 0.6, makeGhostMat('#8c1012', true, 0.48, '#a41418', 0.4));
+        var supR2 = gm(body2, 'torusThin', 0, 0.18, 0, 0.76, 0.76, 0.5, makeGhostMat('#b41c1e', true, 0.36, '#cc2224', 0.4));
+        supR1.rotation.x = Math.PI / 2; supR2.rotation.x = Math.PI / 2;
+        o.rings = [supR1, supR2];
       } else if (kind === 'jiaoming') {
         // 鬼叫名：张合漆黑血口 + 声波涟漪环
         var jawG = grp(hd, 0, h * 0.06, w * 0.28); o.jaw = jawG;

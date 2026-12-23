@@ -1807,7 +1807,7 @@
     if (u.indexOf('recover:') === 0 || u.indexOf('root:') === 0) return '拿走 ' + (e.name || '它');
     if (u.indexOf('fuse:') === 0) return '把手按上去（' + (e.name || '它') + '）';
     if (u.indexOf('relic:') === 0) return '捡起 ' + (e.name || '它');
-    if (u === 'omen') return '伸手碰 ' + (e.omenName || '它');
+    if (u === 'omen') return (state && state.eyeLevel >= 1) ? ('鬼眼勘察拆解 ' + (e.omenName || '它') + '（安全得凭据）') : ('伸手碰 ' + (e.omenName || '它') + '（危险·开鬼眼可勘察）');
     return '交互';
   }
 
@@ -1900,6 +1900,9 @@
     if (!ent) return; // E 键专注场景交互，不再误触点燃红鬼烛或消耗道具（道具统一用鼠标左键使用）
     if (ent.kind === 'omen') {
       acted = true;
+      if (state.eyeLevel >= 1 && E.inspectOmen) {
+        if (E.inspectOmen(state, ctxObj, ui, ent)) return;
+      }
       var hitOmen = E.tripOmen(state, ctxObj, ui, ent, true);
       if (!hitOmen && !state.ended) showToast('它现在没有反应。');
       return;
@@ -2416,6 +2419,7 @@
       return;
     }
     if (k === 'm') { var m = A.toggleMute(); showToast(m ? '已静音' : '已取消静音'); return; }
+    if (k === 'v') { acted = true; E.tryBlink(state, ctxObj, ui); return; }
     if (k === 'f') { flashOn = !flashOn; acted = true; A.play('click'); return; }
     if (k === 'space') { if (!state.ended && jumpZ <= 0.001) { jumpV = 2.7; if (A && A.play) A.play('jump'); } return; }
     if (k === '[') { cycleItem(-1); return; }

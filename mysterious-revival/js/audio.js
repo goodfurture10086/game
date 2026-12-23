@@ -2160,6 +2160,12 @@ MR.Audio = (function () {
         noise(0.30, 0.10, 'bandpass', 960, 1.8, t, 160);
         tone('sine', 260, 74, 0.32, 0.12, t);
         break;
+      case 'blink':
+        // 四层鬼域·缩地成寸：猩红空间折叠瞬移
+        tone('sine', 120, 42, 0.24, 0.38, t);
+        noise(0.22, 0.22, 'bandpass', 1800, 2.2, t, 280);
+        tone('triangle', 420, 140, 0.18, 0.12, t + 0.01);
+        break;
       case 'heartbeat':
         tone('sine', 62, 40, 0.16, 0.55, t);
         tone('sine', 56, 36, 0.18, 0.4, t + 0.24);

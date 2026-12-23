@@ -620,6 +620,12 @@ MR.ENGINE = (function () {
       for (var trk in task.reward.items) items[trk] = task.reward.items[trk];
       if (bonusCapture) items.charm = (items.charm || 0) + 1;
     }
+    // 任意非搜救单顺手护送活人撤离：每人额外 +12 功勋嘉奖
+    if (ok && ms !== 'rescue' && (info.rescued || 0) > 0) {
+      var rBonus = Math.min(4, info.rescued) * 12;
+      pts += rBonus;
+      note += ' · 顺手救出 ' + info.rescued + ' 人(+' + rBonus + ' 功勋)';
+    }
     return { ok: ok, pts: pts, items: items, note: note };
   }
 
@@ -1006,6 +1012,65 @@ MR.ENGINE = (function () {
     if (ui && ui.sfx) ui.sfx('whisper');
     if (ui && ui.flash) ui.flash('gold');
     if (ui && ui.toast) ui.toast('你看懂它的规矩了。');
+  }
+  // 幸存者现场目击证词（纯第一人称口吻，自然隐含当前厉鬼的杀人规律线索）
+  var WITNESS_LINES = {
+    ying:     '「刚才通道尽头有个没头的假人影……我一直盯着它就不敢动，可老张一转身想跑，背后瞬间就凉了……」',
+    ku:       '「别往哭声里钻……方才那片白雾哭起来的时候，有人捂着耳朵站在雾里，没几秒就笑着倒下了……」',
+    sheng:    '「走路千万盯紧脚底和头顶！刚才老陈没留神踩进半空垂下来的红绳圈，脖子立马就被吊紧了……」',
+    qiao:     '「咚、咚、咚……刚才走廊响起三声敲门，我吓得僵在原地没敢动也没出声，它敲完自己就走了……」',
+    jing:     '「走廊里那东西千万别拿肉眼直盯着看！刚才有个人一直瞪着它，它越冲越快……」',
+    guiying:  '「地上有个青黑色的矮影子爬得极快，只要正眼看住它就缩着不动，千万别把后背留给它……」',
+    guicha:   '「别一个人落单！刚才单独跑进拐角的人全没了声，咱俩靠在一块走，它反倒不敢动手……」',
+    jiaoming: '「要是黑暗里听见有人喊你名字，千万别搭腔也别伸手碰东西，假装没听见就能躲过去……」',
+    paijian:  '「如果觉得背后肩膀猛地一沉，死也别回头！忍着往前走几步，那只手自己会松开……」',
+    kesou:    '「听见屋里有咳嗽声就立刻停步屏气，谁在咳嗽那两秒动一下，它马上就会循声扑过来……」',
+    guihua:   '「墙边那幅泛黄的油画邪门得很，千万别拿肉眼直视画里的人，移开视线或者用灵异遮眼才没事……」'
+  };
+  // 完美规避破招奖赏：成功遵守并撑过厉鬼的一次主动规则触发 → 回落 4% 侵蚀 + 推进规律凭据
+  function rewardRuleSurvive(state, ctx, ui, label) {
+    if (!state || state.ended) return;
+    state.erosion = Math.max(MIN_EROSION, (state.erosion || 0) - 4);
+    state.flags.ruleSurvives = (state.flags.ruleSurvives || 0) + 1;
+    if (!state.understood && state.flags.ruleSurvives <= 2) {
+      gainInsight(state, ctx, ui, 1, '完美规避「' + label + '」，你摸清了它的杀人铁律');
+    } else if (ui && ui.toast) {
+      ui.toast('完美规避（' + label + '）——心神定住，鬼眼侵蚀回落 4%。');
+    }
+  }
+  // 四层鬼域专属主动技「缩地成寸」：瞬移前行至多 156px（遇墙安全停步），冷却 2.2s，侵蚀 +3%
+  function tryBlink(state, ctx, ui) {
+    if (!state || state.ended || !ctx || !ctx.player) return false;
+    if ((state.eyeLevel || 0) < 4) {
+      if (ui && ui.toast) ui.toast('需开启四层及以上死机鬼域，方能施展「缩地成寸」（V）。');
+      return false;
+    }
+    if ((state.blinkCd || 0) > 0) {
+      if (ui && ui.toast) ui.toast('鬼域缩地回气中（剩 ' + state.blinkCd.toFixed(1) + 's）。');
+      return false;
+    }
+    var p = ctx.player, ax = Math.cos(state.aim || 0), ay = Math.sin(state.aim || 0);
+    var bx = p.x, by = p.y, moved = 0;
+    for (var stp = 8; stp <= 156; stp += 8) {
+      var nx = p.x + ax * stp, ny = p.y + ay * stp;
+      if (ctx.blocked && ctx.blocked(nx, ny, 7)) break;
+      bx = nx; by = ny; moved = stp;
+    }
+    if (moved < 24) {
+      if (ui && ui.toast) ui.toast('前方墙体受阻，无法施展鬼域瞬移。');
+      return false;
+    }
+    p.x = bx; p.y = by;
+    state.blinkCd = 2.2;
+    state.erosion = Math.min(100, (state.erosion || 0) + 3);
+    if (ui) {
+      if (ui.sfx) ui.sfx('blink');
+      if (ui.flash) ui.flash('blood');
+      if (ui.shake) ui.shake(2.4, 0.16);
+      if (ui.toast) ui.toast('四层鬼域·缩地成寸！');
+    }
+    guardErosionDeath(state, 'revive', ui, {});
+    return true;
   }
   // 按难度分级：C/B 级需要 2 条凭据看透规律，A/S 级需要 3 条凭据（鬼镜/人皮纸直接看透）
   function insightNeedOf(state) {
@@ -2033,7 +2098,8 @@ MR.ENGINE = (function () {
       startHunt(state, ctx, ui, HUNT_QIAO_T);
       return;
     }
-    // 没人应声：它换去别的地方
+    // 没人应声：它换去别的地方，并奖赏完美规避
+    rewardRuleSurvive(state, ctx, ui, '敲门静止');
     var cs = ctx.mannequins || [];
     var far = null;
     for (var t = 0; t < 8; t++) {
@@ -2248,7 +2314,7 @@ MR.ENGINE = (function () {
       startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
-    if (g.callT <= 0) { g.callOn = false; g.callCycle = (8 + Math.random() * 4) * diffOf(state).tempo; }
+    if (g.callT <= 0) { g.callOn = false; g.callCycle = (8 + Math.random() * 4) * diffOf(state).tempo; rewardRuleSurvive(state, ctx, ui, '闻名不应'); }
   }
 
   // ============================================================
@@ -2306,7 +2372,7 @@ MR.ENGINE = (function () {
       startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
-    if (g.patT <= 0) { g.patOn = false; g.patCycle = (11 + Math.random() * 4) * diffOf(state).tempo; }
+    if (g.patT <= 0) { g.patOn = false; g.patCycle = (11 + Math.random() * 4) * diffOf(state).tempo; rewardRuleSurvive(state, ctx, ui, '拍肩不回'); }
   }
 
   // ============================================================
@@ -2359,7 +2425,7 @@ MR.ENGINE = (function () {
       if (g.mode !== 'pinned' && g.mode !== 'trapped') startHunt(state, ctx, ui, HUNT_TIME);
       return;
     }
-    if (g.coughT <= 0) { g.coughOn = false; g.coughCycle = (7 + Math.random() * 4) * diffOf(state).tempo; }
+    if (g.coughT <= 0) { g.coughOn = false; g.coughCycle = (7 + Math.random() * 4) * diffOf(state).tempo; rewardRuleSurvive(state, ctx, ui, '闻咳屏息'); }
   }
 
   // ============================================================
@@ -2454,6 +2520,20 @@ MR.ENGINE = (function () {
     if (!ctx.blocked(x, y, 12)) { g.x = x; g.y = y; }
     g.tx = x; g.ty = y; g.calmT = 0; g.hitCool = 0; g.staggerT = 0;
   }
+  // 鬼眼安全勘察并拆解地图上的灵异预兆（开启 >=1 层鬼眼按 E 交互）：化陷阱为规律凭据
+  function inspectOmen(state, ctx, ui, o) {
+    if (!state || state.ended || !o || o.armed === false) return false;
+    if ((state.eyeLevel || 0) < 1) return false;
+    o.armed = false; o.activeT = 0; o.cooldown = 0;
+    state.erosion = Math.max(MIN_EROSION, (state.erosion || 0) - 3);
+    if (ui && ui.sfx) ui.sfx('blip');
+    if (o.ghostKind === state.ghostKind && !state.understood) {
+      gainInsight(state, ctx, ui, 1, '鬼眼勘察拆解了「' + (o.omenName || '灵异旧物') + '」');
+    } else if (ui && ui.toast) {
+      ui.toast('已借鬼眼安全拆解「' + (o.omenName || '灵异旧物') + '」，消除触发隐患（侵蚀 -3%）。');
+    }
+    return true;
+  }
   function tripOmen(state, ctx, ui, o, fromUse) {
     if (!state || state.ended || !o || o.armed === false) return false;
     if (o.ghostKind !== state.ghostKind) return false;
@@ -2532,6 +2612,7 @@ MR.ENGINE = (function () {
     if (state.pendingNext) { awakenNextGhost(state, ctx, ui); if (state.ended) return; }
     if (state.knifeSwingT > 0) state.knifeSwingT = Math.max(0, state.knifeSwingT - dt);
     if (state.knifeCd > 0) state.knifeCd = Math.max(0, state.knifeCd - dt);
+    if (state.blinkCd > 0) state.blinkCd = Math.max(0, state.blinkCd - dt);
     // 黄金盒扣下去要按住 BOX_HOLD 秒：期间它得一直被钉住 / 被鬼域定死，你也得贴在跟前；它一挣开这盒就白扣
     if (state.boxCharge > 0 && !state.ended) {
       var gbx = state.ghost, pbx = ctx.player;
@@ -3354,17 +3435,27 @@ MR.ENGINE = (function () {
       return;
     }
     if (u.indexOf('talk:') === 0) {
-      // 普通人：只会讲自己那点话。不知道就是不知道——不会给你任何“规则提示”
+      // 活人幸存者：讲出自身遭遇 + 首次对话附带针对当前厉鬼的现场目击证词（帮助推理杀人规律）
       var who = u.slice(5);
       var npc = NPCS[who];
       if (!npc) return;
+      var firstTalk = !ent.talked;
       if (!ent.dead) {
-        ent.follow = true;                  // 说上话之后，他会跟着你走（想带人出去就带上他）
+        ent.follow = true;                  // 说上话之后，他会跟着你走（带出封锁区可得额外嘉奖，也能克制鬼差）
         ent.talked = (ent.talked || 0) + 1;
         ent.bark = null;
         ent.barkT = 0;
       }
-      var tlines = (ent.talked > 1 && npc.lines2) ? npc.lines2 : npc.lines;
+      var tlines = ((ent.talked > 1 && npc.lines2) ? npc.lines2 : npc.lines).slice();
+      var wline = WITNESS_LINES[state.ghostKind];
+      if (firstTalk && wline) {
+        if (tlines.length >= 3) tlines[tlines.length - 1] = tlines[tlines.length - 1] + ' ' + wline;
+        else tlines.push(wline);
+        if (!state.flags.witnessInsight && !state.understood) {
+          state.flags.witnessInsight = true;
+          gainInsight(state, ctx, ui, 1, '幸存者的现场目击证词');
+        }
+      }
       ui.modal(npc.name, tlines, '按 E / Enter 关闭（时间已暂停）');
     }
   }
@@ -3396,9 +3487,16 @@ MR.ENGINE = (function () {
     var ex = canExtract(state, ctx);
     if (!ex.ok) return false;
     var ms = state.mission === 'rootOnly' ? 'recover' : state.mission;
+    var rescuedNear = 0, nl2 = (ctx && ctx.npcs) || [], pl2 = ctx && ctx.player;
+    if (pl2) {
+      for (var ri3 = 0; ri3 < nl2.length; ri3++) {
+        var nn2 = nl2[ri3];
+        if (!nn2.dead && nn2.follow && dist(nn2.x, nn2.y, pl2.x, pl2.y) < 360) rescuedNear++;
+      }
+    }
     if (ui && ui.sfx) ui.sfx('seal');
-    if (ms === 'survey') { end(state, 'settle', ui, { surveyed: true }); return true; }
-    if (ms === 'recover') { end(state, 'settle', ui, { recovered: true }); return true; }
+    if (ms === 'survey') { end(state, 'settle', ui, { surveyed: true, rescued: rescuedNear }); return true; }
+    if (ms === 'recover') { end(state, 'settle', ui, { recovered: true, rescued: rescuedNear }); return true; }
     if (ms === 'rescue') { end(state, 'escape', ui, { rescued: ex.rescued }); return true; }
     return false;
   }
@@ -3522,7 +3620,7 @@ MR.ENGINE = (function () {
     EYE_LOCK5: EYE_LOCK5, EYE_LOCK7: EYE_LOCK7, EYE_LOCK8: EYE_LOCK8, EYE_CTRL_T: EYE_CTRL_T,
     SELF_REWIND_COSTS: SELF_REWIND_COSTS, SELF_REWIND_MAX: SELF_REWIND_MAX, BIG_REWIND_COST: BIG_REWIND_COST, STATIC_OPEN_COST: STATIC_OPEN_COST, STATIC_RESIST_T: STATIC_RESIST_T, staticResistLimit: staticResistLimit,
     NAIL_RANGE: NAIL_RANGE, BOX_RANGE: BOX_RANGE, S_PIN_BREAK: S_PIN_BREAK,
-    tryRewind: tryRewind,
+    tryRewind: tryRewind, tryBlink: tryBlink, inspectOmen: inspectOmen, WITNESS_LINES: WITNESS_LINES,
     NPCS: NPCS, NPC_POOL: NPC_POOL, NPC_COUNT: NPC_COUNT, NPC_DEAD: NPC_DEAD, CORPSE_LINES: CORPSE_LINES, NPC_BARKS: NPC_BARKS, makeNpcPlan: makeNpcPlan,
     KNOCK_T: KNOCK_T, JING_WATCH_LIMIT: JING_WATCH_LIMIT,
     HUNT_TIME: HUNT_TIME, HUNT_SPEED: HUNT_SPEED, HUNT_QIAO_T: HUNT_QIAO_T, HUNT_JING_T: HUNT_JING_T, startHunt: startHunt, endHunt: endHunt,

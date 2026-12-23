@@ -2659,6 +2659,28 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   })());
   ok('index.html 已包含高清 DOM 红鬼烛仪表、规律看板与个人存档管理弹窗',
     idxHtml.indexOf('id="candle-hud"') >= 0 && idxHtml.indexOf('id="rule-hud"') >= 0 && idxHtml.indexOf('id="saves-modal"') >= 0);
+
+  // 新玩法校验：四层鬼域缩地瞬移（V）/ 鬼眼安全勘察拆解预兆 / 完美规避破招奖赏 / 幸存者目击证词与顺手救人嘉奖
+  ok('四层鬼域·缩地瞬移（tryBlink）：3 层不可用，4 层沿视线瞬移前行、侵蚀 +3% 并进入 2.2s 冷却', (() => {
+    const pB = { x: 400, y: 400 }, cB = makeCtx(pB); const { ui: uiB } = makeUi();
+    const sB = E.newState('ying', seedPlan, null, 'B', null, { eyeMax: 4, fused: true });
+    sB.aim = 0; sB.eyeLevel = 3; sB.erosion = 20;
+    const no3 = E.tryBlink(sB, cB, uiB);
+    sB.eyeLevel = 4;
+    const yes4 = E.tryBlink(sB, cB, uiB);
+    const cdBlock = E.tryBlink(sB, cB, uiB);
+    return no3 === false && yes4 === true && cdBlock === false && pB.x > 500 && sB.erosion === 23 && sB.blinkCd > 2.0;
+  })());
+  ok('鬼眼勘察拆解预兆（inspectOmen）：睁鬼眼拆解预兆不招祸、侵蚀 -3% 且 +1 规律凭据', (() => {
+    const pO2 = { x: 500, y: 500 }, cO2 = makeCtx(pO2); const { ui: uiO2 } = makeUi();
+    const sO2 = E.newState('jing'); sO2.eyeLevel = 1; sO2.erosion = 25; sO2.insight = 0; sO2.understood = false;
+    const om2 = { kind: 'omen', ghostKind: 'jing', omenName: '蒙尘的穿衣镜', armed: true, x: 520, y: 500 };
+    const okIn = E.inspectOmen(sO2, cO2, uiO2, om2);
+    return okIn === true && om2.armed === false && sO2.erosion === 22 && sO2.insight === 1 && sO2.ghost.mode !== 'hunt';
+  })());
+  ok('幸存者目击证词（WITNESS_LINES）覆盖全 11 鬼，且非搜救单顺手救人可获 +12 功勋/人嘉奖',
+    E.GHOST_KINDS.every(k => typeof E.WITNESS_LINES[k] === 'string' && E.WITNESS_LINES[k].length >= 16) &&
+    E.rewardFor('B', 'settle', { surveyed: true, rescued: 2 }, 'survey').pts === E.rewardFor('B', 'settle', { surveyed: true, rescued: 0 }, 'survey').pts + 24);
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
