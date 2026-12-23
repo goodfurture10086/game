@@ -13,9 +13,9 @@ MR.ENGINE = (function () {
     { id: 3, name: '鬼域 · 凝缩',      ts: 0.30, cost: 9.5,  radius: 104, seeR: 99999 },
     { id: 4, name: '鬼域 · 极限',      ts: 0.20, cost: 12.0, radius: 60 },
     { id: 5, name: '鬼域 · 送走',      ts: 0.16, cost: 18.0, radius: 56 },
-    { id: 6, name: '鬼域 · 静止',      ts: 0.04, cost: 26.0, radius: 52 },
-    { id: 7, name: '鬼域 · 重启自身',  ts: 0.04, cost: 34.0, radius: 48 },
-    { id: 8, name: '鬼域 · 大重启',    ts: 0.04, cost: 44.0, radius: 48 }   // 4~8 层：要先“死机”（融合第二只鬼 或 功勋兑换）才开得出来
+    { id: 6, name: '鬼域 · 静止',      ts: 0.04, cost: 20.0, radius: 52 },
+    { id: 7, name: '鬼域 · 重启自身',  ts: 0.04, cost: 25.0, radius: 48 },
+    { id: 8, name: '鬼域 · 大重启',    ts: 0.04, cost: 32.0, radius: 48 }   // 4~8 层：要先“死机”（融合第二只鬼 或 功勋兑换）才开得出来
   ];
   // 鬼眼「叠加」：按住 Q，每 0.6 秒多睁开一只鬼眼（一重→八重）；叠得越深越强，侵蚀也按叠出来的重数扣
   var LEVEL2_T = 0.6;
@@ -31,9 +31,9 @@ MR.ENGINE = (function () {
   var SELF_REWIND_COSTS = [16, 28, 42]; // 七层重启自身完成后自身侵蚀归位目标（16% / 28% / 42%，每局至多 3 次）
   var SELF_REWIND_MAX = SELF_REWIND_COSTS.length;
   var BIG_REWIND_COST = 24;   // 八层大范围重启完成后自身侵蚀归位 24%
-  var STATIC_OPEN_COST = 4;   // 启开六层静止鬼域瞬间附加侵蚀代价（降为 4%，给玩家充裕时间操作与衔接七/八层）
-  var STATIC_RESIST_T = 5.5;  // A 级厉鬼挣脱六层静止鬼域所需秒数（S 级 4.5 秒，足够操作钉死/装盒或按 R 重启）
-  function staticResistLimit(state) { return (state && state.diff === 'S') ? 4.5 : STATIC_RESIST_T; }
+  var STATIC_OPEN_COST = 2;   // 启开六层静止鬼域瞬间附加侵蚀代价（降至 2%，从容展开静止鬼域）
+  var STATIC_RESIST_T = 18.0; // A 级厉鬼挣脱六层静止鬼域所需秒数（S 级 14.0 秒，充裕操作窗口）
+  function staticResistLimit(state) { return (state && state.diff === 'S') ? 14.0 : STATIC_RESIST_T; }
 
   // ---------- 数值 ----------
   var REGEN = 0.45;
@@ -42,12 +42,12 @@ MR.ENGINE = (function () {
   var HIT_DMG = 34;
   var WATCH_LIMIT = 2.6;
   var GHOST_SPEED = 132;
-  var PIN_TIME = 7;          // 钉住时长（秒；×难度 pin ÷鬼的 hard）——它一直在挣，7 秒是上限不是保底
+  var PIN_TIME = 36;         // 棺材钉压制死机时长（秒；×难度 pin ÷鬼的 hard）——钉中后死机数十秒（C 45s / B 36s / A 27s / S 19.8s）
   var NAIL_RANGE = 92;      // 棺材钉够得着的距离（要睁着鬼眼；而且它得先被定住 / 发僵才扎得进）
   var BOX_RANGE = 78;       // 黄金盒扣下去的距离
   var BOX_HOLD = 0.75;      // 盒子扣下去要按住 0.75 秒：期间它挣开 / 你退开就白扣
   var EYE_CTRL_T = 0;       // 取消免费 5 秒零侵蚀控制时间，高层鬼域实时承受真实侵蚀代价
-  var S_PIN_BREAK = 2.4;    // S 级：钉住 2.4 秒还没扣完盒，它会挣开
+  var S_PIN_BREAK = 14.0;   // S 级：钉住满 14 秒还没扣盒，才会强行挣开一次
   var CANDLE_R = 144;
   var CANDLE_SECONDS = 150;   // 强化红鬼烛：正常燃烧约 150 秒一支（原 75 秒）
   var CANDLE_BASE = 1 / CANDLE_SECONDS;
@@ -63,10 +63,10 @@ MR.ENGINE = (function () {
   var KNOCK_CYCLE0 = 7.5;      // 开局多久后第一次敲
   var JING_SLOW = 30, JING_FAST = 150;  // 镜鬼：没被看时慢慢挪 / 被肉眼看时冲过来
   var JING_WATCH_LIMIT = 1.35; // 用肉眼看它超过这么久 → 它开始追杀
-  // 追杀：触发规则后它会直接朝你过来（玩家 168px/s，它稍快一点），撑过 huntT 或打断它才算活下来
-  var HUNT_TIME = 10.5, HUNT_SPEED = 190;
-  var HUNT_QIAO_T = 12, QIAO_HUNT_SPEED = 202, HUNT_STILL_LOSE = 1.15;   // 敲门鬼：站着不动 0.9 秒才甩掉它
-  var HUNT_JING_T = 11, JING_HUNT_SPEED = 212, HUNT_JING_LOSE = 1.2;    // 镜鬼：不看它 1.4 秒 / 睁鬼眼 才甩掉
+  // 追杀：触发规则后它会直接朝你过来，撑过 huntT 或打断它才算活下来（适当压缩追杀时长与速度，避免无止境贴脸连杀）
+  var HUNT_TIME = 7.5, HUNT_SPEED = 176;
+  var HUNT_QIAO_T = 8.5, QIAO_HUNT_SPEED = 186, HUNT_STILL_LOSE = 1.05;   // 敲门鬼：站着不动 1 秒甩掉它
+  var HUNT_JING_T = 8.0, JING_HUNT_SPEED = 194, HUNT_JING_LOSE = 1.1;     // 镜鬼：移开视线 / 睁鬼眼甩掉它
 
   // ---------- 鬼域：有的鬼有，有的没有；有的大、有的小（半径 px；0 = 没有鬼域） ----------
   var GHOST_DOMAINS = { ying: 150, ku: 235, sheng: 0, qiao: 280, jing: 190, guiying: 170, guicha: 0, jiaoming: 0, paijian: 0, kesou: 0, guihua: 200 };
@@ -103,9 +103,9 @@ MR.ENGINE = (function () {
     if (maxLv >= 5 && a >= 1 && a <= 8) {
       var M = {
         5: [0, 0.52, 0.68, 0.85, 0.95, 1.0,  1.0,  1.0,  1.0],
-        6: [0, 0.35, 0.50, 0.70, 0.85, 0.95, 0.62, 1.0,  1.0],
-        7: [0, 0.22, 0.36, 0.55, 0.74, 0.85, 0.48, 0.58, 1.0],
-        8: [0, 0.14, 0.24, 0.42, 0.62, 0.76, 0.36, 0.44, 0.50]
+        6: [0, 0.35, 0.50, 0.70, 0.85, 0.95, 0.42, 1.0,  1.0],
+        7: [0, 0.22, 0.36, 0.55, 0.74, 0.85, 0.33, 0.42, 1.0],
+        8: [0, 0.14, 0.24, 0.42, 0.62, 0.76, 0.26, 0.34, 0.40]
       }[Math.min(8, maxLv)];
       if (M && M[a] != null) masteryK = M[a];
     }
@@ -142,13 +142,13 @@ MR.ENGINE = (function () {
     return out;
   }
 
-  // ---------- 随时间推进的恐怖递增曲线（越往后厉鬼越恐怖，规律更易触发、周期缩短、范围扩大） ----------
+  // ---------- 随时间推进的恐怖递增曲线（越往后厉鬼越恐怖，规律更易触发、周期缩短、范围扩大；前期留足调查喘息时间） ----------
   var TERROR_TIERS = [
     { stage: 0, at: 0,   name: '初期潜伏', triggerMul: 1.00, rangeMul: 1.00, cycleMul: 1.00 },
-    { stage: 1, at: 45,  name: '灵异复苏', triggerMul: 1.25, rangeMul: 1.15, cycleMul: 0.84 },
-    { stage: 2, at: 95,  name: '鬼域压境', triggerMul: 1.55, rangeMul: 1.30, cycleMul: 0.70 },
-    { stage: 3, at: 155, name: '死寂失控', triggerMul: 1.92, rangeMul: 1.48, cycleMul: 0.56 },
-    { stage: 4, at: 220, name: '绝望深渊', triggerMul: 2.38, rangeMul: 1.66, cycleMul: 0.44 }
+    { stage: 1, at: 75,  name: '灵异复苏', triggerMul: 1.18, rangeMul: 1.12, cycleMul: 0.88 },
+    { stage: 2, at: 150, name: '鬼域压境', triggerMul: 1.42, rangeMul: 1.25, cycleMul: 0.76 },
+    { stage: 3, at: 230, name: '死寂失控', triggerMul: 1.72, rangeMul: 1.40, cycleMul: 0.62 },
+    { stage: 4, at: 320, name: '绝望深渊', triggerMul: 2.08, rangeMul: 1.56, cycleMul: 0.48 }
   ];
   function terrorInfo(state) {
     if (!state) return TERROR_TIERS[0];
@@ -170,7 +170,7 @@ MR.ENGINE = (function () {
     if (lv <= 0) return 1;
     var dlv = cfgDiffLv(state && state.diff);
     if (lv >= 6) {
-      if (dlv >= 3) return (state.flags && state.flags.staticBroke) ? 0.78 : 0.18;
+      if (dlv >= 3) return (state.flags && state.flags.staticBroke) ? 0.78 : 0.06;
       return 0.04;
     }
     var tbl = dlv <= 1
@@ -1872,21 +1872,27 @@ MR.ENGINE = (function () {
     };
   }
 
+  // 鬼被肢解/镇僵/燎退期间的位移：点着红鬼烛时退到火圈外，无烛时只退开到安全身距（110px）即原地死机停摆，不会一路滑进地图角落导致钉不到/扣不到盒
+  function staggerRetreat(g, p, speed, gdt, ctx, keepDist) {
+    var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+    if (sdl < (keepDist || 110)) moveGhost(g, (sdx / sdl) * speed * gdt, (sdy / sdl) * speed * gdt, ctx);
+  }
+
   // ---------- 被它抓到（同一套结算，按鬼的种类收尾） ----------
   function hitPlayer(state, ctx, ui) {
     var g = state.ghost, p = ctx.player;
     var kind = state.ghostKind;
     g.huntT = 0; g.huntLoseT = 0;
     if (candleActive(state)) {
-      g.staggerT = 1.3;
+      g.staggerT = 2.2;
       candleWard(state, g, ui);
       ui.sfx('ward'); ui.flash('gold');
-      if (kind === 'ying') startVanish(state, ctx, ui, 0.9);
+      if (kind === 'ying') startVanish(state, ctx, ui, 1.8);
       else { g.mode = 'idle'; g.cryOn = false; g.cryR = 0; g.cryT = 0; g.knockOn = false; g.knockT = 0; g.watchT = 0; }
       return;
     }
-    // 掉血（HP）：鬼瓷替伤（分担 65% 并碎掉一片）、八音盒曲子里不会死
-    var dmg = (36 * (diffOf(state).hunt || 1) * 0.85 + 8) * Math.max(0.55, 1 - 0.15 * ((g && g.severed) || 0));
+    // 掉血（HP）：适当降低单次拍击伤害（B级约 30.1），受击后留足喘息窗口避免连续秒杀
+    var dmg = (26 * (diffOf(state).hunt || 1) * 0.85 + 8) * Math.max(0.55, 1 - 0.15 * ((g && g.severed) || 0));
     if (state.items && state.items.porcelain > 0) {
       state.items.porcelain--;
       dmg *= 0.35;
@@ -1896,7 +1902,7 @@ MR.ENGINE = (function () {
     state.hp = (state.hp === undefined ? 100 : state.hp) - dmg;
     if (state.musicT > 0) state.hp = Math.max(1, state.hp);      // 曲子里不会死
     var dx = p.x - g.x, dy = p.y - g.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-    if (ctx.knock) ctx.knock(p, (dx / d) * 56, (dy / d) * 56);
+    if (ctx.knock) ctx.knock(p, (dx / d) * 64, (dy / d) * 64);
     noteAttack(state, kind, g, p);
     if (ui.sfx) ui.sfx('strike_' + kind);
     ui.shake(7, 0.45); ui.flash('blood');
@@ -1906,16 +1912,19 @@ MR.ENGINE = (function () {
       end(state, 'devoured', ui, { cause: 'ghost_strike', killer: kind });
       return;
     }
+    // 受击后给予 2.4~3.6 秒安全喘息期，杜绝贴脸连击秒杀
     if (kind === 'ku') {
-      g.cryT = 0; g.cryOn = false; g.cryR = 0; g.exposed = 0; g.hitCool = 1.5; g.mode = 'idle';
+      g.cryT = 0; g.cryOn = false; g.cryR = 0; g.exposed = 0; g.hitCool = 3.6; g.staggerT = 2.4; g.calmT = 3.0; g.mode = 'idle';
     } else if (kind === 'sheng') {
-      g.ropes = []; g.ropeT = 2.4; g.hitCool = 1.2; g.mode = 'idle';
+      g.ropes = []; g.ropeT = 3.6; g.hitCool = 3.5; g.staggerT = 2.4; g.calmT = 3.0; g.mode = 'idle';
     } else if (kind === 'qiao') {
-      g.knockOn = false; g.knockT = 0; g.knockCycle = 6.5; g.marked = false; g.hitCool = 1.8; g.mode = 'idle';
+      g.knockOn = false; g.knockT = 0; g.knockCycle = 8.0; g.marked = false; g.hitCool = 3.6; g.staggerT = 2.4; g.calmT = 3.0; g.mode = 'idle';
     } else if (kind === 'jing') {
-      g.watchT = 0; g.hitCool = 1.8; g.calmT = 1.5; g.mode = 'idle';
+      g.watchT = 0; g.hitCool = 3.6; g.staggerT = 2.4; g.calmT = 3.2; g.mode = 'idle';
+    } else if (kind === 'ying') {
+      startVanish(state, ctx, ui, 3.0);
     } else {
-      startVanish(state, ctx, ui, 1.5);
+      g.hitCool = 3.6; g.staggerT = 2.4; g.calmT = 3.2; g.mode = 'idle';
     }
   }
 
@@ -1963,7 +1972,8 @@ MR.ENGINE = (function () {
       if (c && dist(c.x, c.y, p.x, p.y) > 320) { far = c; break; }
     }
     if (far) { g.x = far.x; g.y = far.y; g.tx = far.x; g.ty = far.y; }
-    g.calmT = 1.4;
+    g.calmT = 3.5;
+    g.hitCool = Math.max(g.hitCool || 0, 2.6);
     if (ui.sfx) ui.sfx('vanish');
   }
 
@@ -1976,8 +1986,7 @@ MR.ENGINE = (function () {
     var candle = candleActive(state);
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.huntT = 0; g.huntLoseT = 0; g.mode = 'idle';
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 150 * gdt, (sdy / sdl) * 150 * gdt, ctx);
+      staggerRetreat(g, p, 150, gdt, ctx);
       return;
     }
     // 鬼烛的火烧到它 → 它被燎退，追杀中断
@@ -2337,8 +2346,7 @@ MR.ENGINE = (function () {
       g.mode = 'stalk';
       takeMannequin(state, ctx);
       g.watchedT = 0; g.stuckAcc = 0; g.stuckCheck = 0;
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 170 * gdt, (sdy / sdl) * 170 * gdt, ctx);
+      staggerRetreat(g, p, 170, gdt, ctx, candle ? CANDLE_R + 14 : 110);
       if (g.staggerT <= 0) g.staggerT = 0;
       return;
     }
@@ -2423,8 +2431,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.mode = 'idle'; g.cryOn = false; g.cryR = 0;
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 120 * gdt, (sdy / sdl) * 120 * gdt, ctx);
+      staggerRetreat(g, p, 120, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -2499,8 +2506,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.mode = 'idle';
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 140 * gdt, (sdy / sdl) * 140 * gdt, ctx);
+      staggerRetreat(g, p, 140, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -2579,8 +2585,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.knockOn = false; g.knockT = 0; g.mode = 'idle';
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      staggerRetreat(g, p, 130, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -2681,8 +2686,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.watchT = 0; g.mode = 'idle';
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 140 * gdt, (sdy / sdl) * 140 * gdt, ctx);
+      staggerRetreat(g, p, 140, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -2741,8 +2745,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.mode = 'idle'; g.looked = false;
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      staggerRetreat(g, p, 130, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -2792,8 +2795,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.mode = 'idle';
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      staggerRetreat(g, p, 130, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -2834,8 +2836,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { g.callOn = false; huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.mode = 'idle'; g.callOn = false; g.callT = 0;
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      staggerRetreat(g, p, 130, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -2894,8 +2895,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { g.patOn = false; huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.mode = 'idle'; g.patOn = false;
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      staggerRetreat(g, p, 130, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -2953,8 +2953,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { g.coughOn = false; huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.mode = 'idle'; g.coughOn = false;
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      staggerRetreat(g, p, 130, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -3007,8 +3006,7 @@ MR.ENGINE = (function () {
     if (g.mode === 'hunt') { huntStep(state, dt, ctx, ui, dom); return; }
     if (g.staggerT > 0) {
       g.staggerT -= dt; g.mode = 'idle'; g.watchT = 0;
-      var sdx = g.x - p.x, sdy = g.y - p.y, sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      moveGhost(g, (sdx / sdl) * 130 * gdt, (sdy / sdl) * 130 * gdt, ctx);
+      staggerRetreat(g, p, 130, gdt, ctx);
       return;
     }
     if (g.hitCool > 0) g.hitCool -= dt;
@@ -3441,7 +3439,7 @@ MR.ENGINE = (function () {
         state.flags.staticBroke = true;
         eyeStatic = false;
         state.lastErosionCause = 'static_break';
-        state.erosion = Math.min(100, state.erosion + 10);
+        state.erosion = Math.min(100, state.erosion + 4);
         if (ui && ui.toast) ui.toast(state.diff === 'S' ? 'S 级厉鬼硬生生撕开了静止鬼域！' : 'A 级厉鬼挣脱了静止压制，开始追杀！');
         if (ui && ui.shake) ui.shake(6, 0.45);
         if (ui && ui.flash) ui.flash('blood');
@@ -3596,7 +3594,7 @@ MR.ENGINE = (function () {
       var gb = state.ghost;
       gb.mode = 'idle'; gb.pinT = 0; gb.staggerT = 0; gb.calmT = 0;
       state.lastErosionCause = 'pin_break';
-      state.erosion = Math.min(100, state.erosion + 8);
+      state.erosion = Math.min(100, state.erosion + 4);
       if (ui && ui.toast) ui.toast('钉子松了——它挣开了。');
       ui.shake(5, 0.4);
       startHunt(state, ctx, ui, 6);
@@ -3859,7 +3857,9 @@ MR.ENGINE = (function () {
       state.primaryRuleDisabledT = Math.max(state.primaryRuleDisabledT || 0, 18);
       severedRuleMsg = '【核心主规律被劈残失灵 18 秒！】';
     }
-    g.staggerT = Math.max(g.staggerT || 0, 4.5);
+    // 柴刀肢解触发「厉鬼死机停摆」：第一刀死机 24 秒、第二刀 30 秒、第三刀 36 秒，彻底压制反扑并提供充裕装盒/喘息时间！
+    var cutDeadlockT = g.severed === 1 ? 24 : (g.severed === 2 ? 30 : 36);
+    g.staggerT = Math.max(g.staggerT || 0, cutDeadlockT);
     if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; g.preWarned = false; }
     state.knifeFxT = 0.62; state.knifeFx = { x: medHit ? medHit.x : g.x, y: medHit ? medHit.y : g.y, cut: g.severed, kind: kind, viaMedium: !!medHit };
     state.knifeHitSeq = (state.knifeHitSeq || 0) + 1;
@@ -3893,8 +3893,8 @@ MR.ENGINE = (function () {
     if (state.flags.knife >= 2 && !state.understood) { learnGhost(state, ctx, ui); learned = true; }
     if (ui && ui.toast) {
       var msg = medHit
-        ? ('柴刀斩断厉鬼媒介脚印，灵异隔空传导——目标已被肢解（' + g.severed + '/3）！' + severedRuleMsg)
-        : ('柴刀斩中媒介（' + g.severed + '/3），目标灵异被肢解削弱。' + severedRuleMsg);
+        ? ('柴刀斩断厉鬼媒介脚印，目标陷入死机停摆 ' + cutDeadlockT + ' 秒（' + g.severed + '/3）！' + severedRuleMsg)
+        : ('柴刀斩中媒介（' + g.severed + '/3），目标陷入死机停摆 ' + cutDeadlockT + ' 秒。' + severedRuleMsg);
       if (candleAbsorbed >= needFrac - 1e-6) {
         msg += '左手红鬼烛幽火暴涨，瞬烧九成烛身替你硬扛下了全部反噬（自身无伤）！';
       } else if (candleAbsorbed > 0) {
@@ -4028,12 +4028,12 @@ MR.ENGINE = (function () {
       if (f.d > 70) { ui.toast('距离太远，贴不上。'); return; }
       if (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish') { ui.toast('当前状态无法贴符。'); return; }
       state.items.charm--;
-      g.staggerT = Math.max(g.staggerT || 0, 4.5);
-      g.charmedT = Math.max(g.charmedT || 0, 4.5);
+      g.staggerT = Math.max(g.staggerT || 0, 10.0);
+      g.charmedT = Math.max(g.charmedT || 0, 10.0);
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       state.charmFxT = 0.7; state.charmFx = { x: g.x, y: g.y };
       ui.sfx('item_charm'); ui.flash('gold'); ui.shake(3, 0.3);
-      if (ui.toast) ui.toast('镇魂符贴实，厉鬼行动停滞 4.5 秒。');
+      if (ui.toast) ui.toast('镇魂符贴实，厉鬼行动停滞 10 秒。');
       return;
     }
     if (slot === 9) { // 引魂香：插在面前 110px——烟把鬼引过去 14 秒，这期间它不追你
@@ -4386,8 +4386,9 @@ MR.ENGINE = (function () {
       out.reason = '触犯附加律【' + subWarn.name + '】！';
     }
     if (!p) return out;
-    if (g.mode === 'pinned') { out.reason = '已被棺材钉压制'; return out; }
+    if (g.mode === 'pinned') { out.reason = '棺材钉死机压制（剩 ' + Math.ceil(g.pinT || 0) + 's）'; return out; }
     if (g.mode === 'trapped') { out.reason = '已被鬼域定身'; return out; }
+    if ((g.staggerT || 0) >= 2.0) { out.reason = '厉鬼死机停摆中（剩 ' + Math.ceil(g.staggerT) + 's）'; return out; }
     if (g.mode === 'hunt' || g.mode === 'attack') {
       out.safe = false; out.warn = true;
       out.reason = '触发规律 · 正在追杀！';

@@ -226,7 +226,7 @@ function calm(state) {
   ok('它靠近了', Math.hypot(s.ghost.x - p.x, s.ghost.y - p.y) < 100, Math.round(Math.hypot(s.ghost.x - p.x, s.ghost.y - p.y)));
   ok('起手了', s.ghost.mode === 'attack', s.ghost.mode);
   run(s, ui, ctx, 0.5);
-  ok('背后被命中 → 掉血（HP 100 → 约 61：36×0.85+8；侵蚀不再因为挨打上涨）', s.hp > 56 && s.hp < 66 && s.erosion < 16, s.hp.toFixed(1) + '/' + s.erosion.toFixed(1));
+  ok('背后被命中 → 掉血（HP 100 → 约 70：26×0.85+8；侵蚀不再因为挨打上涨）', s.hp > 66 && s.hp < 74 && s.erosion < 16, s.hp.toFixed(1) + '/' + s.erosion.toFixed(1));
   ok('命中后它消失换位置', s.ghost.mode === 'vanish', s.ghost.mode);
 }
 
@@ -365,7 +365,7 @@ function calm(state) {
   s = E.newState(); s.items.nail = 1;
   s.ghost.x = 1024; s.ghost.y = 740; s.ghost.mode = 'hidden'; s.ghost.mannequin = -1; s.aim = Math.PI / 2;
   E.setEyeHold(s, true, ui); s.ghost.staggerT = 0.8; E.useItem(s, 2, ctx, ui); E.setEyeHold(s, false, ui);
-  ok('钉住 7 秒计时', Math.abs(s.ghost.pinT - E.PIN_TIME) < 0.001 && E.PIN_TIME === 7, s.ghost.pinT);
+  ok('钉住 36 秒死机计时', Math.abs(s.ghost.pinT - E.PIN_TIME) < 0.001 && E.PIN_TIME === 36, s.ghost.pinT);
   run(s, ui, ctx, E.PIN_TIME + 0.2);
   ok('7 秒后挣脱 → vanish', s.ghost.mode === 'vanish', s.ghost.mode);
 }
@@ -1087,7 +1087,7 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   // 鬼越强：钉子钉得越短（A/S 级在镇魂符或柴刀削弱后可钉入）
   const pinT = (dg) => { const q = rawD(dg); q.understood = true; q.eyeLevel = 1; q.items.nail = 1; q.aim = -Math.PI / 2; q.ghost.x = 1024; q.ghost.y = 660; q.ghost.mode = 'hidden'; q.ghost.mannequin = -1; q.ghost.staggerT = 0.8; if (dg === 'A' || dg === 'S') q.ghost.charmedT = 3; E.useItem(q, 2, ctx, ui); return q.ghost.pinT; };
   const pC = pinT('C'), pB = pinT('B'), pA = pinT('A'), pS = pinT('S');
-  ok('鬼越强，钉子钉得越短（C 8.75 / B 7 / A 5.25 / S 3.85 秒——A/S 需强压制才能钉入）', pC > pB && pB > pA && pA > pS && Math.abs(pC - E.PIN_TIME * E.DIFFS.C.pin) < 1e-6 && Math.abs(pS - E.PIN_TIME * E.DIFFS.S.pin) < 1e-6 && E.PIN_TIME === 7 && pB === 7 && pS > 3.5, [pC, pB, pA, pS].map(v => v.toFixed(1)).join('/'));
+  ok('鬼越强，钉子钉得越短（C 45 / B 36 / A 27 / S 19.8 秒——A/S 需强压制才能钉入）', pC > pB && pB > pA && pA > pS && Math.abs(pC - E.PIN_TIME * E.DIFFS.C.pin) < 1e-6 && Math.abs(pS - E.PIN_TIME * E.DIFFS.S.pin) < 1e-6 && E.PIN_TIME === 36 && pB === 36 && pS > 19, [pC, pB, pA, pS].map(v => v.toFixed(1)).join('/'));
 }
 
 // ===== 2.24 任务类型（勘察/回收/搜救/守夜/特级关押）+ 替死娃娃 + 总部奖励 =====
@@ -1388,21 +1388,21 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   s6.ghost.x = 1024; s6.ghost.y = 640; s6.ghost.mode = 'stalk'; s6.ghost.mannequin = -1; s6.ghost.staggerT = 0; s6.ghost.hitCool = 9;
   s6.candleOn = true; s6.candleFuel = 1; s6.items.nail = 1; s6.items.box = 1; s6.understood = true; s6.erosion = 10; s6.flags.sentTry = true;
   E.openEyeAt(s6, 6, ui);
-  ok('启开六层静止鬼域：立刻扣启层侵蚀 +4%（无免费盾，操作窗口充裕）', s6.eyeLevel === 6 && s6.ctrlT === 0 && Math.abs(s6.erosion - 14) < 0.05, s6.eyeLevel + '/' + s6.erosion.toFixed(1));
+  ok('启开六层静止鬼域：立刻扣启层侵蚀 +2%（操作窗口充裕）', s6.eyeLevel === 6 && s6.ctrlT === 0 && Math.abs(s6.erosion - 12) < 0.05, s6.eyeLevel + '/' + s6.erosion.toFixed(1));
   const g6x = s6.ghost.x, g6y = s6.ghost.y, f6 = s6.candleFuel, e6 = s6.erosion;
   run(s6, ui, ctx, 0.5);
-  ok('六层静止（B 级）：鬼一动不动、红鬼烛不烧、侵蚀按八层熟练度平滑消耗（≈4.68/s）', Math.abs(s6.ghost.x - g6x) < 0.01 && Math.abs(s6.ghost.y - g6y) < 0.01 && Math.abs(s6.candleFuel - f6) < 1e-9 && Math.abs((s6.erosion - e6) - E.eyeDrain(s6, 6) * 0.5) < 0.2, 'dE=' + (s6.erosion - e6).toFixed(2));
+  ok('六层静止（B 级）：鬼一动不动、红鬼烛不烧、侵蚀按八层熟练度平滑低耗（≈2.24/s）', Math.abs(s6.ghost.x - g6x) < 0.01 && Math.abs(s6.ghost.y - g6y) < 0.01 && Math.abs(s6.candleFuel - f6) < 1e-9 && Math.abs((s6.erosion - e6) - E.eyeDrain(s6, 6) * 0.5) < 0.2, 'dE=' + (s6.erosion - e6).toFixed(2));
   E.useItem(s6, 2, ctx, ui);
   ok('六层静止鬼域内可钉入棺材钉并贴近扣盒', s6.ghost.mode === 'pinned' && s6.items.nail === 0, s6.ghost.mode);
   const s6a = newStateRaw('sheng', seedPlan, { daylight: false, domain: false }, 'A', null, { eyeMax: 8, fused: true }); calm(s6a);
-  s6a.ghost.x = 1024; s6a.ghost.y = 500; s6a.ghost.mode = 'hunt'; s6a.ghost.huntT = 10; s6a.ghost.staggerT = 0; s6a.ghost.hitCool = 9; s6a.erosion = 10;
+  s6a.ghost.x = 1024; s6a.ghost.y = 500; s6a.ghost.mode = 'hunt'; s6a.ghost.huntT = 30; s6a.ghost.staggerT = 0; s6a.ghost.hitCool = 9; s6a.erosion = 10;
   E.openEyeAt(s6a, 6, ui);
   run(s6a, ui, ctx, 0.5);
-  ok('六层静止对 A 级无法完全冻死：仍以 0.18× 速度缓缓逼近', s6a.ghost.y > 505 && s6a.flags.staticBroke === false, 'y=' + s6a.ghost.y.toFixed(1));
-  run(s6a, ui, ctx, 2.0);
-  ok('A 级在六层静止鬼域 2.5 秒时仍处于压制中（足够钉死/装盒或按 R 重启）', s6a.flags.staticBroke === false, String(s6a.staticT));
-  run(s6a, ui, ctx, 3.2);
-  ok('A 级在六层静止鬼域满 5.5 秒后强行破域：staticBroke=true 并触发追杀与侵蚀反噬', s6a.flags.staticBroke === true && (s6a.ghost.mode === 'hunt' || s6a.ghost.mode === 'attack'), s6a.flags.staticBroke + '/' + s6a.ghost.mode);
+  ok('六层静止对 A 级强压制至 0.06× 极慢蠕动', s6a.ghost.y > 501 && s6a.ghost.y < 515 && s6a.flags.staticBroke === false, 'y=' + s6a.ghost.y.toFixed(1));
+  run(s6a, ui, ctx, 8.0);
+  ok('A 级在六层静止鬼域 8.5 秒时仍处于压制中（充裕时间钉死/装盒/重启）', s6a.flags.staticBroke === false, String(s6a.staticT));
+  run(s6a, ui, ctx, 10.0);
+  ok('A 级在六层静止鬼域满 18 秒后强行破域：staticBroke=true 并触发追杀与轻微反噬', s6a.flags.staticBroke === true && (s6a.ghost.mode === 'hunt' || s6a.ghost.mode === 'attack'), s6a.flags.staticBroke + '/' + s6a.ghost.mode);
   // 七层「重启自身」：按 R 原地复原自身伤势（位置不变！）并清掉叠层累积侵蚀，精准归位至 16% / 28% / 42%（每局至多 3 次，不动鬼与时间、不返还已用道具）
   const s7 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true }); calm(s7);
   s7.ghost.x = 600; s7.ghost.y = 300; s7.ghost.mode = 'pinned'; s7.ghost.pinT = 9999; s7.ghost.staggerT = 0; s7.ghost.hitCool = 9;
@@ -1495,7 +1495,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   const sC = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { charm: 1 }); calm(sC);
   sC.understood = true; sC.eyeLevel = 1; sC.ghost.x = 1024; sC.ghost.y = 640; sC.ghost.mode = 'stalk'; sC.ghost.mannequin = -1; sC.ghost.staggerT = 0; sC.ghost.hitCool = 9;
   E.useItem(sC, 8, ctx, ui);
-  ok('镇魂符（8 键）：睁着鬼眼贴近 → 定住 4.5 秒', sC.ghost.staggerT >= 4.4 && sC.items.charm === 0, sC.ghost.staggerT.toFixed(2) + '/' + sC.ghost.mode);
+  ok('镇魂符（8 键）：睁着鬼眼贴近 → 定住 10 秒', sC.ghost.staggerT >= 9.9 && sC.items.charm === 0, sC.ghost.staggerT.toFixed(2) + '/' + sC.ghost.mode);
   const sC2 = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { charm: 1 }); calm(sC2);
   sC2.understood = true; sC2.eyeLevel = 1; sC2.ghost.x = 1024; sC2.ghost.y = 640; sC2.ghost.mode = 'stalk'; sC2.ghost.mannequin = -1; sC2.ghost.staggerT = 0; sC2.ghost.hitCool = 9;
   E.useItem(sC2, 8, ctx, ui);
@@ -1534,30 +1534,30 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   const dI1 = Math.hypot(sI.ghost.x - sI.decoyX, sI.ghost.y - sI.decoyY);
   ok('引魂香：鬼被烟牵着朝香头挪（越来越近）', dI1 < dI0 - 100, dI0.toFixed(0) + '→' + dI1.toFixed(0));
   // 棺材钉变长 & 够得着 96px
-  ok('棺材钉：够得着 92px、钉住 7 秒；盒子 78px 且要按住 0.75 秒', E.NAIL_RANGE === 92 && E.PIN_TIME === 7 && E.BOX_RANGE === 78 && E.BOX_HOLD === 0.75);
+  ok('棺材钉：够得着 92px、死机钉住 36 秒；盒子 78px 且要按住 0.75 秒', E.NAIL_RANGE === 92 && E.PIN_TIME === 36 && E.BOX_RANGE === 78 && E.BOX_HOLD === 0.75);
   const sNail = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { nail: 1 }); calm(sNail);
   sNail.understood = true; sNail.eyeLevel = 1; sNail.aim = -Math.PI / 2; sNail.ghost.x = 1024; sNail.ghost.y = 610; sNail.ghost.mode = 'hidden'; sNail.ghost.mannequin = -1; sNail.ghost.staggerT = 0.8;
   E.useItem(sNail, 2, ctx, ui);
-  ok('90px 处、它动不了时一钉就中（钉子 7 秒）', sNail.ghost.mode === 'pinned' && Math.abs(sNail.ghost.pinT - E.PIN_TIME) < 0.01, sNail.ghost.mode + '/' + sNail.ghost.pinT);
+  ok('90px 处、它动不了时一钉就中（钉子死机 36 秒）', sNail.ghost.mode === 'pinned' && Math.abs(sNail.ghost.pinT - E.PIN_TIME) < 0.01, sNail.ghost.mode + '/' + sNail.ghost.pinT);
   // A 级「翻脸」：鬼域收拢到 2 阶段，它更快
   const sA = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'A'); calm(sA);
   sA.escalate = [0.2, 0.4, 0.6]; calm(sA); sA.ghost.x = 1024; sA.ghost.y = 800; sA.ghost.mode = 'pinned'; sA.ghost.pinT = 9999; sA.ghost.hitCool = 9;
   ok('A 级一开始没翻脸', sA.flags.rageOn !== true && E.DIFFS.A.rage === true && E.DIFFS.S.rage === true);
   run(sA, ui, ctx, 0.45);
   ok('A 级：鬼域收拢到第 2 阶段 → 翻脸（rageOn），弹一句', sA.flags.rageOn === true && sA.escal >= 2 && log.toast.join('').indexOf('翻脸') >= 0, sA.escal + '/' + sA.flags.rageOn);
-  // S 级「挣钉」：需先柴刀削弱/贴镇魂符才钉得进；钉住满 2.4 秒还没扣盒 → 挣开一次（侵蚀 +8、立刻追杀、之后钉子只钉 7 成久）
+  // S 级「挣钉」：需先柴刀削弱/贴镇魂符才钉得进；钉住满 14 秒还没扣盒 → 挣开一次（侵蚀 +4、立刻追杀、之后钉子只钉 7 成久）
   const sSp = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'S', { nail: 2, box: 1 });
   sSp.understood = true; sSp.eyeLevel = 1; sSp.aim = -Math.PI / 2; sSp.ghost.x = 1024; sSp.ghost.y = 640; sSp.ghost.mode = 'hidden'; sSp.ghost.mannequin = -1; sSp.ghost.hitCool = 99;
   sSp.ghost.calmT = 0; sSp.ghost.staggerT = 0.8; sSp.ghost.charmedT = 3;
   E.useItem(sSp, 2, ctx, ui);
   E.setEyeHold(sSp, false, ui);
   const pinFirst = sSp.ghost.pinT, eBeforeBreak = sSp.erosion;
-  ok('S 级：镇魂符压制后先钉住了（S 钉 3.85 秒）', sSp.ghost.mode === 'pinned' && pinFirst > 3.5 && pinFirst < 4.2, pinFirst.toFixed(2));
-  run(sSp, ui, ctx, 2.2);
-  ok('钉住 2.2 秒还没挣开（还差一点）', sSp.ghost.mode === 'pinned' && !sSp.flags.brokePin, sSp.ghost.mode);
+  ok('S 级：镇魂符压制后先钉住了（S 钉死机 19.8 秒）', sSp.ghost.mode === 'pinned' && pinFirst > 19.0 && pinFirst < 20.5, pinFirst.toFixed(2));
+  run(sSp, ui, ctx, 12.0);
+  ok('钉住 12 秒还没挣开（充裕时间装盒或喘息）', sSp.ghost.mode === 'pinned' && !sSp.flags.brokePin, sSp.ghost.mode);
   const eLate = sSp.erosion;
-  run(sSp, ui, ctx, 0.4);
-  ok('S 级：钉住满 2.4 秒还没扣完盒 → 它挣开（侵蚀 +8、立刻追杀）', sSp.flags.brokePin === true && sSp.ghost.mode === 'hunt' && sSp.erosion >= eLate + 7 && /挣开/.test(log.toast.join('')), sSp.ghost.mode + '/' + (sSp.erosion - eLate).toFixed(1));
+  run(sSp, ui, ctx, 2.4);
+  ok('S 级：钉住满 14 秒还没扣完盒 → 它挣开（侵蚀 +4、立刻追杀）', sSp.flags.brokePin === true && sSp.ghost.mode === 'hunt' && sSp.erosion >= eLate + 2.5 && /挣开/.test(log.toast.join('')), sSp.ghost.mode + '/' + (sSp.erosion - eLate).toFixed(1));
   // 挣开后它会逃离一会儿，这里把它拉回来再钉一次：时间只有 7 成
   sSp.ghost.mode = 'hidden'; sSp.ghost.mannequin = -1; sSp.ghost.staggerT = 0.8; sSp.ghost.charmedT = 3; sSp.ghost.x = 1024; sSp.ghost.y = 640; sSp.ghost.hitCool = 99;
   sSp.eyeLevel = 1;
@@ -1876,7 +1876,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
     E.useItem(s, 11, ctx, ku);
     ok('按 — 先握刀：进入持刀态、刀不消耗、还没伤到鬼也不算挥刀', s.knifeEquipped === true && s.items.knife === 1 && s.ghost.severed === 0 && s.hp === 100 && s.knifeSwingT === 0, s.knifeEquipped + '/' + s.ghost.severed + '/' + s.hp);
     E.useItem(s, 11, ctx, ku);
-    ok('再按 — 挥刀劈中媒介：肢解 1/3、它定住 4.5 秒、反噬最大生命九成（HP 100→10）、刀仍不消耗', s.ghost.severed === 1 && s.ghost.staggerT >= 4.4 && Math.abs(s.hp - 10) < 1e-6 && s.items.knife === 1 && s.flags.knife === 1 && s.knifeEquipped === true && s.understood === false && s.knifeSwingT > 0.2, s.ghost.severed + '/' + s.ghost.staggerT.toFixed(1) + '/' + s.hp.toFixed(1));
+    ok('再按 — 挥刀劈中媒介：肢解 1/3、厉鬼死机停摆 24 秒、反噬最大生命九成（HP 100→10）、刀仍不消耗', s.ghost.severed === 1 && s.ghost.staggerT >= 23.9 && Math.abs(s.hp - 10) < 1e-6 && s.items.knife === 1 && s.flags.knife === 1 && s.knifeEquipped === true && s.understood === false && s.knifeSwingT > 0.2, s.ghost.severed + '/' + s.ghost.staggerT.toFixed(1) + '/' + s.hp.toFixed(1));
     ok('挥刀有收刀硬直：刚劈完连按 — 不会同一瞬间再砍一截', (E.useItem(s, 11, ctx, ku), s.ghost.severed === 1 && s.hp === 10), s.ghost.severed + '/' + s.hp);
     ok('砍过一截媒介：它散了架，钉子硬度降两成（ghostHard 1.2 → 0.96）', Math.abs(E.ghostHard(s, 'guihua') - 1.2 * 0.8) < 1e-6, E.ghostHard(s, 'guihua').toFixed(2));
     s.ghost.staggerT = 0; s.ghost.mode = 'idle'; s.ghost.calmT = 99; s.ghost.hitCool = 9;
@@ -1885,7 +1885,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
     s.ghost.x = 1024; s.ghost.y = 640; s.ghost.calmT = 99; s.ghost.hitCool = 9;
     E.useItem(s, 11, ctx, ku);
     ok('再挥一刀（八音盒锁血）：肢解 2/3 → 连砍两刀看懂规矩；九成反噬把血抽到只剩 1', s.ghost.severed === 2 && s.flags.knife === 2 && s.understood === true && Math.abs(s.hp - 1) < 1e-6, s.ghost.severed + '/' + s.flags.knife + '/' + s.understood + '/' + s.hp.toFixed(1));
-    ok('肢解两截后钉子更牢（hard 0.72，pinT = 7 / 0.72 ≈ 9.7 秒）', Math.abs(E.ghostHard(s, 'guihua') - 1.2 * 0.6) < 1e-6 && Math.abs(E.PIN_TIME * E.DIFFS.B.pin / E.ghostHard(s, 'guihua') - 7 / 0.72) < 0.01, (E.PIN_TIME / E.ghostHard(s, 'guihua')).toFixed(1));
+    ok('肢解两截后钉子更牢（hard 0.72，pinT = 36 / 0.72 = 50 秒）', Math.abs(E.ghostHard(s, 'guihua') - 1.2 * 0.6) < 1e-6 && Math.abs(E.PIN_TIME * E.DIFFS.B.pin / E.ghostHard(s, 'guihua') - 36 / 0.72) < 0.01, (E.PIN_TIME / E.ghostHard(s, 'guihua')).toFixed(1));
     run(s, ku, ctx, 0.55);
     s.ghost.x = 1024; s.ghost.y = 640; s.ghost.calmT = 99; s.ghost.hitCool = 9;
     E.useItem(s, 11, ctx, ku);
@@ -1944,7 +1944,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   ok('肢解三截后鬼的速度明显下降（0.12 秒追击位移只剩约 52%）', mv0 > 8 && mv3 > 4 && mv3 / mv0 > 0.46 && mv3 / mv0 < 0.6, mv0.toFixed(2) + '→' + mv3.toFixed(2) + ' ×' + (mv3 / mv0).toFixed(2));
   const hit0 = mkHunt(0, 50), hit3 = mkHunt(3, 50);
   run(hit0, wu, wc, 0.35); run(hit3, wu, wc, 0.85);
-  ok('肢解三截后它撞人的伤害也变轻：HP 100→61.4（38.6） vs →78.77（约 21.2，减 45%）', hit0.hitSeq === 1 && hit3.hitSeq === 1 && Math.abs(hit0.hp - 61.4) < 0.05 && Math.abs(hit3.hp - 78.77) < 0.06, hit0.hp.toFixed(2) + ' / ' + hit3.hp.toFixed(2) + ' / hits ' + hit0.hitSeq + ',' + hit3.hitSeq);
+  ok('肢解三截后它撞人的伤害也变轻：HP 100→69.9（30.1） vs →83.45（约 16.55，减 45%）', hit0.hitSeq === 1 && hit3.hitSeq === 1 && Math.abs(hit0.hp - 69.9) < 0.05 && Math.abs(hit3.hp - 83.445) < 0.06, hit0.hp.toFixed(2) + ' / ' + hit3.hp.toFixed(2) + ' / hits ' + hit0.hitSeq + ',' + hit3.hitSeq);
 }
 
 // ===== 2.33 建筑模板地图（商场 / 医院）+ 走廊地面 =====
@@ -2288,7 +2288,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   calm(s7);
   E.openEyeAt(s7, 6, ui);
   run(s7, ui, ctx, 0.5);
-  ok('死机后可直接选六层静止：启层 +4% 并实时按熟练度扣侵蚀（无免费控制盾，时间暂停可充裕操作）', s7.eyeLevel === 6 && s7.ctrlT === 0 && Math.abs(s7.erosion - (12 + 4 + E.eyeDrain(s7, 6) * 0.5)) < 0.25, s7.eyeLevel + '/' + s7.ctrlT + '/' + s7.erosion.toFixed(2));
+  ok('死机后可直接选六层静止：启层 +2% 并实时按熟练度低耗扣侵蚀（时间暂停可充裕操作）', s7.eyeLevel === 6 && s7.ctrlT === 0 && Math.abs(s7.erosion - (12 + 2 + E.eyeDrain(s7, 6) * 0.5)) < 0.25, s7.eyeLevel + '/' + s7.ctrlT + '/' + s7.erosion.toFixed(2));
   const eroSame = s7.erosion;
   E.openEyeAt(s7, 6, ui);
   ok('轮盘再次确认同一个已开的 6 层不会重复扣启层侵蚀', Math.abs(s7.erosion - eroSame) < 0.01, String(s7.erosion));
@@ -2455,7 +2455,7 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     const s = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B');
     rates.push(+E.eyeDrain(s, lv).toFixed(2));
   }
-  ok('鬼眼每秒侵蚀随档位递增（一档 3.6 → 八档 44，乘难度）', rates[0] === 3.6 && rates[7] === 44 && rates.every((r, i) => i === 0 || r > rates[i - 1]), rates.join(' / '));
+  ok('鬼眼每秒侵蚀随档位递增（一档 3.6 → 八档 32，乘难度）', rates[0] === 3.6 && rates[7] === 32 && rates.every((r, i) => i === 0 || r > rates[i - 1]), rates.join(' / '));
   // tick 实测：一档 / 二档 / 三档各睁 1 秒，侵蚀增量必须不同（就是 eyeDrain 那条曲线）
   const deltas = [], expect = [3.6, 6.0, 9.5];
   for (const lv of [1, 2, 3]) {
@@ -2471,7 +2471,7 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   ok('实测睁眼 1 秒：一档 +3.6 / 二档 +6.0 / 三档 +9.5——层数不同，涨得不一样', Math.abs(deltas[0] - expect[0]) < 0.08 && Math.abs(deltas[1] - expect[1]) < 0.1 && Math.abs(deltas[2] - expect[2]) < 0.14, deltas.join(' / '));
   // 八层死机上限驭鬼者开低层鬼眼极省侵蚀，且 6~8 层亦有充裕操作窗口（1层≈0.25/s < 3层≈2.0/s < 6层≈4.7/s < 8层≈11/s）
   const sF = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 8, fused: true });
-  ok('八层上限全档侵蚀曲线平滑递增（1层≈0.25/s < 3层≈2.0/s < 6层≈4.7/s < 8层≈11/s），低层无负担、高层够操作', E.eyeDrain(sF, 1) < 0.30 && E.eyeDrain(sF, 2) < 0.80 && E.eyeDrain(sF, 3) > E.eyeDrain(sF, 1) && E.eyeDrain(sF, 6) < 6.0 && E.eyeDrain(sF, 8) > 9.0, E.eyeDrain(sF, 1).toFixed(2) + ' / ' + E.eyeDrain(sF, 3).toFixed(2) + ' / ' + E.eyeDrain(sF, 6).toFixed(2) + ' / ' + E.eyeDrain(sF, 8).toFixed(2));
+  ok('八层上限全档侵蚀曲线平滑递增（1层≈0.25/s < 3层≈2.0/s < 6层≈2.6/s < 8层≈6.4/s），低层无负担、高层充裕操作', E.eyeDrain(sF, 1) < 0.30 && E.eyeDrain(sF, 2) < 0.80 && E.eyeDrain(sF, 3) > E.eyeDrain(sF, 1) && E.eyeDrain(sF, 6) < 3.5 && E.eyeDrain(sF, 8) > 5.0 && E.eyeDrain(sF, 8) > E.eyeDrain(sF, 6), E.eyeDrain(sF, 1).toFixed(2) + ' / ' + E.eyeDrain(sF, 3).toFixed(2) + ' / ' + E.eyeDrain(sF, 6).toFixed(2) + ' / ' + E.eyeDrain(sF, 8).toFixed(2));
   // 难度系数也乘进去
   const byDiff = ['C', 'B', 'A', 'S'].map(d => +E.eyeDrain(newStateRaw('ying', seedPlan, { daylight: false, domain: false }, d), 1).toFixed(2));
   ok('同一档在不同难度扣得不一样（C 3.06 / B 3.6 / A 4.14 / S 4.68）', byDiff.join(',') === '3.06,3.6,4.14,4.68', byDiff.join(','));
@@ -2484,7 +2484,7 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     s.erosion = 12;
     E.openEyeAt(s, 6, ui);
     for (let i = 0; i < 60; i++) E.tick(s, 1 / 60, ctx, ui);    // 睁眼 1 秒
-    ok('六层：无免费控制盾，启层 +4% 后实时按熟练度扣侵蚀', s.ctrlT === 0 && Math.abs((s.erosion - 12) - (4 + E.eyeDrain(s, 6))) < 0.5, '12 → ' + s.erosion.toFixed(2));
+    ok('六层：启层 +2% 后实时按熟练度低耗扣侵蚀', s.ctrlT === 0 && Math.abs((s.erosion - 12) - (2 + E.eyeDrain(s, 6))) < 0.5, '12 → ' + s.erosion.toFixed(2));
   }
 }
 
@@ -2493,7 +2493,7 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   const { ui, log } = makeUi();
   const p = { x: 1024, y: 700 };
   const ctx = makeCtx(p);
-  ok('核心参数校验：侵蚀回落 0.45/秒、钉住 7 秒、强化烛 150 秒一支、钉 92 / 盒 78 / 按住 0.75 秒', E.REGEN === 0.45 && E.PIN_TIME === 7 && E.CANDLE_SECONDS === 150 && E.NAIL_RANGE === 92 && E.BOX_RANGE === 78 && E.BOX_HOLD === 0.75);
+  ok('核心参数校验：侵蚀回落 0.45/秒、棺材钉死机 36 秒、强化烛 150 秒一支、钉 92 / 盒 78 / 按住 0.75 秒', E.REGEN === 0.45 && E.PIN_TIME === 36 && E.CANDLE_SECONDS === 150 && E.NAIL_RANGE === 92 && E.BOX_RANGE === 78 && E.BOX_HOLD === 0.75);
   // 凭据：两条才看得透
   const sI = newStateRaw('ying', seedPlan, { daylight: false, domain: false });
   ok('凭据 0/2 起步', sI.insight === 0 && sI.understood === false && E.INSIGHT_NEED === 2);
@@ -2519,7 +2519,7 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   ok('六层静止鬼域内：钉得进', sN.ghost.mode === 'pinned' && sN.items.nail === 0, sN.ghost.mode);
   // 盒：蓄力 0.75 秒；中途挣开 → 白扣、盒不消耗
   let sB = mk('hidden', 0.8); E.useItem(sB, 2, ctx, ui); sB.items.box = 1; sB.eyeLevel = 0;
-  ok('钉住了（7 秒）', sB.ghost.mode === 'pinned' && Math.abs(sB.ghost.pinT - 7) < 0.01, sB.ghost.pinT);
+  ok('钉住了（36 秒死机）', sB.ghost.mode === 'pinned' && Math.abs(sB.ghost.pinT - 36) < 0.01, sB.ghost.pinT);
   E.useItem(sB, 3, ctx, ui);
   ok('按 3 开始扣盒：蓄力 0.75 秒', sB.boxCharge === E.BOX_HOLD && sB.boxBy === 'nail');
   run(sB, ui, ctx, 0.4);
@@ -2545,7 +2545,7 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   Object.assign(sH.ghost, { mode: 'attack', windT: 0.01, hitCool: 0, x: p.x, y: p.y + 40 });
   sH.aim = -Math.PI / 2;
   run(sH, ui, ctx, 0.3);
-  ok('B 级挨一下：HP 100 → 61.4（36×0.85+8）', sH.hitSeq >= 1 && Math.abs(sH.hp - 61.4) < 0.2, sH.hp.toFixed(1));
+  ok('B 级挨一下：HP 100 → 69.9（26×0.85+8，不再两下暴毙）', sH.hitSeq >= 1 && Math.abs(sH.hp - 69.9) < 0.2, sH.hp.toFixed(1));
 }
 
 // ===== 2.39 鬼眼叠加：按住 Q 一只一只叠上去（每 0.6 秒多一只）、松手锁在当下重数、再按住接着叠、点按全闭 =====
@@ -2881,17 +2881,17 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   })());
   ok('时间越往后厉鬼越恐怖（terrorInfo）：随时间推移恐怖度 Lv.0→Lv.4，规律触发倍率飙升、周期大幅缩短、范围扩大', (() => {
     const t0 = E.terrorInfo({ t: 10, ghostT0: 0, diff: 'B' });
-    const t2 = E.terrorInfo({ t: 110, ghostT0: 0, diff: 'B' });
-    const t4 = E.terrorInfo({ t: 240, ghostT0: 0, diff: 'B' });
-    const tS = E.terrorInfo({ t: 170, ghostT0: 0, diff: 'S' });
+    const t2 = E.terrorInfo({ t: 165, ghostT0: 0, diff: 'B' });
+    const t4 = E.terrorInfo({ t: 340, ghostT0: 0, diff: 'B' });
+    const tS = E.terrorInfo({ t: 240, ghostT0: 0, diff: 'S' });
     // 恐怖度 Lv.4 下镜鬼肉眼直视触发追杀明显更快
     const pT = { x: 1024, y: 700 }, cT = makeCtx(pT); const { ui: uiT } = makeUi();
     const sLate = newStateRaw('jing', seedPlan, { daylight: false, domain: false }, 'B');
-    sLate.t = 240; sLate.aim = -Math.PI / 2; sLate.ghost.x = 1024; sLate.ghost.y = 400; sLate.ghost.mode = 'idle'; sLate.ghost.hitCool = 0;
-    run(sLate, uiT, cT, 0.72); // 平时需要 1.35s，Lv.4 只需 ~0.57s 即暴走追杀！
+    sLate.t = 340; sLate.aim = -Math.PI / 2; sLate.ghost.x = 1024; sLate.ghost.y = 400; sLate.ghost.mode = 'idle'; sLate.ghost.hitCool = 0;
+    run(sLate, uiT, cT, 0.78); // 平时需要 1.35s，Lv.4 只需 ~0.65s 即暴走追杀！
     return t0.stage === 0 && t0.triggerMul === 1 &&
-      t2.stage === 2 && t2.triggerMul > 1.4 && t2.cycleMul < 0.8 &&
-      t4.stage === 4 && t4.triggerMul > 2.2 && t4.rangeMul > 1.5 && t4.cycleMul < 0.5 &&
+      t2.stage === 2 && t2.triggerMul > 1.35 && t2.cycleMul < 0.8 &&
+      t4.stage === 4 && t4.triggerMul > 2.0 && t4.rangeMul > 1.5 && t4.cycleMul < 0.5 &&
       tS.stage >= 4 && sLate.ghost.mode === 'hunt';
   })());
 }
