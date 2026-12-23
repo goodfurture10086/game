@@ -408,6 +408,15 @@
   function isPaused() {
     return titleOpen || selectOpen || menuOpen || tasksOpen || profileOpen || briefOpen || modalOpen || archiveOpen || endingOpen || casesOpen || itemsOpen || pauseOpen || !state || !!state.ended;
   }
+  // 只有真正需要鼠标点击的界面才解除指针锁定；按 E 弹出的阅读/对话/尸检框与 Tab 档案保持锁定，关闭即无感回到视角
+  function needsCursorUi() {
+    return titleOpen || selectOpen || menuOpen || tasksOpen || profileOpen || briefOpen || endingOpen || casesOpen || itemsOpen || pauseOpen || !state || !!state.ended;
+  }
+  function relockFp() {
+    if (FP_ON && !fpLocked && canvas && canvas.requestPointerLock && state && !state.ended && !isPaused()) {
+      try { var pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(function () {}); } catch (err) {}
+    }
+  }
 
   // ---------- 主菜单＝任务列表（这一趟打开游戏给出的几单：地点 / 情况 / 级别 / 奖励） ----------
   function ensureTasks() {
@@ -733,7 +742,7 @@
     html += '</div>';
     html += '<div class="a-sec">操作 &amp; 鬼眼</div><div class="clue"><p>第一人称：点一下画面锁鼠标转头（Esc 放开）· WASD 走 / 横移 · 鼠标 转头/手电 · 按住 Q 叠鬼眼（一只只叠上去；松手停在当前重数；点按 Q 全闭）· E 交互/问人/翻看/捡东西/坐电梯 · 滚轮或 [ ] 换当前道具 · 空格 / 左键用、右键用最顺手的 · 1 红鬼烛 · 2 棺材钉 · 3 黄金盒 · 4 鬼镜 · 5 血衣 · 6 铜钱 · 7 人皮纸 · 8 镇魂符 · 9 引魂香 · R 七层重启自身 / 八层大重启 · Shift+R 重开 · F 手电 · Tab 档案 · M 静音（HUD 的道具格子也能点）<br>' +
       '一层 窥视（150px 内看见它）· 二层 展开（C/B 级压得住）· 三层 凝缩（按得住、能定死）· 四层 极限（首次死机）· 五层 送走（仅 C/B 级）· 六层 静止鬼域（启层 +10% 侵蚀，A/S 级 2 秒破域）· 七层 重启自身（按 R，递增侵蚀）· 八层 大范围重启（按 R，因果对称）—— 4~8 层要死机后才开得出来</p></div>' +
-      '<div class="a-sec">怎么钉 / 怎么盖</div><div class="clue"><p><b>先看透规矩</b>：攒够两条凭据——睁鬼眼正面盯着它看清 0.8 秒（直接看透）；或者验一具尸 / 读一张现场记录 / 挨它一下没死，各算一条；鬼镜（4）、人皮纸（7）直接看透。<br><b>它动得飞快时钉子扎不进</b>：得先把它定住——三档鬼域罩住定身（A/S 级要开到四档·极限，而且 3 秒左右会挣开）、镇魂符（8）贴近定住 4.5 秒、鬼镜照愣 1.5 秒、红鬼烛把它燎退、看懂规矩 / 读人皮纸那一僵、六层静止鬼域；哭坟鬼不哭的时候才是窗口。<br><b>钉住只有 7 秒</b>（C 8.8 / B 7 / A 5.3 / S 3.9，越强的鬼越短；S 级 2.4 秒就挣开一次）。<br><b>扣盒</b>：贴着它按 3，<b>按住 0.75 秒</b>别松手——这 0.75 秒里它挣开、或者你退开，盒子就扣了个空。三档鬼域定死时同理（<120px 内按住）。<br><b>现实里看不见鬼</b>：睁鬼眼才看得到红影（一档 150px / 二档 260px / 三档全看清）；点着红鬼烛时火光 128px 范围内的鬼会现形；白鬼烛 / 鬼镜逼它现形；握柴刀近身能看见它的「媒介」。鬼绳、鬼画看着就是绳和画。<br><b>袭击无预兆</b>：没有预兆音、没有弹字、没有起手硬直，命中那一瞬才发作——看不见它的时候，它扑到脸上也只是一片黑。规则本身的声音仍保留（敲门、叫名、咳嗽、拍肩、哭声、画框），那是它在触发规矩。<br><b>柴刀（—）</b>：握刀后按 — / 鼠标左键挥刀，看见并斩鬼的「媒介」——每劈中一截肢解鬼（最多 3 截：更慢、打得更轻、钉子更牢），连砍两刀并看懂规矩；代价是每刀反噬 90% 最大生命，可用鬼瓷 / 八音盒 / 替死娃娃抵，或七层重启自身回血。</p></div>';
+      '<div class="a-sec">怎么钉 / 怎么盖</div><div class="clue"><p><b>先看透规矩</b>：C/B 级需 2 条凭据，A/S 级需 3 条——验一具尸 / 读一张现场记录 / 挨它一下没死 / 睁鬼眼正面近距离持续观察 2 秒，各算一条；鬼镜（4）、人皮纸（7）直接看透。<br><b>关押是高难挑战</b>：移动中的厉鬼钉子扎不进，须先定身压制；<b>A/S 级厉鬼具备灵异强度门槛</b>，必须先用柴刀肢解削弱、贴镇魂符或开六层静止鬼域，普通僵直无法钉入。<br><b>钉住只有 7 秒</b>（C 8.8 / B 7 / A 5.3 / S 3.9，越强的鬼越短；S 级 2.4 秒就挣开一次）。<br><b>扣盒</b>：贴着它按 3，<b>按住 0.75 秒</b>别松手——这 0.75 秒里它挣开、或者你退开，盒子就扣了个空。在任意非关押单中若能彻底关押厉鬼，总部额外发放 1.5× 功勋重赏。<br><b>现实里看不见鬼</b>：睁鬼眼才看得到红影（一档 150px / 二档 260px / 三档全看清）；点着红鬼烛时火光 128px 范围内的鬼会现形；白鬼烛 / 鬼镜逼它现形；握柴刀近身能看见它的「媒介」。鬼绳、鬼画看着就是绳和画。<br><b>袭击无预兆</b>：没有预兆音、没有弹字、没有起手硬直，命中那一瞬才发作——看不见它的时候，它扑到脸上也只是一片黑。规则本身的声音仍保留（敲门、叫名、咳嗽、拍肩、哭声、画框），那是它在触发规矩。<br><b>柴刀（—）</b>：握刀后按 — / 鼠标左键挥刀，看见并斩鬼的「媒介」——每劈中一截肢解鬼（最多 3 截：更慢、打得更轻、钉子更牢），连砍两刀并看懂规矩；代价是每刀反噬 90% 最大生命，可用鬼瓷 / 八音盒 / 替死娃娃抵，或七层重启自身回血。</p></div>';
     html += '<div class="a-sec">结局收录（' + countEndings() + '/' + E.ENDING_ORDER.length + '）</div>';
     for (var j = 0; j < E.ENDING_ORDER.length; j++) {
       var id = E.ENDING_ORDER[j], def = E.ENDINGS[id];
@@ -1005,6 +1014,7 @@
     updateHud();
     updatePrompt();
     maybeShowHelp();
+    if (!modalOpen) relockFp();
   }
 
   // 第一次出勤只教“怎么操作”，不剧透任何鬼的规律；看过后写入档案，不再重复打扰。
@@ -1046,7 +1056,11 @@
     elMFoot.textContent = foot || '按 E / Enter 关闭（时间已暂停）';
     elModal.classList.remove('hidden');
   }
-  function closeModal() { modalOpen = false; elModal.classList.add('hidden'); }
+  function closeModal(wantLock) {
+    modalOpen = false;
+    elModal.classList.add('hidden');
+    if (wantLock !== false) relockFp();
+  }
 
   function showToast(text) {
     elToast.textContent = text;
@@ -1078,13 +1092,18 @@
     if (state.clueList && state.clueList.length) {
       for (var ci9 = 0; ci9 < state.clueList.length; ci9++) html += '<div class="clue"><p>' + esc(state.clueList[ci9]) + '</p></div>';
     } else html += '<div class="clue unknown">还没验过尸。靠近倒下的人按 E。</div>';
-    html += '<div class="clue ' + (state.understood ? 'rule' : 'unknown') + '"><p>' + (state.understood ? '凭据凑齐了 —— 你已经看透它的规矩（钉 / 定 / 扣盒都做得成了）。' : '凭据 ' + ((state.insight || 0)) + '/' + (E.INSIGHT_NEED || 2) + '：验尸一处 / 读一张现场记录 / 挨它一下没死，各算一条；或睁鬼眼正面盯住它 0.8 秒。') + '</p></div>';
+    var needIns = E.insightNeedOf ? E.insightNeedOf(state) : (E.INSIGHT_NEED || 2);
+    html += '<div class="clue ' + (state.understood ? 'rule' : 'unknown') + '"><p>' + (state.understood ? '凭据凑齐了 —— 你已经看透它的规矩（可上报定级，或尝试压制关押）。' : '凭据 ' + ((state.insight || 0)) + '/' + needIns + '：验尸 / 现场笔记 / 受袭存活 / 鬼眼持续观察 2 秒各 +1；鬼镜、人皮纸直接看透。') + '</p></div>';
     html += '<div class="a-sec">人皮纸</div>';
     for (var i = 0; i < E.SKIN.length; i++) html += '<div class="clue skin"><p>' + esc(E.SKIN[i]) + '</p></div>';
     elABody.innerHTML = html;
     elArchive.classList.remove('hidden');
   }
-  function closeArchive() { archiveOpen = false; elArchive.classList.add('hidden'); }
+  function closeArchive(wantLock) {
+    archiveOpen = false;
+    elArchive.classList.add('hidden');
+    if (wantLock !== false) relockFp();
+  }
 
   // ---------- 结局 + 总部结算（功勋 / 奖励物品入仓 / 存档） ----------
   function onEnding(id, info) {
@@ -1151,8 +1170,17 @@
     A.play(def.dead ? 'death' : (id === 'capture' || id === 'settle' || id === 'banish' ? 'seal' : 'tear'));
     var shownKind = def.kind, shownTitle = def.title;
     if (id === 'settle' && info && info.held) {
-      shownKind = '任务完成 · 守夜成功';
+      shownKind = '任务完成 · 死守成功';
       shownTitle = '天亮了';
+    } else if (id === 'settle' && info && info.surveyed) {
+      shownKind = '任务完成 · 勘察定级';
+      shownTitle = '规律已上报总部';
+    } else if (id === 'settle' && info && info.recovered) {
+      shownKind = '任务完成 · 灵异回收';
+      shownTitle = '目标物已带离封锁区';
+    } else if (id === 'capture' && state.mission !== 'seal') {
+      shownKind = '超额完成 · 彻底关押';
+      shownTitle = '黄金盒合死了（+50% 重赏）';
     }
     elEKind.textContent = shownKind + (grade ? ' · 评级 ' + grade : '') + (dk ? ' · ' + dk + ' 级事件' : '');
     elEKind.className = 'e-kind' + (def.dead ? ' dead' : '');
@@ -1165,6 +1193,17 @@
       '你站起来的时候，腿已经麻了。',
       '手机响了。总部的接线员只说了一句：「' + ((E.SCENES[state.scene] && E.SCENES[state.scene].caseName) || '现场') + '，结案。」'
     ];
+    else if (id === 'settle' && info && info.surveyed) lines = [
+      '你跨出南门封锁线，身后的阴冷气息被挡在了卷帘门内。',
+      '卫星手机重新接通，你把这只厉鬼的杀人规律与现场痕迹逐条口述给了接线员。',
+      '「收到，大昌市档案已定级入库。后续关押方案将由总部统筹。」',
+      '你关掉手电回头看了一眼——楼里黑洞洞的，它还在里面。'
+    ];
+    else if (id === 'settle' && info && info.recovered) lines = [
+      '你提着封死的黄金袋冲出南门，身后的追杀声戛然而止。',
+      '袋子里的异常旧物沉得发寒，但它的灵异已经被彻底隔绝。',
+      '卫星手机接通总部：「目标灵异物品确认回收，现场外溢风险解除，结案。」'
+    ];
     var scNow = E.SCENES[state.scene];
     if (scNow && scNow.caseName) lines = lines.map(function (l) { return l.split('福仁商场').join(scNow.caseName).split('旧纺织厂').join(scNow.caseName); });
     if (id === 'escape' && info && info.rescued >= 1) lines = lines.concat(['你身后跟着 ' + info.rescued + ' 个人，一起跌出了那道口子。']);
@@ -1176,7 +1215,7 @@
     var how = '';
     if (id === 'capture') how = info && info.by === 'nail' ? '棺材钉钉住，扣进黄金盒' : info && info.by === 'domain' ? '鬼域定死，扣进黄金盒' : info && info.by === 'stagger' ? '被镇得发僵，直接扣进黄金盒' : '扣进黄金盒';
     else if (id === 'banish') how = '鬼眼五层「送走」';
-    else if (id === 'settle') how = (info && info.held) ? '守到天亮，它自己走了' : (state.mission === 'recover' || state.mission === 'rootOnly') ? '把现场多出来的那件东西带走了，事件平息' : '事件平息';
+    else if (id === 'settle') how = (info && info.held) ? '死守至天亮，灵异回落' : (info && info.surveyed) ? '查明杀人规律并撤回南门上报定级' : '回收现场灵异物品并杀出南门撤离';
     else if (id === 'escape') how = '从南门撕开鬼域逃出来' + (info && info.rescued ? '（带出 ' + info.rescued + ' 人）' : '');
     else if (id === 'revive') how = '侵蚀满了——眼里的东西醒了';
     else if (id === 'devoured') how = '被它带走了';
@@ -1261,6 +1300,39 @@
       var locTxt = scLoc + ' · ' + (state.env && state.env.daylight ? '白昼班' : '夜班');
       if (state.ghostKinds && state.ghostKinds.length > 1) locTxt += ' · 厉鬼 ' + ((state.ghostIndex || 0) + 1) + '/' + state.ghostKinds.length;
       setTxt(elLocTag, locTxt);
+    }
+    var elObjBox = document.getElementById('obj-box');
+    if (elObjBox) {
+      var ms0 = state.mission === 'rootOnly' ? 'recover' : (state.mission || 'seal');
+      var ti0 = E.TASK_INFO[ms0] || E.TASK_INFO.seal;
+      var needN = E.insightNeedOf ? E.insightNeedOf(state) : (E.INSIGHT_NEED || 2);
+      var insNow = state.understood ? needN : Math.min(needN, state.insight || 0);
+      var objLines = [];
+      if (ms0 === 'survey') {
+        objLines.push({ cls: state.understood ? 'done' : '', txt: (state.understood ? '☑ ' : '☐ ') + '查明厉鬼规律（凭据 ' + insNow + '/' + needN + '）' });
+        objLines.push({ cls: state.understood ? 'ready' : '', txt: (state.understood ? '▶ ' : '☐ ') + '返回南门按 E 上报撤离' });
+      } else if (ms0 === 'recover') {
+        var gotR = !!(state.flags && state.flags.gotRecover);
+        objLines.push({ cls: gotR ? 'done' : '', txt: (gotR ? '☑ ' : '☐ ') + '搜寻「' + (state.recoverName || '异常物品') + '」' });
+        objLines.push({ cls: gotR ? 'ready' : '', txt: (gotR ? '▶ 厉鬼已惊动！携带目标杀回南门按 E 撤离' : '☐ 取物后携带撤离南门') });
+      } else if (ms0 === 'rescue') {
+        var exR = E.canExtract ? E.canExtract(state, ctxObj) : { ok: false, rescued: 0 };
+        var folN = 0, nList = ctxObj.npcs || [];
+        for (var fi = 0; fi < nList.length; fi++) if (!nList[fi].dead && nList[fi].follow) folN++;
+        objLines.push({ cls: folN >= 1 ? 'done' : '', txt: (folN >= 1 ? '☑ ' : '☐ ') + '找到幸存者并按 E 带上同行（已跟随 ' + folN + ' 人）' });
+        objLines.push({ cls: exR.ok ? 'ready' : '', txt: (exR.ok ? '▶ ' : '☐ ') + '护送幸存者至南门按 E 撤离' });
+      } else if (ms0 === 'hold') {
+        objLines.push({ cls: '', txt: '☐ 撑到天亮（剩余 ' + Math.ceil(state.holdT || 0) + ' 秒）' });
+        objLines.push({ cls: '', txt: '· 下次灵异潮汐：' + Math.ceil(state.holdWaveT || 0) + ' 秒' });
+      } else {
+        objLines.push({ cls: state.understood ? 'done' : '', txt: (state.understood ? '☑ ' : '☐ ') + '查明厉鬼规律（凭据 ' + insNow + '/' + needN + '）' });
+        var needStrong = (state.diff === 'A' || state.diff === 'S');
+        objLines.push({ cls: state.understood ? 'ready' : '', txt: '☐ ' + (needStrong ? '柴刀削弱/镇魂符/六层静止 → 钉死封盒' : '压制定身 → 棺材钉钉死 → 黄金盒封锁') });
+      }
+      var oh = '<div class="obj-head">【' + esc(ti0.name) + '任务 · ' + esc(state.diff || 'B') + ' 级】</div>';
+      for (var oi = 0; oi < objLines.length; oi++) oh += '<div class="obj-line ' + objLines[oi].cls + '">' + esc(objLines[oi].txt) + '</div>';
+      if (ms0 !== 'seal') oh += '<div class="obj-opt">◇ 高难可选：关押源头厉鬼（+50% 功勋重赏）</div>';
+      if (elObjBox._h !== oh) { elObjBox._h = oh; elObjBox.innerHTML = oh; }
     }
 
     var counts = [state.items.candle + (state.candleFuel > 0 ? 1 : 0), state.items.nail, state.items.box, state.items.doll || 0, state.items.mirror || 0, state.items.cloak || 0, state.items.coin || 0, state.items.skin || 0, state.items.charm || 0, state.items.incense || 0, state.items.white || 0, state.items.knife || 0, state.items.music || 0, state.items.porcelain || 0];
@@ -1391,12 +1463,15 @@
     } else if ((gg.mode === 'pinned' || gg.mode === 'trapped') && gDist < E.BOX_RANGE && state.items.box > 0) {
       gHint = '3  黄金盒扣下去（按住 0.75 秒）';
     } else if (!state.understood && state.eyeLevel >= 1 && gDist < E.NAIL_RANGE && calmGhost && state.items.nail > 0) {
-      gHint = '2  还看不透它——还差一条凭据（验尸 / 记录 / 挨一下 / 盯它 0.8 秒）';
+      var needN2 = E.insightNeedOf ? E.insightNeedOf(state) : (E.INSIGHT_NEED || 2);
+      gHint = '2  还看不透它——凭据 ' + (state.insight || 0) + '/' + needN2 + '（验尸 / 笔记 / 受袭 / 鬼眼观察 2 秒）';
     } else if (!state.knifeEquipped && state.items.knife > 0 && gg.mode !== 'vanish' && gDist < 110) {
       gHint = '—  握刀（持刀就能看见并斩它的媒介）';
     }
     if (ctxObj.nearExit()) {
-      txt = state.eyeLevel >= 1 ? (eHeld ? '……撕开鬼域中（放弃本单）' : '按住 E · 撕开鬼域离开（放弃本单）') : '按住 Q 叠鬼眼，再按住 E · 撕开鬼域离开（放弃本单）';
+      var exNow = E.canExtract ? E.canExtract(state, ctxObj) : { ok: false };
+      if (exNow.ok) txt = 'E  ' + exNow.label + '（任务已达成！）';
+      else txt = state.eyeLevel >= 1 ? (eHeld ? '……撕开鬼域中（放弃本单）' : '按住 E · 撕开鬼域离开（放弃本单）') : '按住 Q 叠鬼眼，再按住 E · 撕开鬼域离开（放弃本单）';
     } else {
       var e = nearestEnt();
       if (e) txt = 'E  ' + promptFor(e);
@@ -1420,6 +1495,7 @@
   }
   function doInteract() {
     camPushT = Math.max(camPushT, 0.55);
+    if (ctxObj.nearExit() && E.tryExtract && E.tryExtract(state, ctxObj, ui)) return;
     var ent = nearestEnt();
     if (!ent) { if (!ctxObj.nearExit()) useItemSlot(itemSel, false); return; }
     if (ent.kind === 'omen') {
@@ -1921,7 +1997,7 @@
     mouse.x = (e.clientX - r.left) / r.width * VW;
     mouse.y = (e.clientY - r.top) / r.height * VH;
     mouse.active = true;
-    if (fpLocked) {
+    if (fpLocked && !isPaused()) {
       fpYaw += (e.movementX || 0) * fpSens * (+gset.sens || 1);
       fpPitch = clamp(fpPitch - (e.movementY || 0) * fpSens * (+gset.sens || 1), -1.0, 1.0);
       if (wheelOpen) { wheelMx += (e.movementX || 0); wheelMy += (e.movementY || 0); }
@@ -2001,6 +2077,9 @@
       }
       cycleItem(e.deltaY > 0 ? 1 : -1);
     }, { passive: false });
+    elModal.addEventListener('click', function () {
+      if (modalOpen && performance.now() - modalAt >= 180) closeModal(true);
+    });
     elTitle.addEventListener('click', function () {
       if (titleOpen) { openMenu(); }
     });
@@ -2127,7 +2206,7 @@
 
   // ---------- 更新 ----------
   function update(dt) {
-    if (fpLocked && isPaused() && document.exitPointerLock) { try { document.exitPointerLock(); } catch (err) {} }
+    if (fpLocked && needsCursorUi() && document.exitPointerLock) { try { document.exitPointerLock(); } catch (err) {} }
     time += dt;
     if (rewindFx) {
       rewindFx.t += dt;

@@ -168,8 +168,8 @@ MR.ENGINE = (function () {
   // ---------- 这一趟的环境：白天还是黑夜；有的副本一踏进去，就已经在它的鬼域里 ----------
   var SITE = '大昌市，福仁商场';       // 副本地点（v2 商场版）
   var CASE_NAME = '福仁商场';        // 结案时的写法
-  // 这一单的任务类型：seal 关押 / recover 回收（把现场那件灵异物品带出来）/ rescue 带人（带出一个活人）
-  var MISSIONS = ['seal', 'recover', 'rescue', 'hold'];
+  // 这一单的任务类型：survey 勘察定级 / recover 回收逃杀 / rescue 搜救护送 / hold 死守潮汐 / seal 特级关押
+  var MISSIONS = ['survey', 'recover', 'rescue', 'hold', 'seal'];
   // 环境异变：常规 / 全区断电 / 阴雨渗水 / 暗雾渗透 / 幸存者求救
   var MUT_POOL = ['normal', 'normal', 'power', 'rain', 'fog', 'help'];
   var MUT_INFO = {
@@ -180,10 +180,16 @@ MR.ENGINE = (function () {
     help: { name: '幸存者求救', desc: '每隔一阵，黑暗深处有手电光晃一下——里面还有活人。' }
   };
   function pickMut() { return MUT_POOL[Math.floor(Math.random() * MUT_POOL.length)]; }
+  function pickMissionForGrade(diff) {
+    var r = Math.random();
+    if (diff === 'C') return r < 0.36 ? 'survey' : (r < 0.66 ? 'recover' : (r < 0.88 ? 'rescue' : 'hold'));
+    if (diff === 'B') return r < 0.26 ? 'survey' : (r < 0.50 ? 'recover' : (r < 0.72 ? 'rescue' : (r < 0.88 ? 'hold' : 'seal')));
+    if (diff === 'A') return r < 0.22 ? 'survey' : (r < 0.46 ? 'recover' : (r < 0.64 ? 'rescue' : (r < 0.80 ? 'hold' : 'seal')));
+    return r < 0.30 ? 'recover' : (r < 0.55 ? 'hold' : 'seal');
+  }
   function makeEnv(diff) {
     var dc = DIFFS[diff] || DIFFS.B;
-    var r = Math.random();
-    var mission = r < 0.25 ? 'rescue' : (r < 0.5 ? 'recover' : (r < 0.7 ? 'hold' : 'seal'));
+    var mission = pickMissionForGrade(diff || 'B');
     return { daylight: Math.random() < 0.4, domain: Math.random() < dc.domainChance, mission: mission, scene: pickScene(diff), mut: pickMut() };
   }
   function briefFor(env, diff) {
@@ -196,18 +202,21 @@ MR.ENGINE = (function () {
       '「监控画面全部中断，无线电只剩盲音，大概率已经形成了局部鬼域。」',
       '「现场存活人数不明，你作为大昌市负责人立刻介入。」'
     ];
-    if (mission === 'hold') {
-      lines.push('「总部指令：不需要强行处理，在封锁区内撑到天亮即可。天亮后灵异活跃度会回落。」');
-      lines.push('「不要硬拼，情况失控立刻用鬼域撕开缺口撤离。」');
+    if (mission === 'survey') {
+      lines.push('「总部指令：优先勘察定级——验尸、翻阅现场记录或以鬼眼近距离观察，摸清它的杀人规矩后撤回南门上报。」');
+      lines.push('「无需强行关押。若你有把握将其彻底关押进黄金盒，总部将按最高规格追加额外重赏。」');
+    } else if (mission === 'hold') {
+      lines.push('「总部指令：评估关押风险极高，改为原地死守至天亮。每隔一阵会爆发灵异潮汐，不要死守角落。」');
+      lines.push('「撑到天亮即结案；若能强行关押源头厉鬼，总部另发超额重赏。」');
     } else if (mission === 'recover' || mission === 'rootOnly') {
-      lines.push('「总部指令：现场出现了一件异常灵异物品。找到并带出来，离开封锁区事件即可平息。」');
-      lines.push('「优先回收物品，非必要不要与源头厉鬼纠缠。」');
+      lines.push('「总部指令：现场出现了一件异常灵异物品。找到并封袋带出来，冲回南门撤离。」');
+      lines.push('「警告：取走源头物瞬间极易惊动目标引发追杀，提前规划好回南门的撤离路线。」');
     } else if (mission === 'rescue') {
-      lines.push('「总部指令：卫星定位显示里面仍有幸存者信号。尽量把人从南门带出去。」');
-      lines.push('「摸清它的杀人规矩再行动，保住自己的命比什么都重要。」');
+      lines.push('「总部指令：卫星定位显示里面仍有幸存者信号。找到活人并从南门带出去。」');
+      lines.push('「摸清它的杀人规矩再行动，保住自己的命与幸存者比硬拼更重要。」');
     } else {
-      lines.push('「总部指令：找到它，摸清它的杀人规矩，压制后关押进黄金盒。看不透规矩前，棺材钉无法压制。」');
-      lines.push('「鬼是杀不死的，能对付鬼的只有鬼。」');
+      lines.push('「总部指令：特级关押行动——找到它，摸清它的杀人规矩，强力压制后钉死并关押进黄金盒。」');
+      lines.push('「鬼是杀不死的，能对付鬼的只有鬼。A/S 级厉鬼常规压制极难奏效，务必善用柴刀、镇魂符与高层鬼域。」');
     }
     lines.push('「红鬼烛、棺材钉、黄金盒已配发到位。保持卫星手机畅通。」');
     return lines;
@@ -389,11 +398,11 @@ MR.ENGINE = (function () {
   };
   function makeTask(i, forcedGrade) {
     var grade = (forcedGrade && DIFFS[forcedGrade]) ? forcedGrade : TASK_GRADE_BAG[Math.floor(Math.random() * TASK_GRADE_BAG.length)];
-    // 高危 / 重大更可能一次性醒着 2~3 只不同的厉鬼；群鬼单优先是「关押」。
+    // 高危 / 重大更可能一次性醒着 2~3 只不同的厉鬼；群鬼单优先是「特级关押」。
     var ghostCount = 1;
     if (grade === 'S') ghostCount = Math.random() < 0.42 ? 3 : 2;
     else if (grade === 'A') ghostCount = Math.random() < 0.55 ? 2 : 1;
-    var mission = ghostCount > 1 ? 'seal' : MISSIONS[Math.floor(Math.random() * MISSIONS.length)];
+    var mission = ghostCount > 1 ? 'seal' : pickMissionForGrade(grade);
     var kind = pickGhost(grade);
     var ghosts = [kind];
     for (var ge = 1; ge < ghostCount; ge++) ghosts.push(pickGhost(grade, ghosts));
@@ -404,14 +413,15 @@ MR.ENGINE = (function () {
     var ti = TASK_INFO[mission];
     // 卡面报酬与实际结算共用 rewardFor；群鬼/悬赏加成写入 task.reward，结算时按本单实际数字发。
     var previewByMission = {
+      survey: { id: 'settle', info: { surveyed: true } },
       seal: { id: 'capture', info: { grade: 'B' } },
-      recover: { id: 'settle', info: {} },
+      recover: { id: 'settle', info: { recovered: true } },
       hold: { id: 'settle', info: { held: true } },
       rescue: { id: 'escape', info: { rescued: 1 } }
     };
     var pv = previewByMission[mission] || previewByMission.seal;
     var rw = rewardFor(grade, pv.id, pv.info, mission);
-    var noteByMission = { seal: '', recover: '回收 ×0.8', hold: '守夜 ×0.8', rescue: '带人 ×0.6' };
+    var noteByMission = { survey: '勘察 ×0.75', seal: '特级关押 ×1.35', recover: '回收 ×0.85', hold: '死守 ×0.85', rescue: '搜救 ×0.65' };
     var note = noteByMission[mission] || '', items = {};
     for (var rk in rw.items) items[rk] = rw.items[rk];
     var riskMul = 1 + (ghostCount - 1) * 0.55 + (grade === 'S' ? 0.15 : (grade === 'A' ? 0.06 : 0));
@@ -488,31 +498,49 @@ MR.ENGINE = (function () {
     else if (d.grade === 'A') { fullItems.candle = 1; fullItems.doll = 1; fullItems.mirror = 1; fullItems.charm = 1; fullItems.white = 1; fullItems.porcelain = 1; }
     else { fullItems.candle = 1; fullItems.doll = 1; fullItems.box = 1; fullItems.cloak = 1; fullItems.charm = 1; fullItems.skin = 1; fullItems.knife = 1; fullItems.music = 1; }
 
-    // 成功条件只看这一单的任务：别的任务目标做成了，不算这单办成。
+    // 1）完成本单指定任务即算成功；2）任意非关押单若顶着高难度把源头厉鬼彻底关押，判「超额完成 · 彻底关押」并给 1.5× 功勋重赏！
+    var bonusCapture = false;
     if (ms === 'seal' && id === 'capture') {
       ok = true;
-      pts = base + (info.grade === 'S' ? 15 : (info.grade === 'A' ? 8 : 0));
-      items = fullItems; note = '关押成功';
+      pts = Math.round(base * 1.35) + (info.grade === 'S' ? 15 : (info.grade === 'A' ? 8 : 0));
+      items = fullItems; note = '特级关押成功';
     } else if (ms === 'seal' && id === 'banish') {
-      ok = true; pts = Math.round(base * 0.8); items = fullItems; note = '送走';
-    } else if (ms === 'recover' && id === 'settle' && !info.held) {
-      ok = true; pts = Math.round(base * 0.8); items = fullItems; note = '回收成功';
+      ok = true; pts = Math.round(base * 0.9); items = fullItems; note = '送走';
+    } else if (ms !== 'seal' && id === 'capture') {
+      ok = true; bonusCapture = true;
+      pts = Math.round(base * 1.5) + (info.grade === 'S' ? 15 : (info.grade === 'A' ? 8 : 0));
+      items = fullItems; items.charm = (items.charm || 0) + 1;
+      note = '超额完成 · 彻底关押（+50% 重赏）';
+    } else if (ms !== 'seal' && id === 'banish') {
+      ok = true;
+      pts = Math.round(base * 1.0);
+      items = fullItems;
+      note = '超额完成 · 五层送走';
+    } else if (ms === 'survey' && id === 'settle' && info.surveyed) {
+      ok = true; pts = Math.round(base * 0.75); items = fullItems; note = '勘察定级完成';
+    } else if (ms === 'recover' && id === 'settle' && !info.held && !info.surveyed) {
+      ok = true; pts = Math.round(base * 0.85); items = fullItems; note = '回收并带离封锁区';
     } else if (ms === 'hold' && id === 'settle' && info.held) {
-      ok = true; pts = Math.round(base * 0.8); items = fullItems; note = '守到天亮';
+      ok = true; pts = Math.round(base * 0.85); items = fullItems; note = '死守至天亮';
     } else if (ms === 'rescue' && id === 'escape' && (info.rescued || 0) >= 1) {
-      ok = true; pts = Math.round(base * 0.6); items.candle = 1; note = '带出 ' + info.rescued + ' 人';
+      ok = true;
+      pts = Math.round(base * (0.65 + Math.min(2, info.rescued - 1) * 0.2));
+      items.candle = 1;
+      if (info.rescued >= 2) items.coin = 1;
+      note = '带出 ' + info.rescued + ' 人';
     } else if (id === 'escape') {
       pts = 4; note = '活着出来了，这单没办成';
-    } else if (id === 'capture' || id === 'settle' || id === 'banish') {
+    } else if (id === 'settle') {
       pts = 4; note = '目标不对，这单没办成';
     } else {
       pts = 0; note = '没回来';
     }
-    // 任务单可以带本单专属悬赏（群鬼加成、随机额外物品）；成功时以卡面写明的数字为准。
+    // 任务单可以带本单专属悬赏（群鬼加成、随机额外物品）；成功时以卡面写明的数字为准，非关押单超额关押再乘 1.5×。
     if (ok && task && task.reward && task.reward.pts != null) {
-      pts = task.reward.pts;
+      pts = bonusCapture ? Math.max(pts, Math.round(task.reward.pts * 1.5)) : task.reward.pts;
       items = {};
       for (var trk in task.reward.items) items[trk] = task.reward.items[trk];
+      if (bonusCapture) items.charm = (items.charm || 0) + 1;
     }
     return { ok: ok, pts: pts, items: items, note: note };
   }
@@ -540,32 +568,38 @@ MR.ENGINE = (function () {
     { name: '半张人皮纸', look: '半张薄纸，摸上去像皮。上面有个字被抠掉了。' }
   ];
   var TASK_INFO = {
-    seal: { name: '关押', goal: '查明规律，压制并关押进黄金盒。', desc: '总部要求彻底关押，防止事件扩散。' },
-    recover: { name: '回收', goal: '找到现场异常灵异物品并带离封锁区。', desc: '回收源头物品即可平息此次事件。' },
-    hold: { name: '守夜', goal: '在封锁区内撑到天亮。', desc: '稳住局势至天亮，避免事态外溢。' },
-    rescue: { name: '带人', goal: '找到幸存者并带出南门封锁线。', desc: '优先搜救现场幸存人员。' }
+    survey: { name: '勘察', goal: '查明厉鬼杀人规律后撤回南门上报（可选极难：关押得 1.5× 重赏）。', desc: '先摸清现场规律与事件定级，无需硬拼关押。' },
+    recover: { name: '回收', goal: '找到现场异常灵异物品，突破追杀携带撤回南门。', desc: '取走目标物会惊动厉鬼，带出封锁线即结案。' },
+    hold: { name: '守夜', goal: '在灵异潮汐中撑到天亮（可选极难：关押得 1.5× 重赏）。', desc: '稳住局势至天亮，避免鬼域外溢。' },
+    rescue: { name: '搜救', goal: '找到幸存者并护送至南门撤离（可选极难：关押得 1.5× 重赏）。', desc: '优先搜救现场幸存人员。' },
+    seal: { name: '关押', goal: '查明规律、强力压制并关押进黄金盒（高危重赏）。', desc: '总部下达特级关押令，风险极高、酬劳丰厚。' }
   };
   TASK_INFO.rootOnly = TASK_INFO.recover;     // 旧存档兼容
   var BRIEF_LINES = {
+    survey: [
+      '先摸清它的杀人规律，收集现场凭据后立刻从南门撤出来上报。',
+      '总部目前缺乏这只鬼的档案，你的首要目标是定级取证，不是硬拼关押。',
+      '活着把杀人规律带回总部就是功劳；若真有把握关押，总部另算重赏。'
+    ],
     seal: [
-      '总部要求很明确：封进黄金盒，带出来。',
-      '前一批进场的人已经失联，这只鬼必须立刻关押。',
+      '总部下达特级关押令：必须封进黄金盒，带出来。',
+      '前一批进场的人已经失联，这只鬼必须彻底关押。',
       '曹延华在通讯里交代过，绝不能让它走出封锁线。',
-      '先摸清杀人规律，再动手关押。'
+      '先摸清杀人规律，善用柴刀、镇魂符与高层鬼域创造钉死窗口。'
     ],
     recover: [
-      '现场多出了一件高危灵异物品，找到并带离现场。',
-      '不需要强行关押厉鬼，把东西带出来事件就会平息。',
-      '王教授在档案里注明过，这类灵异物品必须尽快回收封存。'
+      '现场多出了一件高危灵异物品，找到并带回南门撤离。',
+      '警告：取走目标物瞬间会惊动源头厉鬼，提前看清回南门的路线。',
+      '王教授在档案里注明过，这类灵异物品必须尽快带离现场封存。'
     ],
     hold: [
-      '总部评估关押风险过高，任务改为原地固守至天亮。',
-      '天亮后灵异活跃度会下降，熬过去就行，别硬拼。',
+      '总部评估关押风险过高，任务改为在封锁区内死守至天亮。',
+      '灵异潮汐会周期性爆发并引来厉鬼搜寻，切忌死守死角。',
       '接线员转达总部意见：保命第一，撑到天亮即结案。'
     ],
     rescue: [
-      '卫星定位显示里面还有活人信号，能带出来一个是一个。',
-      '先搜救幸存者，把人带出南门封锁线就算完成任务。',
+      '卫星定位显示里面还有活人信号，找到并护送至南门撤离。',
+      '把幸存者带到南门按 E 即可安全撤出封锁线，带出越多功勋越高。',
       '尽量避开厉鬼正面冲突，带人撤离。'
     ]
   };
@@ -751,7 +785,8 @@ MR.ENGINE = (function () {
       ctrlT: 0, ctrlLv: 0,                           // 保留字段兼容旧档（已取消免费控制时间）
       staticT: 0,                                    // 七层静止鬼域持续时长（A/S 级抗性挣脱计时）
       twistT: 14,                                    // 副本怪毛病（广播 / 铃声 / 列车 / 咳嗽）下一次发作的倒计时
-      holdT: ((env.mission === 'hold') ? ({ C: 45, B: 55, A: 70, S: 85 }[diff] || 55) : 0),   // 守夜单：撑到天亮还要多久（秒）
+      holdT: ((env.mission === 'hold') ? ({ C: 50, B: 65, A: 80, S: 95 }[diff] || 65) : 0),   // 守夜单：撑到天亮还要多久（秒）
+      holdWaveT: (env.mission === 'hold') ? 22 : 0,  // 守夜单：灵异潮汐周期计时（逼玩家周旋而非挂机）
       scene: (env && env.scene && SCENES[env.scene]) ? env.scene : 'mall',
       hist: [], histAcc: 0,
       cloakT: 0, decoyT: 0, decoyX: 0, decoyY: 0, revealT: 0,
@@ -893,14 +928,19 @@ MR.ENGINE = (function () {
     if (ui && ui.flash) ui.flash('gold');
     if (ui && ui.toast) ui.toast('你看懂它的规矩了。');
   }
-  // 凭据：挨它一下没死、验一具尸、读一张现场记录，各 +1；鬼镜 / 人皮纸一次 +2（直接看透）。
-  // 攒够 INSIGHT_NEED 条才算「看透它的规矩」——看透了才钉得进、定得住、扣得下盒。
+  // 按难度分级：C/B 级需要 2 条凭据看透规律，A/S 级需要 3 条凭据（鬼镜/人皮纸直接看透）
+  function insightNeedOf(state) {
+    return (state && cfgDiffLv(state.diff) >= 3) ? 3 : INSIGHT_NEED;
+  }
+  // 凭据：挨它一下没死、验一具尸、读一张现场记录、鬼眼正面持续观察 2 秒，各 +1；鬼镜 / 人皮纸直接看透。
   function gainInsight(state, ctx, ui, n, src) {
     if (!state || state.ended) return false;
     if (state.understood) return true;
-    state.insight = Math.min(INSIGHT_NEED, (state.insight || 0) + (n == null ? 1 : n));
-    if (state.insight >= INSIGHT_NEED) { learnGhost(state, ctx, ui); return true; }
-    if (ui && ui.toast) ui.toast((src || '有点眉目了') + '——还差一条，还看不透它。');
+    var need = insightNeedOf(state);
+    state.insight = Math.min(need, (state.insight || 0) + (n == null ? 1 : n));
+    if (state.insight >= need) { learnGhost(state, ctx, ui); return true; }
+    var left = need - state.insight;
+    if (ui && ui.toast) ui.toast((src || '有点眉目了') + '——还差 ' + left + ' 条凭据，仍未完全看透规律。');
     if (ui && ui.sfx) ui.sfx('blip');
     return false;
   }
@@ -1067,11 +1107,11 @@ MR.ENGINE = (function () {
     state.ghostKind = nextKind;
     state.ghost = makeGhostState();
     state.manifest = MANIFESTS[Math.floor(Math.random() * MANIFESTS.length)];
-    state.understood = false; state.lookT = 0; state.clueList = [];
+    state.understood = false; state.lookT = 0; state.insight = 0; state.clueList = [];
     state.escal = 0; state.ghostT0 = state.t;
     state.domainOpen = false;
     state.hist = []; state.histAcc = 0;
-    state.flags.sentTry = false; state.flags.sentBite = false; state.flags.rageOn = false;
+    state.flags.sentTry = false; state.flags.sentBite = false; state.flags.rageOn = false; state.flags.lookInsight = false;
     state.flags.pinStart = 0; state.flags.eyeStart = null;
     spawnGhost(state, ctx);
     if (ui && ui.toast) ui.toast('关押并未结束，现场还有下一只厉鬼苏醒。（' + (state.ghostIndex + 1) + ' / ' + state.ghostKinds.length + '）');
@@ -2395,12 +2435,26 @@ MR.ENGINE = (function () {
       }
     }
 
-    // 守夜单：撑到天亮（时间到它自己就走）
+    // 守夜单：撑到天亮（期间每 22 秒爆发一次灵异潮汐，把厉鬼引向玩家当前区域，避免站角落挂机）
     if (state.mission === 'hold' && state.holdT > 0) {
       state.holdT -= dt;
       if (state.holdT <= 0) { state.holdT = 0; end(state, 'settle', ui, { held: true }); return; }
+      if (state.holdWaveT > 0) {
+        state.holdWaveT -= dt;
+        if (state.holdWaveT <= 0) {
+          state.holdWaveT = 22;
+          if (ui && ui.sfx) ui.sfx('creak');
+          if (ui && ui.shake) ui.shake(3, 0.35);
+          if (ui && ui.toast) ui.toast('灵异潮汐翻涌——鬼域异动，它正在向你的方向搜寻！');
+          var hg = state.ghost;
+          if (hg && hg.mode !== 'pinned' && hg.mode !== 'trapped' && hg.mode !== 'vanish' && state.cloakT <= 0) {
+            state.decoyX = ctx.player.x; state.decoyY = ctx.player.y; state.decoyT = Math.max(state.decoyT || 0, 3.5);
+          }
+        }
+      }
     }
     if (state.ghost.freeT > 0) state.ghost.freeT = Math.max(0, state.ghost.freeT - dt);
+    if (state.ghost.charmedT > 0) state.ghost.charmedT = Math.max(0, state.ghost.charmedT - dt);
     // 八音盒：曲子里侵蚀锁 99（不涨死）；曲子放完 → 索命（除非这期间已经通关、用了 7/8 层重启、或替死娃娃）
     if (state.musicT > 0) {
       state.musicT = Math.max(0, state.musicT - dt);
@@ -2429,8 +2483,8 @@ MR.ENGINE = (function () {
       state.flags.rootDoneT -= dt;
       if (state.flags.rootDoneT <= 0) { state.flags.rootDoneT = 0; end(state, 'settle', ui, {}); return; }
     }
-    // 睁着鬼眼、正面盯着它看清 0.8 秒 → 看懂它的规矩（距离：一档 150 / 二档 175 / 三档起 240）
-    if (!state.understood && state.eyeHeld && state.eyeLevel >= 1 && !eyeStopPrev(state)) {
+    // 睁着鬼眼、正面近距离持续观察 2.0 秒 → 记下 1 条观察凭据（不再白盯 0.8 秒直接秒懂全部规律）
+    if (!state.understood && !state.flags.lookInsight && state.eyeHeld && state.eyeLevel >= 1 && !eyeStopPrev(state)) {
       var lg = state.ghost, lp = ctx.player;
       var ldx = lg.x - lp.x, ldy = lg.y - lp.y, ld = Math.sqrt(ldx * ldx + ldy * ldy) || 1;
       var lax = Math.cos(state.aim), lay = Math.sin(state.aim);
@@ -2439,7 +2493,11 @@ MR.ENGINE = (function () {
       var lseen = lcos > 0.25 && ld <= lrange && lg.mode !== 'vanish' && (!ctx.los || ctx.los(lp.x, lp.y, lg.x, lg.y));
       if (lseen) {
         state.lookT = (state.lookT || 0) + dt;
-        if (state.lookT >= 0.8) { state.lookT = 0; learnGhost(state, ctx, ui); }
+        if (state.lookT >= 2.0) {
+          state.lookT = 0;
+          state.flags.lookInsight = true;
+          gainInsight(state, ctx, ui, 1, '鬼眼近距离看清了它的行动规律');
+        }
       } else {
         state.lookT = 0;
       }
@@ -2868,6 +2926,16 @@ MR.ENGINE = (function () {
       var nailWin = (g.staggerT || 0) >= 0.3 || g.mode === 'trapped' || (g.trapT || 0) > 0 || (state.eyeLevel >= 6 && !(state.flags && state.flags.staticBroke));
       if (kind === 'ku') nailWin = !g.cryOn;
       if (!nailWin) { ui.toast('钉不进去——它动得太快。先把它定住（鬼域定身 / 镇魂符 / 烛火燎退 / 看懂规矩那一僵 / 六层静止）再钉。'); return; }
+      // A/S 级厉鬼「灵异强度压制门槛」：未被柴刀肢解削弱，且未处于镇魂符/六层静止强压制下时，常规僵直与普通鬼域钉不进去
+      if (cfgDiffLv(state.diff) >= 3) {
+        var strongHold = (g.severed || 0) >= 1 || (g.charmedT || 0) > 0 || (state.eyeLevel >= 6 && !(state.flags && state.flags.staticBroke));
+        if (!strongHold) {
+          ui.toast('A/S 级厉鬼灵异过强，常规压制钉不进去——先用柴刀肢解削弱、贴镇魂符或开六层静止压制！');
+          if (ui.sfx) ui.sfx('creak');
+          if (ui.shake) ui.shake(3, 0.22);
+          return;
+        }
+      }
       state.items.nail--;
       g.mode = 'pinned'; g.pinT = PIN_TIME * diffOf(state).pin * (state.flags.pinWeak ? 0.7 : 1) / ghostHard(state, kind); g.watchedT = 0; g.patOn = false; g.callOn = false; g.coughOn = false; g.coughT = 0; g.freeT = 0; g.trapT = 0;
       state.flags.pinStart = state.t;
@@ -2931,6 +2999,7 @@ MR.ENGINE = (function () {
       if (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish') { ui.toast('当前状态无法贴符。'); return; }
       state.items.charm--;
       g.staggerT = Math.max(g.staggerT || 0, 4.5);
+      g.charmedT = Math.max(g.charmedT || 0, 4.5);
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       state.charmFxT = 0.7; state.charmFx = { x: g.x, y: g.y };
       ui.sfx('item_charm'); ui.flash('gold'); ui.shake(3, 0.3);
@@ -3085,14 +3154,24 @@ MR.ENGINE = (function () {
       if (state.relics.indexOf(rname) < 0) state.relics.push(rname);
       state.domainOpen = false;
       var rg = state.ghost;
-      if (rg.mode !== 'pinned' && rg.mode !== 'trapped' && rg.mode !== 'vanish') {
-        rg.staggerT = Math.max(rg.staggerT || 0, 1.2);
-        if (rg.mode === 'hunt') { rg.mode = 'idle'; rg.huntT = 0; rg.huntLoseT = 0; rg.calmT = 1.2; }
+      if (state.mission === 'recover' || state.mission === 'rootOnly') {
+        state.flags.gotRecover = true;
+        // 回收单核心张力：取走源头物瞬间惊动厉鬼暴怒搜猎，必须携带目标物杀回南门按 E 撤离！
+        if (rg && rg.mode !== 'pinned' && rg.mode !== 'vanish') {
+          rg.mode = 'idle'; rg.staggerT = 0; rg.calmT = 0;
+          startHunt(state, ctx, ui, HUNT_TIME * 1.1);
+        }
+        ui.modal(rname, [rlook, '你将它封进黄金袋。阴冷气息骤然爆发——源头厉鬼已经察觉，立刻携带目标物杀回南门按 E 撤离！'], '按 E / Enter 关闭');
+        ui.sfx('whisper'); ui.shake(5, 0.45);
+      } else {
+        if (rg && rg.mode !== 'pinned' && rg.mode !== 'trapped' && rg.mode !== 'vanish') {
+          rg.staggerT = Math.max(rg.staggerT || 0, 1.2);
+          if (rg.mode === 'hunt') { rg.mode = 'idle'; rg.huntT = 0; rg.huntLoseT = 0; rg.calmT = 1.2; }
+        }
+        state.erosion = Math.max(MIN_EROSION, state.erosion - 8);
+        ui.modal(rname, [rlook, '你顺手封存了这件异常旧物，周围的灵异压迫感退去了一些。'], '按 E / Enter 关闭');
+        ui.sfx('whisper'); ui.shake(3, 0.4);
       }
-      ui.modal(rname, [rlook, '你把它拿在手里。它凉得不正常。'], '按 E / Enter 关闭');
-      ui.sfx('whisper'); ui.shake(3, 0.4);
-      // 回收单：东西一拿走，这栋楼过一会儿就静下来了
-      if (state.mission === 'recover' || state.mission === 'rootOnly') state.flags.rootDoneT = 1.6;
       return;
     }
     if (u.indexOf('look:') === 0) {
@@ -3129,6 +3208,40 @@ MR.ENGINE = (function () {
       var tlines = (ent.talked > 1 && npc.lines2) ? npc.lines2 : npc.lines;
       ui.modal(npc.name, tlines, '按 E / Enter 关闭（时间已暂停）');
     }
+  }
+
+  // ---------- 达成主目标后的南门快速撤离 ----------
+  function canExtract(state, ctx) {
+    if (!state || state.ended) return { ok: false, label: '', rescued: 0 };
+    var ms = state.mission === 'rootOnly' ? 'recover' : state.mission;
+    if (ms === 'survey') {
+      return { ok: !!state.understood, label: '携带规律档案撤离结案', rescued: 0 };
+    }
+    if (ms === 'recover') {
+      return { ok: !!(state.flags && state.flags.gotRecover), label: '携带「' + (state.recoverName || '源头物') + '」撤离结案', rescued: 0 };
+    }
+    if (ms === 'rescue') {
+      var rescued = 0, nl = (ctx && ctx.npcs) || [], pl = ctx && ctx.player;
+      if (pl) {
+        for (var ri = 0; ri < nl.length; ri++) {
+          var nn = nl[ri];
+          if (!nn.dead && nn.follow && dist(nn.x, nn.y, pl.x, pl.y) < 360) rescued++;
+        }
+      }
+      return { ok: rescued >= 1, label: '护送幸存者撤离封锁区（' + rescued + ' 人）', rescued: rescued };
+    }
+    return { ok: false, label: '', rescued: 0 };
+  }
+  function tryExtract(state, ctx, ui) {
+    if (!state || state.ended || !ctx || !ctx.nearExit || !ctx.nearExit()) return false;
+    var ex = canExtract(state, ctx);
+    if (!ex.ok) return false;
+    var ms = state.mission === 'rootOnly' ? 'recover' : state.mission;
+    if (ui && ui.sfx) ui.sfx('seal');
+    if (ms === 'survey') { end(state, 'settle', ui, { surveyed: true }); return true; }
+    if (ms === 'recover') { end(state, 'settle', ui, { recovered: true }); return true; }
+    if (ms === 'rescue') { end(state, 'escape', ui, { rescued: ex.rescued }); return true; }
+    return false;
   }
 
   // ---------- 撕开鬼域（逃生） ----------
@@ -3170,7 +3283,7 @@ MR.ENGINE = (function () {
     NOTE_ORDER: NOTE_ORDER, NOTES: NOTES, SKIN: SKIN,
     GHOST_KINDS: GHOST_KINDS, GHOSTS: GHOSTS, GHOST_DOMAINS: GHOST_DOMAINS, MANIFESTS: MANIFESTS,
     DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeDrain: eyeDrain, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE,
-    RECOVER_ITEMS: RECOVER_ITEMS, ROOTS: RECOVER_ITEMS, learnGhost: learnGhost, gainInsight: gainInsight, DEATH_CLUES: DEATH_CLUES, ghostHard: ghostHard, candleWard: candleWard, RELICS: RELICS, TASK_INFO: TASK_INFO, MISSIONS: MISSIONS, GHOST_SIGN: GHOST_SIGN, makeTask: makeTask, makeTasks: makeTasks, TASK_VERSION: TASK_VERSION,
+    RECOVER_ITEMS: RECOVER_ITEMS, ROOTS: RECOVER_ITEMS, learnGhost: learnGhost, gainInsight: gainInsight, insightNeedOf: insightNeedOf, canExtract: canExtract, tryExtract: tryExtract, DEATH_CLUES: DEATH_CLUES, ghostHard: ghostHard, candleWard: candleWard, RELICS: RELICS, TASK_INFO: TASK_INFO, MISSIONS: MISSIONS, GHOST_SIGN: GHOST_SIGN, makeTask: makeTask, makeTasks: makeTasks, TASK_VERSION: TASK_VERSION,
     SCENES: SCENES, SCENE_LIST: SCENE_LIST, sceneOf: sceneOf, pickScene: pickScene, BRIEF_LINES: BRIEF_LINES, pickGhost: pickGhost, MUT_INFO: MUT_INFO, pickMut: pickMut,
     rewardFor: rewardFor, makeEnv: makeEnv, briefFor: briefFor,
     LEVEL4_T: LEVEL4_T, LEVEL5_T: LEVEL5_T, LEVEL6_T: LEVEL6_T, LEVEL7_T: LEVEL7_T, LEVEL8_T: LEVEL8_T,

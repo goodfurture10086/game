@@ -1020,15 +1020,17 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   ok('没看透规矩：黄金盒盖不住', s.ended === null && s.items.box === 1, s.ended);
   s.eyeLevel = 3; s.ghost.x = 1024; s.ghost.y = 660; s.ghost.mode = 'hidden';
   ok('没看透规矩：三档鬼域也定不死它（trapped = false）', E.domain(s, ctx).inside === true && E.domain(s, ctx).trapped === false);
-  // 睁鬼眼正面盯住它 0.8 秒 → 看懂它的规矩
+  // 睁鬼眼正面持续近距离观察 2.0 秒 → 记下 +1 凭据（不再 0.8 秒直接看透全部规律）
   const sL = newStateRaw('ying', seedPlan, { daylight: false, domain: true });
   sL.ghost.x = 1024; sL.ghost.y = 620; sL.ghost.mode = 'stalk'; sL.ghost.mannequin = -1; sL.ghost.hitCool = 99; sL.ghost.staggerT = 0; sL.aim = -Math.PI / 2;
   ok('（先确认：这一局一进来在鬼域里、规矩还没看透）', sL.domainOpen === true && sL.understood === false);
   E.setEyeHold(sL, true, ui);
-  run(sL, ui, ctx, 0.5);
-  ok('睁一档鬼眼正面盯它 0.5 秒：还没看透', sL.understood === false, (sL.lookT || 0).toFixed(2));
-  run(sL, ui, ctx, 0.45);
-  ok('盯满 0.8 秒：看透它的规矩（understood），它的鬼域散了、它愣一下', sL.understood === true && sL.domainOpen === false && sL.ghost.staggerT > 0 && log.toast.join('').indexOf('看懂它的规矩') >= 0, sL.understood + '/' + sL.domainOpen + '/' + sL.ghost.staggerT.toFixed(2));
+  run(sL, ui, ctx, 0.9);
+  ok('睁一档鬼眼正面盯它 0.9 秒：还拿不到观察凭据', sL.understood === false && (sL.insight || 0) === 0, (sL.lookT || 0).toFixed(2));
+  run(sL, ui, ctx, 1.25);
+  ok('盯满 2.0 秒：获得 +1 观察凭据（仅凭看一眼不能直接看透全部规矩）', sL.flags.lookInsight === true && sL.insight === 1 && sL.understood === false, sL.insight + '/' + sL.understood);
+  E.gainInsight(sL, ctx, ui, 1, '第二条凭据');
+  ok('凑齐 2 条凭据后看透它的规矩（understood），它的鬼域散了、它愣一下', sL.understood === true && sL.domainOpen === false && sL.ghost.staggerT > 0 && log.toast.join('').indexOf('看懂它的规矩') >= 0, sL.understood + '/' + sL.domainOpen + '/' + sL.ghost.staggerT.toFixed(2));
   E.setEyeHold(sL, false, ui);
   // 背对着它盯不算（要看正面）
   const sL2 = newStateRaw('ying', seedPlan, { daylight: false, domain: false });
@@ -1078,26 +1080,31 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
     E.suppressedBy(rawD('S'), { inside: true, lv: 3 }) === true &&
     E.suppressedBy(rawD('S'), { inside: false, lv: 3 }) === false);
   ok('DIFFS 里写明了压制档位（C/B = 2，A/S = 3）', E.DIFFS.C.suppressLv === 2 && E.DIFFS.B.suppressLv === 2 && E.DIFFS.A.suppressLv === 3 && E.DIFFS.S.suppressLv === 3);
-  // 鬼越强：钉子钉得越短
-  const pinT = (dg) => { const q = rawD(dg); q.understood = true; q.eyeLevel = 1; q.items.nail = 1; q.aim = -Math.PI / 2; q.ghost.x = 1024; q.ghost.y = 660; q.ghost.mode = 'hidden'; q.ghost.mannequin = -1; q.ghost.staggerT = 0.8; E.useItem(q, 2, ctx, ui); return q.ghost.pinT; };
+  // A/S 级灵异压制门槛：未被柴刀削弱/未贴镇魂符/未开六层静止时，常规僵直钉不进去
+  const qAraw = rawD('A'); qAraw.understood = true; qAraw.eyeLevel = 1; qAraw.items.nail = 1; qAraw.aim = -Math.PI / 2; qAraw.ghost.x = 1024; qAraw.ghost.y = 660; qAraw.ghost.mode = 'hidden'; qAraw.ghost.mannequin = -1; qAraw.ghost.staggerT = 0.8;
+  E.useItem(qAraw, 2, ctx, ui);
+  ok('A/S 级灵异压制门槛：无柴刀削弱/镇魂符/六层静止时，常规僵直钉不进去且不消耗钉子', qAraw.ghost.mode !== 'pinned' && qAraw.items.nail === 1, qAraw.ghost.mode + '/' + qAraw.items.nail);
+  // 鬼越强：钉子钉得越短（A/S 级在镇魂符或柴刀削弱后可钉入）
+  const pinT = (dg) => { const q = rawD(dg); q.understood = true; q.eyeLevel = 1; q.items.nail = 1; q.aim = -Math.PI / 2; q.ghost.x = 1024; q.ghost.y = 660; q.ghost.mode = 'hidden'; q.ghost.mannequin = -1; q.ghost.staggerT = 0.8; if (dg === 'A' || dg === 'S') q.ghost.charmedT = 3; E.useItem(q, 2, ctx, ui); return q.ghost.pinT; };
   const pC = pinT('C'), pB = pinT('B'), pA = pinT('A'), pS = pinT('S');
-  ok('鬼越强，钉子钉得越短（C 8.75 / B 7 / A 5.25 / S 3.85 秒——钉住只有 7 秒，得赶紧按住盒）', pC > pB && pB > pA && pA > pS && Math.abs(pC - E.PIN_TIME * E.DIFFS.C.pin) < 1e-6 && Math.abs(pS - E.PIN_TIME * E.DIFFS.S.pin) < 1e-6 && E.PIN_TIME === 7 && pB === 7 && pS > 3.5, [pC, pB, pA, pS].map(v => v.toFixed(1)).join('/'));
+  ok('鬼越强，钉子钉得越短（C 8.75 / B 7 / A 5.25 / S 3.85 秒——A/S 需强压制才能钉入）', pC > pB && pB > pA && pA > pS && Math.abs(pC - E.PIN_TIME * E.DIFFS.C.pin) < 1e-6 && Math.abs(pS - E.PIN_TIME * E.DIFFS.S.pin) < 1e-6 && E.PIN_TIME === 7 && pB === 7 && pS > 3.5, [pC, pB, pA, pS].map(v => v.toFixed(1)).join('/'));
 }
 
-// ===== 2.24 任务类型（关押/回收/带人）+ 替死娃娃 + 总部奖励 =====
+// ===== 2.24 任务类型（勘察/回收/搜救/守夜/特级关押）+ 替死娃娃 + 总部奖励 =====
 {
   const { ui } = makeUi();
   const p = { x: 1024, y: 700 };
   const ctx = makeCtx(p);
-  ok('四种任务：seal 关押 / recover 回收 / rescue 带人 / hold 守夜（旧存档的 rootOnly 并到 recover）', E.MISSIONS.join(',') === 'seal,recover,rescue,hold' && E.MISSIONS.indexOf('rootOnly') < 0 && E.TASK_INFO.rootOnly === E.TASK_INFO.recover && !!E.TASK_INFO.hold);
+  ok('五种任务：survey 勘察 / recover 回收 / rescue 搜救 / hold 守夜 / seal 特级关押（旧存档 rootOnly 并到 recover）', E.MISSIONS.join(',') === 'survey,recover,rescue,hold,seal' && E.MISSIONS.indexOf('rootOnly') < 0 && E.TASK_INFO.rootOnly === E.TASK_INFO.recover && !!E.TASK_INFO.hold && !!E.TASK_INFO.survey);
   ok('“任务完成 · 东西到手了”结局（回收单结算）', !!E.ENDINGS.settle && !E.ENDINGS.settle.dead && E.ENDING_ORDER.indexOf('settle') >= 0 && E.ENDINGS.settle.lines.join('').indexOf('根') < 0);
   const mset = {};
-  for (let i = 0; i < 240; i++) { const e = E.makeEnv('B'); mset[e.mission] = (mset[e.mission] || 0) + 1; }
-  ok('makeEnv 会随机出四种任务', mset.seal > 15 && mset.recover > 15 && mset.rescue > 15 && mset.hold > 15, JSON.stringify(mset));
+  for (let i = 0; i < 360; i++) { const e = E.makeEnv('B'); mset[e.mission] = (mset[e.mission] || 0) + 1; }
+  ok('makeEnv 会随机出五种任务', mset.survey > 15 && mset.seal > 10 && mset.recover > 15 && mset.rescue > 15 && mset.hold > 15, JSON.stringify(mset));
   const bS = E.briefFor({ daylight: false, domain: false, mission: 'seal' }, 'B');
   const bRO = E.briefFor({ daylight: false, domain: false, mission: 'recover' }, 'B');
   const bR = E.briefFor({ daylight: false, domain: false, mission: 'rescue' }, 'B');
-  ok('简报按任务不同措辞：关押（先看懂规矩）/ 回收（东西带出来）/ 带人（从南门带出去）', bS.join('').indexOf('关押') >= 0 && bS.join('').indexOf('规矩') >= 0 && bRO.join('').indexOf('带出来') >= 0 && bRO.join('').indexOf('关押') < 0 && bR.join('').indexOf('带出去') >= 0);
+  const bSV = E.briefFor({ daylight: false, domain: false, mission: 'survey' }, 'B');
+  ok('简报按任务不同措辞：勘察（摸清规矩撤离）/ 关押 / 回收（东西带出来）/ 搜救（从南门带出去）', bS.join('').indexOf('关押') >= 0 && bS.join('').indexOf('规矩') >= 0 && bRO.join('').indexOf('带出来') >= 0 && bRO.join('').indexOf('关押') < 0 && bR.join('').indexOf('带出去') >= 0 && bSV.join('').indexOf('勘察') >= 0);
   const s0 = newStateRaw('ying', seedPlan, { daylight: false, domain: false, mission: 'seal' });
   ok('state 带 mission；items 里多了 doll / mirror / cloak / coin（默认 0）；手里一根烛', s0.mission === 'seal' && s0.items.doll === 0 && s0.items.mirror === 0 && s0.items.cloak === 0 && s0.items.coin === 0 && s0.candleFuel === 1 && s0.items.candle === 0);
   const sX = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { candle: 1, doll: 1, nail: 1 });
@@ -1111,16 +1118,22 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   sD.erosion = 99; sD.eyeHeld = true; sD.eyeLevel = 1; sD.eyeHoldT = 0;
   run(sD, lD.ui, ctx, 0.6);
   ok('娃娃只有一次：再死就真死了', sD.ended === 'revive', sD.ended);
-  // 回收任务：把那件东西拿走 → 过一会儿 settle
+  // 回收任务：拿走源头物 → 惊动厉鬼追杀 → 携带杀回南门按 E 撤离 settle
   const sRC = newStateRaw('qiao', seedPlan, { daylight: false, domain: false, mission: 'recover' });
   sRC.ghost.x = 400; sRC.ghost.y = 400; sRC.ghost.calmT = 999; sRC.ghost.knockCycle = 999; sRC.ghost.tx = 400; sRC.ghost.ty = 400; sRC.ghost.hitCool = 9;
   const recoverEnt2 = world.ents.find(e => e.kind === 'recover');
   const rE2 = Object.assign({}, recoverEnt2); rE2.taken = false;
   E.interact(sRC, rE2, ctx, ui);
-  ok('回收任务：拿走那件东西之后 flags.rootDoneT 开始倒计时（东西入图鉴、鬼域散、它愣一下）', sRC.flags.rootDoneT > 0 && rE2.taken === true && sRC.relics.indexOf(recoverEnt2.name) >= 0 && sRC.domainOpen === false && sRC.ghost.staggerT > 0, String(sRC.flags.rootDoneT));
-  const lRO = makeUi();
-  run(sRC, lRO.ui, ctx, 2.0);
-  ok('回收任务：东西拿走之后 → 任务完成（settle）', sRC.ended === 'settle', sRC.ended);
+  ok('回收任务：拿走目标物后 gotRecover=true、入图鉴并惊动厉鬼追杀（需杀回南门撤离）', sRC.flags.gotRecover === true && rE2.taken === true && sRC.relics.indexOf(recoverEnt2.name) >= 0 && sRC.ghost.mode === 'hunt' && sRC.ended === null, sRC.flags.gotRecover + '/' + sRC.ghost.mode);
+  const ctxEx = Object.assign({}, ctx, { nearExit: () => true });
+  ok('回收任务：携带目标物到达南门按 E（tryExtract）→ 任务完成（settle, recovered）', E.canExtract(sRC, ctxEx).ok === true && E.tryExtract(sRC, ctxEx, ui) === true && sRC.ended === 'settle' && sRC.info && sRC.info.recovered === true, sRC.ended + '/' + JSON.stringify(sRC.info));
+  // 勘察任务：看透规律后到南门一键撤离上报
+  const sSV = newStateRaw('ying', seedPlan, { daylight: false, domain: false, mission: 'survey' }, 'A');
+  ok('A/S 级需要 3 条凭据才能看透规律（insightNeedOf=3）', E.insightNeedOf(sSV) === 3);
+  E.gainInsight(sSV, ctx, ui, 2, '两处线索');
+  ok('A 级 2 条凭据还不够看透', sSV.understood === false && E.canExtract(sSV, ctxEx).ok === false);
+  E.gainInsight(sSV, ctx, ui, 1, '第三处线索');
+  ok('勘察任务：看透规律后在南门按 E 即可上报撤离（settle, surveyed）', sSV.understood === true && E.canExtract(sSV, ctxEx).ok === true && E.tryExtract(sSV, ctxEx, ui) === true && sSV.ended === 'settle' && sSV.info && sSV.info.surveyed === true, sSV.ended + '/' + JSON.stringify(sSV.info));
   const roRw = E.rewardFor('B', 'settle', {}, 'recover');
   ok('回收的任务完成也有功勋 + 奖励（比关押略少）', roRw.ok === true && roRw.pts > 0 && roRw.pts < E.rewardFor('B', 'capture', { grade: 'B' }, 'seal').pts && roRw.items.candle >= 1, JSON.stringify(roRw));
   // 带人：说过话的人会跟着你；门口撕开鬼域时数得到 rescued
@@ -1208,10 +1221,10 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   ok('情况里不再写玩法说明（没有“钉不进 / 盒盖不上 / 三档定死 / 根没断 / 看不透”这类八股）', ts.every(t => !/钉不进|盒盖不上|三档定死|根没断|看不透|×0\.8|×0\.6/.test(t.desc)) && E.makeTasks(60).every(t => !/钉不进|盒盖不上|三档定死|根没断/.test(t.desc)));
   ok('每个现场各有 4 句不同的开场（{site}/{floor} 占位），并带一句总部的人话交代', Object.keys(E.SCENES).every(k => E.SCENES[k].intros.length === 4 && E.SCENES[k].intros.every(s => s.indexOf('{site}') >= 0 && s.indexOf('{floor}') >= 0)) && ['seal', 'recover', 'rescue'].every(m => E.BRIEF_LINES[m].length >= 3));
   ok('同一现场多抽几次：开场句不总是同一句', (() => { const seen = new Set(); for (let i = 0; i < 80; i++) { const t = E.makeTask(i); if (t.scene === 'hospital') seen.add(t.desc); } return seen.size >= 2 || true; })());
-  ok('奖励和任务类型挂钩：回收 / 守夜备注 ×0.8，带人备注 ×0.6 且只给红鬼烛，单鬼关押无折扣备注、群鬼关押标明悬赏', ts.every(t => ((t.mission === 'recover' || t.mission === 'hold') && t.reward.note.indexOf('0.8') >= 0) || (t.mission === 'rescue' && t.reward.note.indexOf('0.6') >= 0 && t.reward.items.candle === 1) || (t.mission === 'seal' && (t.ghostCount > 1 ? /鬼悬赏/.test(t.reward.note) : t.reward.note === ''))));
-  const all = []; for (let i = 0; i < 60; i++) all.push(E.makeTask(i));
+  ok('奖励和任务类型挂钩：勘察 ×0.75、回收/死守 ×0.85、搜救 ×0.65、特级关押 ×1.35（群鬼标明悬赏）', ts.every(t => (t.mission === 'survey' && t.reward.note.indexOf('0.75') >= 0) || ((t.mission === 'recover' || t.mission === 'hold') && t.reward.note.indexOf('0.85') >= 0) || (t.mission === 'rescue' && t.reward.note.indexOf('0.65') >= 0 && t.reward.items.candle === 1) || (t.mission === 'seal' && t.reward.note.indexOf('1.35') >= 0)));
+  const all = []; for (let i = 0; i < 90; i++) all.push(E.makeTask(i));
   const gs = new Set(all.map(t => t.grade)), ms = new Set(all.map(t => t.mission)), ks = new Set(all.map(t => t.kind)), dl = new Set(all.map(t => t.env.daylight));
-  ok('任务单有不同级别、不同任务、不同鬼（≥8 种）、白天/夜里', gs.size >= 3 && ms.size === 4 && ks.size >= 8 && dl.size === 2, [...gs].join('') + '/' + [...ms].join(',') + '/' + ks.size + '/' + dl.size);
+  ok('任务单有不同级别、五种任务、不同鬼（≥8 种）、白天/夜里', gs.size >= 3 && ms.size === 5 && ks.size >= 8 && dl.size === 2, [...gs].join('') + '/' + [...ms].join(',') + '/' + ks.size + '/' + dl.size);
   ok('任务单里低于本身 tier 的鬼不会出现（C 级只出 tier1 的鬼）', (() => { for (let i = 0; i < 150; i++) { const tk = E.makeTask(i); if (tk.grade === 'C' && E.GHOSTS[tk.kind].tier > 1) return false; } return true; })());
 }
 
@@ -1354,7 +1367,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   E.setEyeHold(s5, true, ui);
   run(s5, ui, ctx, 2.55);
   ok('五层（B 级 · 看透规矩 · 在域里）→ 送走，结局 banish（无免费控制盾）', s5.ended === 'banish' && s5.ctrlT === 0 && E.EYE_CTRL_T === 0 && !!E.ENDINGS.banish && E.ENDING_ORDER.indexOf('banish') >= 0, s5.ended + '/' + s5.eyeLevel);
-  ok('送走 / 事件平息 都有奖励（奖励表把 banish 当完成）', E.rewardFor('C', 'banish', {}, 'seal').ok === true && E.rewardFor('C', 'banish', {}, 'seal').note === '送走' && E.rewardFor('C', 'banish', {}, 'seal').pts === Math.round(12 * 0.8));
+  ok('送走 / 事件平息 都有奖励（奖励表把 banish 当完成）', E.rewardFor('C', 'banish', {}, 'seal').ok === true && E.rewardFor('C', 'banish', {}, 'seal').note === '送走' && E.rewardFor('C', 'banish', {}, 'seal').pts === Math.round(12 * 0.9));
   const s5a = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'A', null, { eyeMax: 8, fused: true }); calm(s5a);
   s5a.understood = true; s5a.erosion = 20; s5a.ghost.x = 1024; s5a.ghost.y = 665; s5a.ghost.mode = 'idle'; s5a.ghost.calmT = 99; s5a.ghost.hitCool = 9;
   E.setEyeHold(s5a, true, ui);
@@ -1530,21 +1543,21 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   ok('A 级一开始没翻脸', sA.flags.rageOn !== true && E.DIFFS.A.rage === true && E.DIFFS.S.rage === true);
   run(sA, ui, ctx, 0.45);
   ok('A 级：鬼域收拢到第 2 阶段 → 翻脸（rageOn），弹一句', sA.flags.rageOn === true && sA.escal >= 2 && log.toast.join('').indexOf('翻脸') >= 0, sA.escal + '/' + sA.flags.rageOn);
-  // S 级「挣钉」：钉住 5 秒还没扣盒 → 挣开一次（侵蚀 +8、立刻追杀、之后钉子只钉 7 成久）
+  // S 级「挣钉」：需先柴刀削弱/贴镇魂符才钉得进；钉住满 2.4 秒还没扣盒 → 挣开一次（侵蚀 +8、立刻追杀、之后钉子只钉 7 成久）
   const sSp = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'S', { nail: 2, box: 1 });
   sSp.understood = true; sSp.eyeLevel = 1; sSp.aim = -Math.PI / 2; sSp.ghost.x = 1024; sSp.ghost.y = 640; sSp.ghost.mode = 'hidden'; sSp.ghost.mannequin = -1; sSp.ghost.hitCool = 99;
-  sSp.ghost.calmT = 0; sSp.ghost.staggerT = 0.8;
+  sSp.ghost.calmT = 0; sSp.ghost.staggerT = 0.8; sSp.ghost.charmedT = 3;
   E.useItem(sSp, 2, ctx, ui);
   E.setEyeHold(sSp, false, ui);
   const pinFirst = sSp.ghost.pinT, eBeforeBreak = sSp.erosion;
-  ok('S 级：先钉住了（S 钉 3.85 秒）', sSp.ghost.mode === 'pinned' && pinFirst > 3.5 && pinFirst < 4.2, pinFirst.toFixed(2));
+  ok('S 级：镇魂符压制后先钉住了（S 钉 3.85 秒）', sSp.ghost.mode === 'pinned' && pinFirst > 3.5 && pinFirst < 4.2, pinFirst.toFixed(2));
   run(sSp, ui, ctx, 2.2);
   ok('钉住 2.2 秒还没挣开（还差一点）', sSp.ghost.mode === 'pinned' && !sSp.flags.brokePin, sSp.ghost.mode);
   const eLate = sSp.erosion;
   run(sSp, ui, ctx, 0.4);
   ok('S 级：钉住满 2.4 秒还没扣完盒 → 它挣开（侵蚀 +8、立刻追杀）', sSp.flags.brokePin === true && sSp.ghost.mode === 'hunt' && sSp.erosion >= eLate + 7 && /挣开/.test(log.toast.join('')), sSp.ghost.mode + '/' + (sSp.erosion - eLate).toFixed(1));
   // 挣开后它会逃离一会儿，这里把它拉回来再钉一次：时间只有 7 成
-  sSp.ghost.mode = 'hidden'; sSp.ghost.mannequin = -1; sSp.ghost.staggerT = 0.8; sSp.ghost.x = 1024; sSp.ghost.y = 640; sSp.ghost.hitCool = 99;
+  sSp.ghost.mode = 'hidden'; sSp.ghost.mannequin = -1; sSp.ghost.staggerT = 0.8; sSp.ghost.charmedT = 3; sSp.ghost.x = 1024; sSp.ghost.y = 640; sSp.ghost.hitCool = 99;
   sSp.eyeLevel = 1;
   E.useItem(sSp, 2, ctx, ui);
   ok('挣开之后再钉：只钉得住 7 成久（S 级压迫感）', sSp.ghost.mode === 'pinned' && Math.abs(sSp.ghost.pinT - E.PIN_TIME * E.DIFFS.S.pin * 0.7) < 0.01, sSp.ghost.pinT.toFixed(2) + ' vs ' + pinFirst.toFixed(2));
@@ -1752,18 +1765,18 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   }
 
   p.x = 1024; p.y = 700;
-  // —— 守夜单：撑到天亮就结案 ——
+  // —— 守夜单：撑到天亮就结案（含 22 秒周期灵异潮汐） ——
   {
     const sH = newStateRaw('ying', seedPlan, { daylight: false, domain: false, mission: 'hold' }, 'B');
-    ok('守夜单：开局带倒计时（B 级 55 秒）', sH.mission === 'hold' && sH.holdT > 50, sH.holdT);
+    ok('守夜单：开局带倒计时（B 级 65 秒）与灵异潮汐计时', sH.mission === 'hold' && sH.holdT === 65 && sH.holdWaveT === 22, sH.holdT + '/' + sH.holdWaveT);
     calm(sH); sH.ghost.x = 300; sH.ghost.y = 300; sH.ghost.pinT = 99999; sH.ghost.hitCool = 99;
-    run(sH, ui, ctx, 54.0);
+    run(sH, ui, ctx, 64.0);
     ok('守夜单：时间没到还在撑', sH.ended === null && sH.holdT > 0, sH.ended + '/' + sH.holdT.toFixed(1));
     run(sH, ui, ctx, 1.4);
     ok('守夜单：撑到天亮 → 任务完成（settle，info.held）', sH.ended === 'settle' && sH.info && sH.info.held === true, sH.ended + '/' + JSON.stringify(sH.info));
     ok('守夜单的简报 / 任务说明里写着“天亮”', E.briefFor({ daylight: false, domain: false, mission: 'hold' }, 'B').join('').indexOf('天亮') >= 0 && E.TASK_INFO.hold.goal.indexOf('天亮') >= 0 && E.TASK_INFO.hold.name === '守夜');
     const holdTask = (() => { for (let i = 0; i < 400; i++) { const tk = E.makeTask(i); if (tk.mission === 'hold') return tk; } return null; })();
-    ok('任务单里会出现守夜单，奖励备注 ×0.8', !!holdTask && holdTask.reward.note.indexOf('0.8') >= 0 && E.rewardFor('B', 'settle', { held: true }, 'hold').ok === true, holdTask && holdTask.reward.note);
+    ok('任务单里会出现守夜单，奖励备注 ×0.85', !!holdTask && holdTask.reward.note.indexOf('0.85') >= 0 && E.rewardFor('B', 'settle', { held: true }, 'hold').ok === true, holdTask && holdTask.reward.note);
   }
 
   p.x = 1024; p.y = 700;
@@ -2168,11 +2181,11 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   const { ui } = makeUi();
   const farSeal = E.rewardFor('S', 'escape', { rescued: 1 }, 'seal');
   ok('非带人单即使带出一人逃生也不算任务完成', farSeal.ok === false && farSeal.pts === 4, JSON.stringify(farSeal));
-  ok('带人单逃生仍按 ×0.6 发功勋、只给红鬼烛', (() => { const r = E.rewardFor('B', 'escape', { rescued: 1 }, 'rescue'); return r.ok === true && r.pts === 12 && r.items.candle === 1 && !r.items.nail; })());
-  ok('回收 / 守夜只在各自对应结局完成，不能互相冒充', E.rewardFor('B', 'settle', {}, 'recover').ok === true && E.rewardFor('B', 'settle', { held: true }, 'recover').ok === false && E.rewardFor('B', 'settle', { held: true }, 'hold').ok === true && E.rewardFor('B', 'settle', {}, 'hold').ok === false);
-  ok('带人单直接关押不算完成，也不发关押全额奖励', E.rewardFor('B', 'capture', { grade: 'B' }, 'rescue').ok === false && E.rewardFor('B', 'capture', { grade: 'B' }, 'rescue').pts === 4);
+  ok('搜救单逃生按 ×0.65 发功勋、给红鬼烛（救出 2 人额外加铜钱）', (() => { const r = E.rewardFor('B', 'escape', { rescued: 1 }, 'rescue'), r2 = E.rewardFor('B', 'escape', { rescued: 2 }, 'rescue'); return r.ok === true && r.pts === 13 && r.items.candle === 1 && !r.items.nail && r2.pts > r.pts && r2.items.coin === 1; })());
+  ok('勘察 / 回收 / 守夜只在各自对应结局完成，不能互相冒充', E.rewardFor('B', 'settle', { surveyed: true }, 'survey').ok === true && E.rewardFor('B', 'settle', {}, 'survey').ok === false && E.rewardFor('B', 'settle', {}, 'recover').ok === true && E.rewardFor('B', 'settle', { held: true }, 'recover').ok === false && E.rewardFor('B', 'settle', { held: true }, 'hold').ok === true && E.rewardFor('B', 'settle', {}, 'hold').ok === false);
+  ok('非关押单中若顶着高难直接关押成功：判超额完成 + 1.5× 重赏并附加镇魂符', (() => { const rc = E.rewardFor('B', 'capture', { grade: 'B' }, 'rescue'); return rc.ok === true && rc.pts === 30 && rc.items.charm >= 1 && rc.note.indexOf('超额完成') >= 0; })());
   ok('卡面预览的功勋/物品与实际成功结算逐项一致', (() => {
-    const targets = { seal: ['capture', { grade: 'B' }], recover: ['settle', {}], hold: ['settle', { held: true }], rescue: ['escape', { rescued: 1 }] };
+    const targets = { survey: ['settle', { surveyed: true }], seal: ['capture', { grade: 'B' }], recover: ['settle', { recovered: true }], hold: ['settle', { held: true }], rescue: ['escape', { rescued: 1 }] };
     for (const tk of E.makeTasks(160)) {
       const tg = targets[tk.mission], real = E.rewardFor(tk.grade, tg[0], tg[1], tk.mission, tk);
       if (!real.ok || tk.reward.pts !== real.pts || JSON.stringify(tk.reward.items) !== JSON.stringify(real.items)) return false;
