@@ -105,22 +105,71 @@ MR.ENGINE = (function () {
   // 鬼眼的鬼域压不压得住它：看这一难的鬼需要多深的档位（二档 / 三档）
   function suppressedBy(state, dom) { return !!(dom && dom.inside && dom.lv >= diffOf(state).suppressLv); }
 
-  // ---------- 现场笔记（就是现场留下的纸，不教任何东西） ----------
+  // ---------- 现场笔记（11 处副本各自专属的现场档案/遗书/记录，绝不穿帮） ----------
   var NOTE_ORDER = ['n1', 'n2', 'n3'];
   var NOTES = {
-    n1: {
-      name: '保安值班记录',
-      text: '十月十二日，夜。灯灭了。岗亭里听见有人哭，走廊里有人走来走去。第二天点人数，少两个。'
+    n1: { name: '保安值班记录', text: '十月十二日，21:20。总闸没跳，但三楼灯自己灭了。监控雪花里站着一个人，背对着镜头。老陈上去查看，对讲机只响了一声盲音。' },
+    n2: { name: '仓库盘点单', text: '服装区试衣假人：昨日清点无头 6 具、完整 12 具。今晚巡楼重数，无头多了一具——可多出来的那颗假人头，我找遍整层都没见着。' },
+    n3: { name: '珠宝柜台便签', text: '压在柜底的黄金首饰盒不要动。昨晚停电时，只有那只纯金盒旁边没有结霜。写完这行字，卷帘门外头开始响了。' }
+  };
+  var SCENE_NOTES = {
+    mall: NOTES,
+    mill: {
+      n1: { name: '夜班交接簿', text: '零点零五分，一车间断电停机。可三号织布机自己又转了起来，梭子来回空打，坯布上沾了一层发黑的机油和湿泥。' },
+      n2: { name: '配电房检修单', text: '总闸确实拉死并挂了锁。但配电柜后面一直在滴水，水是冰的，顺着墙根往成品仓库里流。' },
+      n3: { name: '门卫室遗留字条', text: '夜班表上今晚只有四个人。下工刷卡记录却打出了五条，第五个工号早在三年前就已经注销。' }
     },
-    n2: {
-      name: '仓库盘点单',
-      text: '假人：无头 7 具，有头 12 具。……昨天记的无头是 6 具。'
+    community: {
+      n1: { name: '物业值班记录', text: '七号楼两部电梯昨晚同时停在七层。监控里电梯门自己开了三次，每次里面都空无一人，可轿厢载重报警却响了整整两分钟。' },
+      n2: { name: '702 门缝纸条', text: '别去按走廊尽头那扇防盗门。刚才有人在门外学我儿子的声音喊我开门，可我儿子明明在屋里睡着。' },
+      n3: { name: '水电抄表单', text: '四楼到七楼公共楼道的水表一夜走了三吨。楼梯间干干净净，只有每级台阶中间印着半只发青的湿脚印。' }
     },
-    n3: {
-      name: '珠宝柜台便签',
-      text: '柜台底下还有一盒。老板留下的，纯金的。别问，也别碰。'
+    school: {
+      n1: { name: '值日生记录本', text: '晚自习停电后，下课铃自己响了三遍。每次铃声一响，走廊里那串脚步声就会停在教室后门窗外。' },
+      n2: { name: '教务处失踪登记', text: '三名留校生在晚十点后失联。书包和手机都留在课桌上，黑板擦得一尘不染，右下角却被人用指甲抠出了两道深痕。' },
+      n3: { name: '保安巡校日志', text: '教学楼天井中庭起雾了。手电照过去光柱像是被什么东西吞了一截，雾里隐约站着穿旧校服的人影。' }
+    },
+    qizhong: {
+      n1: { name: '高三(7)班点名簿', text: '这页名单最后一栏多了一个用黑墨水反复描粗的名字。把纸对着灯光看，那名字下面还压着更旧的字迹。' },
+      n2: { name: '宿管阿姨留言', text: '昨晚十一点半教学楼明明锁了铁门，可二楼走廊一直有敲门声，咚、咚、咚，隔几分钟换一间教室。' },
+      n3: { name: '撕下的草稿纸', text: '千万别回头，也别应声。刚才广播里念到我名字的时候，前排的周凯答应了一声，下一秒他座位就空了。' }
+    },
+    hospital: {
+      n1: { name: '夜班护士交接本', text: '三病区夜间巡房记录异常：304 床病人已在傍晚转院，可凌晨一点呼叫铃亮了两次，病床单上有刚压出来的深印。' },
+      n2: { name: '太平间温控日志', text: '冷库温度骤降至零下十二度，压缩机其实早已断电。走廊广播反复卡在半句话里，怎么拔电源都关不掉。' },
+      n3: { name: '值班医生病历夹', text: '急诊送来的三名昏迷者均无致命外伤，皮肤却呈现死后六小时才有的尸斑。不要把灯关掉，也不要单独走进暗廊。' }
+    },
+    hotel: {
+      n1: { name: '前台入住登记表', text: '404 房一直锁着没对外开过。可今晚十点系统自动刷出一条退房记录，退回来的房卡冰得刺手。' },
+      n2: { name: '保洁推车便签', text: '三楼地毯尽头那块暗红污渍洗不掉，越擦面积越大。走廊的声控灯坏了，没人走路的时候反而一盏接一盏自己亮起来。' },
+      n3: { name: '撕碎的客房信笺', text: '不要去照卫生间那面半身镜。我低头洗了把脸，再抬头时镜子里的我并没有跟着抬头。' }
+    },
+    funeral: {
+      n1: { name: '火化车间登记表', text: '三号炉昨晚根本没有排班，可炉门缝里往外渗着冷风，骨灰堂里摆着的几只瓷坛全都自己转了半圈，朝向大门。' },
+      n2: { name: '入殓师工作笔记', text: '今天送来的无名尸脸色太白，白布盖上去不到十分钟就浸透了黑水。告别厅温度低得反常，连蜡烛火苗都直挺挺的。' },
+      n3: { name: '值班室撕页', text: '后半夜千万别听见哭声就过去看。大厅里今天根本没有家属守灵。' }
+    },
+    subway: {
+      n1: { name: '行车调度记录', text: '三号线末班车已于 23:10 回库。但零点零二分隧道风压骤变，站台屏蔽门自己弹开，进站的是一列没有车灯的空车。' },
+      n2: { name: '站务员巡站单', text: '换乘通道监控中断前最后一帧，隧道口站着一道瘦长黑影，站台广播开始循环播放早已停用的旧站名。' },
+      n3: { name: '失物招领登记', text: '从站台长椅下拾获一部屏幕碎裂的手机，相册里全是同一张黑漆漆的隧道口照片，每张照片里那道影子都离镜头更近一步。' }
+    },
+    huanggang: {
+      n1: { name: '残破黄岗村族谱', text: '纸页发黄发脆，夹着几张受潮的纸钱。村中老祠堂的棺材钉曾被人拔过一次，自那之后村里入夜便起阴雾，活人只进不出。' },
+      n2: { name: '失联刑警残页', text: '这座村子本身就在鬼域里面。屋里停着一口黑棺，别在咳嗽声响起时发出动静——它不是在找人，是在听谁还喘气。' },
+      n3: { name: '灶房墙上刻字', text: '天黑前锁死木门，熄掉油灯。有人敲门千万别答话，村道上走着的早就不是村里人了。' }
+    },
+    gujie: {
+      n1: { name: '泛黄典当契约', text: '街口当铺的木牌褪成了暗红。契约落款用的不是朱砂，是干涸发黑的血手印：入鬼街者，活物不可久留。' },
+      n2: { name: '古玩铺账本残页', text: '铺子里的东西多半沾着灵异。红烛、柴刀、铜钱、寿衣皆有归处，若碰见无人看守的铺面，切莫贪心伸手。' },
+      n3: { name: '街尾石碑拓片', text: '阴雾蔽天，红灯照路。鬼街里的路会自己挪动，一旦发觉同一块招牌走了两遍，立刻动用鬼域强行切出。' }
     }
   };
+  function noteOf(state, nid) {
+    var scId = (state && (state.scene || (state.env && state.env.scene))) || 'mall';
+    var pool = SCENE_NOTES[scId] || NOTES;
+    return pool[nid] || NOTES[nid] || null;
+  }
 
   // ---------- 人皮纸（原著风：冷静、诡异、带诱导） ----------
   var SKIN = [
@@ -706,7 +755,7 @@ MR.ENGINE = (function () {
     banish: {
       dead: false, kind: '任务完成', title: '鬼域放逐',
       lines: [
-        '六层鬼域瞬间扩张，猩红光线将厉鬼彻底吞没。',
+        '五层鬼域瞬间扩张，猩红光线将厉鬼彻底吞没。',
         '红光向内一收，那只厉鬼连同它的灵异影响被强行送离了这片空间。',
         '额头皮下滚烫，但封锁区内已经空了。',
         '卫星手机恢复通讯，总部接线员完成归档：「' + CASE_NAME + '，事件平息，结案。」'
@@ -3131,11 +3180,11 @@ MR.ENGINE = (function () {
     }
     if (u.indexOf('note:') === 0) {
       var nid = u.slice(5);
-      var n = NOTES[nid];
+      var n = noteOf(state, nid);
       if (!n) return;
       state.notes[nid] = true;
       ui.modal(n.name, [n.text], '按 E / Enter 关闭（时间已暂停）');
-      if (!state.understood) gainInsight(state, ctx, ui, 1, '这一页上记的事');
+      if (!state.understood) gainInsight(state, ctx, ui, 1, '这份现场档案里的线索');
       return;
     }
     if (u.indexOf('elev:') === 0) {
@@ -3321,7 +3370,7 @@ MR.ENGINE = (function () {
     DISOR_R: DISOR_R, CRY_MAX: CRY_MAX, CRY_CYCLE: CRY_CYCLE, CRY_IDLE: CRY_IDLE,
     candleActive: candleActive, candleRate: candleRate, inGhostDomain: inGhostDomain,
     TEAR_TIME: TEAR_TIME, TEAR_COST: TEAR_COST, GRADE_S: GRADE_S, GRADE_A: GRADE_A,
-    NOTE_ORDER: NOTE_ORDER, NOTES: NOTES, SKIN: SKIN,
+    NOTE_ORDER: NOTE_ORDER, NOTES: NOTES, SCENE_NOTES: SCENE_NOTES, noteOf: noteOf, SKIN: SKIN,
     GHOST_KINDS: GHOST_KINDS, GHOSTS: GHOSTS, GHOST_DOMAINS: GHOST_DOMAINS, MANIFESTS: MANIFESTS,
     DIFF_ORDER: DIFF_ORDER, DIFFS: DIFFS, diffOf: diffOf, eyeSeeNeed: eyeSeeNeed, eyeDrain: eyeDrain, candleAttackOf: candleAttackOf, suppressedBy: suppressedBy, ESCALATE: ESCALATE,
     RECOVER_ITEMS: RECOVER_ITEMS, ROOTS: RECOVER_ITEMS, learnGhost: learnGhost, gainInsight: gainInsight, insightNeedOf: insightNeedOf, canExtract: canExtract, tryExtract: tryExtract, DEATH_CLUES: DEATH_CLUES, ghostHard: ghostHard, candleWard: candleWard, RELICS: RELICS, TASK_INFO: TASK_INFO, MISSIONS: MISSIONS, GHOST_SIGN: GHOST_SIGN, makeTask: makeTask, makeTasks: makeTasks, TASK_VERSION: TASK_VERSION,

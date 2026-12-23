@@ -44,10 +44,11 @@ MR.FP3D = (function () {
   var coneMesh = null, coneMat = null, dustPts = null, dustMat = null, _tmpV = null;
   var set = { fov: 74, exp: 1, bloom: 1, quality: 2 };
   var vmGrp = null, vmTorch = null, vmCandle = null, vmWax = null, vmWick = null, vmKnife = null, vmFlame = null, vmFlameMat = null, vmFlameHalo = null, vmFlameHaloMat = null, vmTorchLens = null, vmArmR = null, vmArmL = null, vmSlash = null, vmSlashMat = null;
-  var vmNail = null, vmBox = null, vmMusicBox = null, vmMbKey = null, vmCharm = null, vmMirror = null, vmWhiteCandle = null, vmWhiteFlame = null;
+  var vmNail = null, vmBox = null, vmBoxLid = null, vmMusicBox = null, vmMbKey = null, vmMbCyl = null, vmCharm = null, vmMirror = null, vmMirrorGlass = null, vmWhiteCandle = null, vmWhiteFlame = null, vmSkin = null, vmCoin = null, vmIncense = null;
   var shPool = [], shGeo = null, shMat = null;
   var medPool = [], medGeo = null, medMat = null, medWorld = null, medTrailWorld = null, ghostSuppressHint = null;
   var charGroup = null, charObjs = {}, ghostBody = null, ghostBodyKey = '', lastCharT = 0;
+  var propGroup = null, propObjs = {};
   var lastPx = -1, lastPz = -1, walkPhase = 0, moveAmt = 0;
   var warmSeq = 0;
   function applySettings(o) {
@@ -199,8 +200,223 @@ MR.FP3D = (function () {
     // 3D 低模人物也一起清掉（几何体是共享缓存，不 dispose）
     charObjs = {};
     if (charGroup) { while (charGroup.children.length) charGroup.remove(charGroup.children[0]); }
+    propObjs = {};
+    if (propGroup) { while (propGroup.children.length) propGroup.remove(propGroup.children[0]); }
     if (ghostBody) { try { if (ghostBody.grp.parent) ghostBody.grp.parent.remove(ghostBody.grp); } catch (e) {} ghostBody = null; ghostBodyKey = ''; }
     lastCharT = 0;
+  }
+
+  // 11 场景专属 3D 复合家具：让医院/酒店/学校/殡仪馆/黄岗村/鬼街/地铁一眼可辨
+  function addSceneFurn(e, fk2, fw, fdpt, fh) {
+    var cx = e.x / TP, cz = e.y / TP;
+    var longX = fw >= fdpt;
+    var rotY = longX ? 0 : Math.PI / 2;
+    var len = Math.max(fw, fdpt), wid = Math.min(fw, fdpt);
+    function bx(g, w, h, d, mat, x, y, z) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
+    }
+    function cy(g, rt, rb, h, mat, x, y, z) {
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 10), mat);
+      m.position.set(x, y, z); m.castShadow = true; g.add(m); return m;
+    }
+
+    // 1. 医院：病床 + 输液架（替换 counter / crate / cabinet）
+    if (curSceneId === 'hospital' && (fk2 === 24 || fk2 === 23 || fk2 === 22)) {
+      var gH = new THREE.Group(); gH.position.set(cx, 0, cz); gH.rotation.y = rotY;
+      var steel = solidMat('hosp_steel', 0xa8bab8, 0.35, 0.72);
+      var sheet = solidMat('hosp_sheet', 0xcadbd6, 0.88, 0);
+      var pillow = solidMat('hosp_pil', 0xdde8e4, 0.92, 0);
+      var L = Math.min(len, 1.85), W2 = Math.min(wid, 0.92);
+      bx(gH, L, 0.14, W2, sheet, 0, 0.48, 0);
+      bx(gH, L + 0.04, 0.06, W2 + 0.04, steel, 0, 0.38, 0);
+      bx(gH, 0.32, 0.10, W2 * 0.65, pillow, -L * 0.34, 0.59, 0);
+      bx(gH, 0.05, 0.78, W2 + 0.02, steel, -L * 0.5, 0.39, 0);
+      bx(gH, 0.05, 0.62, W2 + 0.02, steel, L * 0.5, 0.31, 0);
+      for (var hx = -1; hx <= 1; hx += 2) for (var hz = -1; hz <= 1; hz += 2) {
+        cy(gH, 0.025, 0.025, 0.38, steel, hx * (L * 0.45), 0.19, hz * (W2 * 0.42));
+      }
+      // 旁边输液架
+      cy(gH, 0.014, 0.014, 1.56, steel, -L * 0.42, 0.78, W2 * 0.52);
+      bx(gH, 0.08, 0.14, 0.04, solidMat('hosp_iv', 0x8ad6c8, 0.35, 0.1), -L * 0.42, 1.40, W2 * 0.52);
+      geomGroup.add(gH);
+      return true;
+    }
+
+    // 2. 酒店：暗红床品双人床 + 实木床头板
+    if (curSceneId === 'hotel' && (fk2 === 24 || fk2 === 23 || fk2 === 20)) {
+      var gHt = new THREE.Group(); gHt.position.set(cx, 0, cz); gHt.rotation.y = rotY;
+      var wood = solidMat('htl_wood', 0x3b2019, 0.7, 0.05);
+      var quilt = solidMat('htl_quilt', 0x6b1e22, 0.9, 0);
+      var pil = solidMat('htl_pil', 0xd8cec0, 0.92, 0);
+      var L2 = Math.min(len, 1.88), W3 = Math.min(wid, 1.15);
+      bx(gHt, L2, 0.24, W3, wood, 0, 0.22, 0);
+      bx(gHt, L2 * 0.96, 0.18, W3 * 0.96, quilt, 0.03, 0.42, 0);
+      bx(gHt, 0.08, 0.96, W3 + 0.06, wood, -L2 * 0.48, 0.48, 0);
+      bx(gHt, 0.28, 0.10, W3 * 0.38, pil, -L2 * 0.32, 0.54, -W3 * 0.22);
+      bx(gHt, 0.28, 0.10, W3 * 0.38, pil, -L2 * 0.32, 0.54, W3 * 0.22);
+      geomGroup.add(gHt);
+      return true;
+    }
+
+    // 3. 学校 / 七中：木制课桌 + 课椅 + 摊开书本
+    if ((curSceneId === 'school' || curSceneId === 'qizhong') && (fk2 === 24 || fk2 === 23 || fk2 === 22)) {
+      var gS = new THREE.Group(); gS.position.set(cx, 0, cz); gS.rotation.y = rotY;
+      var oak = solidMat('sch_oak', 0x7a5c3a, 0.78, 0);
+      var leg = solidMat('sch_leg', 0x262a2c, 0.55, 0.5);
+      var L3 = Math.min(len, 1.25), W4 = Math.min(wid, 0.68);
+      bx(gS, L3, 0.05, W4, oak, 0, 0.72, 0);
+      bx(gS, L3 * 0.9, 0.11, W4 * 0.85, oak, 0, 0.63, 0);
+      for (var sx = -1; sx <= 1; sx += 2) for (var sz = -1; sz <= 1; sz += 2) {
+        bx(gS, 0.04, 0.70, 0.04, leg, sx * (L3 * 0.44), 0.35, sz * (W4 * 0.42));
+      }
+      // 课椅
+      bx(gS, 0.36, 0.04, 0.34, oak, 0, 0.42, W4 * 0.55);
+      bx(gS, 0.36, 0.34, 0.04, oak, 0, 0.60, W4 * 0.70);
+      // 桌上旧书本
+      bx(gS, 0.24, 0.025, 0.18, solidMat('sch_book', 0xc9bfa2, 0.92, 0), -0.14, 0.755, -0.04);
+      geomGroup.add(gS);
+      return true;
+    }
+
+    // 4. 殡仪馆：冷白冰棺 / 停尸台
+    if (curSceneId === 'funeral' && (fk2 === 24 || fk2 === 23 || fk2 === 21)) {
+      var gF = new THREE.Group(); gF.position.set(cx, 0, cz); gF.rotation.y = rotY;
+      var plinth = solidMat('fun_plinth', 0x283038, 0.65, 0.25);
+      var trim = solidMat('fun_trim', 0x627280, 0.32, 0.68);
+      var ice = new THREE.MeshStandardMaterial({ color: 0x9ec4d8, roughness: 0.18, metalness: 0.15, transparent: true, opacity: 0.68 });
+      var L4 = Math.min(len, 1.92), W5 = Math.min(wid, 0.86);
+      bx(gF, L4, 0.48, W5, plinth, 0, 0.24, 0);
+      bx(gF, L4 * 0.94, 0.05, W5 * 0.94, trim, 0, 0.50, 0);
+      bx(gF, L4 * 0.90, 0.36, W5 * 0.84, ice, 0, 0.70, 0);
+      bx(gF, L4 * 0.92, 0.04, W5 * 0.88, trim, 0, 0.89, 0);
+      geomGroup.add(gF);
+      return true;
+    }
+
+    // 5. 黄岗村：老旧黑木棺材 / 供桌神龛
+    if (curSceneId === 'huanggang' && (fk2 === 24 || fk2 === 23 || fk2 === 22)) {
+      var gV = new THREE.Group(); gV.position.set(cx, 0, cz); gV.rotation.y = rotY;
+      var darkW = solidMat('vil_wood', 0x241a12, 0.88, 0);
+      var trimW = solidMat('vil_trim', 0x3b2a1c, 0.84, 0);
+      var L5 = Math.min(len, 1.85), W6 = Math.min(wid, 0.78);
+      if (fk2 === 23) {
+        // 黑漆老棺材
+        bx(gV, L5, 0.52, W6 * 0.86, darkW, 0, 0.28, 0);
+        bx(gV, L5 + 0.08, 0.12, W6, trimW, 0, 0.59, 0);
+        bx(gV, L5 * 0.72, 0.08, W6 * 0.72, darkW, 0, 0.68, 0);
+      } else {
+        // 农村老供桌 + 牌位
+        bx(gV, L5, 0.07, W6, darkW, 0, 0.82, 0);
+        for (var vx = -1; vx <= 1; vx += 2) for (var vz = -1; vz <= 1; vz += 2) {
+          bx(gV, 0.07, 0.80, 0.07, darkW, vx * (L5 * 0.44), 0.40, vz * (W6 * 0.40));
+        }
+        bx(gV, 0.14, 0.34, 0.05, trimW, 0, 1.02, -W6 * 0.25);
+        cy(gV, 0.018, 0.02, 0.16, solidMat('vil_cnd', 0x7c1814, 0.7, 0), -0.22, 0.93, -W6 * 0.18);
+        cy(gV, 0.018, 0.02, 0.16, solidMat('vil_cnd', 0x7c1814, 0.7, 0), 0.22, 0.93, -W6 * 0.18);
+      }
+      geomGroup.add(gV);
+      return true;
+    }
+
+    // 6. 鬼街：暗红雕花古铺柜台
+    if (curSceneId === 'gujie' && (fk2 === 24 || fk2 === 23)) {
+      var gG = new THREE.Group(); gG.position.set(cx, 0, cz); gG.rotation.y = rotY;
+      var lacq = solidMat('gj_lacq', 0x3b1210, 0.56, 0.08);
+      var goldT = solidMat('gj_gold', 0x8e6b2e, 0.42, 0.65);
+      var L6 = Math.min(len, 1.75), W7 = Math.min(wid, 0.72);
+      bx(gG, L6, 0.92, W7, lacq, 0, 0.46, 0);
+      bx(gG, L6 + 0.08, 0.06, W7 + 0.08, lacq, 0, 0.95, 0);
+      bx(gG, L6 + 0.02, 0.04, W7 + 0.02, goldT, 0, 0.82, 0);
+      bx(gG, L6 + 0.02, 0.04, W7 + 0.02, goldT, 0, 0.14, 0);
+      geomGroup.add(gG);
+      return true;
+    }
+
+    // 7. 地铁站：不锈钢候车排椅 / 检票闸机
+    if (curSceneId === 'subway' && (fk2 === 24 || fk2 === 23 || fk2 === 21)) {
+      var gSub = new THREE.Group(); gSub.position.set(cx, 0, cz); gSub.rotation.y = rotY;
+      var stM = solidMat('sub_st', 0x707e8c, 0.34, 0.76);
+      var dkM = solidMat('sub_dk', 0x262e36, 0.52, 0.55);
+      var L7 = Math.min(len, 1.65), W8 = Math.min(wid, 0.62);
+      if (fk2 === 21) {
+        // 闸机通道体
+        bx(gSub, L7, 0.96, W8 * 0.52, stM, 0, 0.48, 0);
+        bx(gSub, L7 * 0.92, 0.08, W8 * 0.56, dkM, 0, 0.96, 0);
+        bx(gSub, 0.12, 0.06, W8 * 0.58, solidMat('sub_led', 0x8a1e1a, 0.3, 0.2), L7 * 0.36, 0.86, 0);
+      } else {
+        // 候车冷金属长椅
+        bx(gSub, L7, 0.06, W8, stM, 0, 0.42, 0);
+        bx(gSub, L7, 0.36, 0.05, stM, 0, 0.62, -W8 * 0.46);
+        for (var ux = -1; ux <= 1; ux++) bx(gSub, 0.08, 0.40, W8 * 0.78, dkM, ux * (L7 * 0.38), 0.20, 0);
+      }
+      geomGroup.add(gSub);
+      return true;
+    }
+    return false;
+  }
+
+  // 地面可交互物件 3D 建模（纸质笔记 / 回收目标物 / 灵异遗物 / 拼图残影）
+  function buildProp3D(kind) {
+    var g = new THREE.Group();
+    if (kind === 'note') {
+      // 泛黄现场笔记文件 + 红色回形针 + 微弱反光环
+      var paper = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.012, 0.36), solidMat('prop_note', 0xd6c89c, 0.88, 0));
+      paper.position.set(0, 0.022, 0); paper.rotation.y = 0.24; g.add(paper);
+      var paper2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.010, 0.34), solidMat('prop_note2', 0xc4b588, 0.9, 0));
+      paper2.position.set(0.02, 0.012, -0.01); paper2.rotation.y = -0.14; g.add(paper2);
+      var inkM = solidMat('prop_ink', 0x2b241d, 0.9, 0);
+      for (var li = 0; li < 4; li++) {
+        var ln = new THREE.Mesh(new THREE.BoxGeometry(0.18 - (li % 2) * 0.04, 0.004, 0.014), inkM);
+        ln.position.set(0, 0.030, -0.09 + li * 0.06); ln.rotation.y = 0.24; g.add(ln);
+      }
+      var clip = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.008, 0.07), solidMat('prop_clip', 0x9e2420, 0.4, 0.5));
+      clip.position.set(-0.08, 0.031, -0.12); clip.rotation.y = 0.24; g.add(clip);
+      var halo = new THREE.Mesh(new THREE.RingGeometry(0.19, 0.24, 20), new THREE.MeshBasicMaterial({ color: 0xe6cf8a, transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false }));
+      halo.rotation.x = -Math.PI / 2; halo.position.y = 0.016; g.add(halo);
+      g._halo = halo;
+      return g;
+    }
+    if (kind === 'recover') {
+      // 灵异回收目标：密封铜罐 + 猩红符纸封条 + 脉动警示光环
+      var jar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.36, 12), solidMat('prop_rec', 0x5c4a2e, 0.42, 0.68));
+      jar.position.y = 0.20; g.add(jar);
+      var lid = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.07, 12), solidMat('prop_reclid', 0x7c6236, 0.38, 0.72));
+      lid.position.y = 0.41; g.add(lid);
+      var seal = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.30, 0.30), new THREE.MeshBasicMaterial({ color: 0xd4a442 }));
+      seal.position.y = 0.26; g.add(seal);
+      var sealR = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.31), new THREE.MeshBasicMaterial({ color: 0x9e1818 }));
+      sealR.position.y = 0.26; g.add(sealR);
+      var rHalo = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.32, 24), new THREE.MeshBasicMaterial({ color: 0xffb858, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }));
+      rHalo.rotation.x = -Math.PI / 2; rHalo.position.y = 0.018; g.add(rHalo);
+      g._spin = jar; g._halo = rHalo; g._bob = 1;
+      return g;
+    }
+    if (kind === 'relic') {
+      // 灵异遗物箱：黑木鎏金匣 + 微微悬浮
+      var box = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.22), solidMat('prop_rel', 0x3b261c, 0.55, 0.25));
+      box.position.y = 0.14; g.add(box);
+      var trim = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.03, 0.235), solidMat('prop_relg', 0xc89e44, 0.32, 0.82));
+      trim.position.y = 0.18; g.add(trim);
+      var clasp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.02), solidMat('prop_relg', 0xc89e44, 0.32, 0.82));
+      clasp.position.set(0, 0.16, 0.12); g.add(clasp);
+      var gHalo = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.24, 20), new THREE.MeshBasicMaterial({ color: 0xd4b66a, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+      gHalo.rotation.x = -Math.PI / 2; gHalo.position.y = 0.016; g.add(gHalo);
+      g._halo = gHalo; g._bob = 1;
+      return g;
+    }
+    if (kind === 'ghostling') {
+      // 可融合拼图 / 游荡残灵：翻涌黑影核心 + 猩红竖瞳
+      var core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18, 1), new THREE.MeshStandardMaterial({ color: 0x0a080c, emissive: 0x3a0608, roughness: 0.9 }));
+      core.position.y = 0.42; g.add(core);
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
+      eye.position.set(0, 0.42, 0.16); g.add(eye);
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.018, 6, 20), new THREE.MeshBasicMaterial({ color: 0xb81d24, transparent: true, opacity: 0.72 }));
+      ring.position.y = 0.42; ring.rotation.x = Math.PI / 2.6; g.add(ring);
+      g._spin = ring; g._bob = 1;
+      return g;
+    }
+    return null;
   }
 
   // 家具材质编号与 fp.js 的 M_* 一致（20..28）；门 = 30
@@ -380,6 +596,7 @@ MR.FP3D = (function () {
       var fk2 = e.solid ? isFurn(e.kind) : 0;
       if (fk2) {
         var fw = e.w / TP, fdpt = e.h / TP, fh = FURN_H[fk2] || 1.1;
+        if (addSceneFurn(e, fk2, fw, fdpt, fh)) continue;
         var fmats = furnMats(fk2);
         var longX = fw >= fdpt;
         var arr = longX
@@ -463,13 +680,28 @@ MR.FP3D = (function () {
       } else lampGlowMat.color.setHex(st0.glow);
       for (var lpi2 = 0; lpi2 < lampPool.length; lpi2++) lampPool[lpi2].color.setHex(st0.lamp);
       var fixGeo = new THREE.PlaneGeometry(0.42, 0.62);
+      var lantCapM = solidMat('gj_lcap', 0x26120e, 0.7, 0.1);
+      var lantBodyM = new THREE.MeshBasicMaterial({ color: 0xe6382c });
+      var lantTasM = solidMat('gj_ltas', 0xc89a38, 0.5, 0.4);
       for (var li = 0; li < lampPos.length; li++) {
-        var fx = new THREE.Mesh(fixGeo, lampFixtureMat);
-        fx.rotation.x = Math.PI / 2;   // 朝下
-        fx.position.set(lampPos[li].x, WALL_H - 0.008, lampPos[li].z);
-        geomGroup.add(fx); lampMeshes.push(fx);
+        if (curSceneId === 'gujie') {
+          // 鬼街专属：半空悬垂猩红纸灯笼（木帽 + 发光红球 + 金穗）
+          var lg = new THREE.Group();
+          lg.position.set(lampPos[li].x, WALL_H - 0.55, lampPos[li].z);
+          var wire = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.55, 6), lantCapM); wire.position.y = 0.28; lg.add(wire);
+          var capT = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.04, 10), lantCapM); capT.position.y = 0.14; lg.add(capT);
+          var bodyL = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 9), lantBodyM); bodyL.scale.set(1, 1.18, 1); lg.add(bodyL);
+          var capB = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.04, 10), lantCapM); capB.position.y = -0.15; lg.add(capB);
+          var tas = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.18, 6), lantTasM); tas.position.y = -0.26; lg.add(tas);
+          geomGroup.add(lg); lampMeshes.push(lg);
+        } else {
+          var fx = new THREE.Mesh(fixGeo, lampFixtureMat);
+          fx.rotation.x = Math.PI / 2;   // 朝下
+          fx.position.set(lampPos[li].x, WALL_H - 0.008, lampPos[li].z);
+          geomGroup.add(fx); lampMeshes.push(fx);
+        }
         var gs = new THREE.Sprite(lampGlowMat);
-        gs.position.set(lampPos[li].x, WALL_H - 0.14, lampPos[li].z);
+        gs.position.set(lampPos[li].x, curSceneId === 'gujie' ? WALL_H - 0.55 : WALL_H - 0.14, lampPos[li].z);
         gs.scale.set(2.6, 2.6, 1);
         geomGroup.add(gs); lampGlows.push(gs);
       }
@@ -533,15 +765,16 @@ MR.FP3D = (function () {
     var d = document.createElement('div');
     d.id = 'gl-load';
     d.style.cssText = 'position:absolute;inset:0;z-index:40;background:radial-gradient(ellipse at 50% 45%,#171a17 0%,#070908 70%);display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;font-family:"Songti SC","SimSun",serif;color:#cfc4a4;letter-spacing:.14em';
-    d.innerHTML = '<div style="font-size:13px;opacity:.72">第七处 · 现场重建中</div><div style="font-size:22px;color:#e7dcc0">正在布置这一趟的现场…</div><div style="width:280px;height:3px;background:rgba(255,255,255,.09);overflow:hidden"><i style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#9c8a58,#e6d6a4);transition:width .1s linear"></i></div><div style="font-size:11px;opacity:.5;letter-spacing:.28em">生成贴图 · 摆放家具 · 点亮灯具</div>';
+    d.innerHTML = '<div style="font-size:13px;opacity:.72">国际刑警总部 · 封锁区重建中</div><div style="font-size:22px;color:#e7dcc0" data-scene-title>正在介入现场…</div><div style="width:280px;height:3px;background:rgba(255,255,255,.09);overflow:hidden"><i style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#9c8a58,#e6d6a4);transition:width .1s linear"></i></div><div style="font-size:11px;opacity:.5;letter-spacing:.28em">构建场景建筑 · 布置陈设 · 校准灵异信号</div>';
     (document.getElementById('app') || document.body).appendChild(d);
     loadEl.el = d;
     return d;
   }
-  function showLoad(on, frac) {
+  function showLoad(on, frac, title) {
     var d = loadEl();
     if (!on) { d.style.display = 'none'; return; }
     d.style.display = 'flex';
+    if (title) { var tt = d.querySelector('[data-scene-title]'); if (tt) tt.textContent = title; }
     var bar = d.querySelector('i'); if (bar) bar.style.width = Math.round(Math.max(0, Math.min(1, frac || 0)) * 100) + '%';
   }
   function collectTasks(world, ents) {
@@ -581,7 +814,8 @@ MR.FP3D = (function () {
     ready = false;
     if (!TX || !TX.wall) { buildWorld(world, ents); ready = true; return; }
     var tasks = collectTasks(world, ents);
-    showLoad(true, 0);
+    var loadTitle = world && world.sceneName ? ('封锁现场 · ' + world.sceneName) : '正在介入现场…';
+    showLoad(true, 0, loadTitle);
     var ti = 0;
     function stepFn() {
       if (seq !== warmSeq) return;
@@ -730,15 +964,27 @@ MR.FP3D = (function () {
         vmArmR.add(vmTorchLens);
         vmTorch.add(vmArmR);
         vmGrp.add(vmTorch);
-        // —— 右手：柴刀（握刀时代替手电）——
+        // —— 右手：老旧柴刀（厚重锈刃 + 血斑 + 缠布木柄 + 铁尾环）——
         vmKnife = new THREE.Group();
         vmKnife.position.set(0.25, -0.22, -0.42); vmKnife.rotation.set(0.1, -0.14, -0.1); vmKnife.scale.set(0.86, 0.86, 0.86);
-        var kArm = new THREE.Group();  // 柴刀
+        var kArm = new THREE.Group();
         kArm.add(vmMesh(new THREE.BoxGeometry(0.075, 0.075, 0.34), sleeveM, 0.02, -0.07, 0.20));
         kArm.add(vmMesh(new THREE.BoxGeometry(0.085, 0.085, 0.1), skinM, 0, -0.03, 0));
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.032, 0.045, 0.14), solidMat('khandle', 0x30302c, 0.8, 0.05), 0, -0.01, -0.08));
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.016, 0.10, 0.3), steelM, 0, 0.03, -0.27));
-        kArm.add(vmMesh(new THREE.BoxGeometry(0.018, 0.04, 0.09), steelM, 0, 0.075, -0.37));
+        var kWoodM = new THREE.MeshBasicMaterial({ color: 0x3a2a1e });
+        var kClothM = new THREE.MeshBasicMaterial({ color: 0x52463a });
+        var kRustM = new THREE.MeshBasicMaterial({ color: 0x4b2a20 });
+        var kEdgeM = new THREE.MeshBasicMaterial({ color: 0x767f86 });
+        var kBloodM = new THREE.MeshBasicMaterial({ color: 0x5e1214 });
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.032, 0.044, 0.14), kWoodM, 0, -0.01, -0.08));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.036, 0.048, 0.045), kClothM, 0, -0.01, -0.075));
+        kArm.add(vmMesh(new THREE.TorusGeometry(0.018, 0.005, 6, 12), kRustM, 0, -0.01, -0.005));
+        // 刀身主体 + 锈蚀刀背 + 惨白锋刃 + 暗红血痕 + 前翘勾尖
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.014, 0.095, 0.31), steelM, 0, 0.032, -0.275));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.019, 0.022, 0.32), kRustM, 0, 0.078, -0.275));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.008, 0.018, 0.30), kEdgeM, 0, -0.015, -0.275));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.016, 0.034, 0.09), kBloodM, 0, 0.012, -0.32));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.016, 0.024, 0.06), kRustM, 0, 0.045, -0.21));
+        kArm.add(vmMesh(new THREE.BoxGeometry(0.016, 0.048, 0.095), kRustM, 0, 0.078, -0.385));
         vmKnife.add(kArm);
         vmKnife.visible = false;
         vmGrp.add(vmKnife);
@@ -760,10 +1006,16 @@ MR.FP3D = (function () {
         vmArmL = new THREE.Group();
         vmArmL.add(vmMesh(new THREE.BoxGeometry(0.075, 0.075, 0.34), sleeveM, -0.02, -0.07, 0.20));
         vmArmL.add(vmMesh(new THREE.BoxGeometry(0.085, 0.085, 0.1), skinM, 0, -0.025, 0));
-        var waxM = new THREE.MeshBasicMaterial({ color: 0x5c1412 });
-        vmWax = vmMesh(new THREE.CylinderGeometry(0.019, 0.023, 0.17, 10), waxM, 0, 0.035, -0.01);
+        var waxM = new THREE.MeshBasicMaterial({ color: 0x621614 });
+        var dripM = new THREE.MeshBasicMaterial({ color: 0x7c1d1a });
+        vmWax = new THREE.Group(); vmWax.position.set(0, 0.035, -0.01);
+        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.019, 0.023, 0.17, 12), waxM, 0, 0, 0));
+        // 蜡泪挂滴
+        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.005, 0.004, 0.07, 6), dripM, 0.018, 0.035, 0.006));
+        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.004, 0.003, 0.095, 6), dripM, -0.016, 0.022, 0.010));
+        vmWax.add(vmMesh(new THREE.CylinderGeometry(0.0045, 0.0035, 0.055, 6), dripM, 0.006, 0.045, -0.018));
         vmArmL.add(vmWax);
-        vmWick = vmMesh(new THREE.CylinderGeometry(0.017, 0.017, 0.012, 10), new THREE.MeshBasicMaterial({ color: 0x5d6e58 }), 0, 0.126, -0.01);
+        vmWick = vmMesh(new THREE.CylinderGeometry(0.004, 0.005, 0.024, 8), new THREE.MeshBasicMaterial({ color: 0x7dffad }), 0, 0.128, -0.01);
         vmArmL.add(vmWick);
         vmCandle.add(vmArmL);
         var greenFlameTex = texHi((function () {
@@ -803,34 +1055,50 @@ MR.FP3D = (function () {
           return g0;
         }
         vmNail = mkHandBase();
-        var rustM = solidMat('coffin_nail', 0x46322b, 0.72, 0.55);
-        var nailRod = vmMesh(new THREE.CylinderGeometry(0.008, 0.015, 0.34, 8), rustM, 0, 0.04, -0.18); nailRod.rotation.x = Math.PI / 2 - 0.15; vmNail.add(nailRod);
-        vmNail.add(vmMesh(new THREE.BoxGeometry(0.042, 0.042, 0.016), rustM, 0, 0.015, -0.01));
+        var rustM = new THREE.MeshBasicMaterial({ color: 0x4c342b });
+        var rustDkM = new THREE.MeshBasicMaterial({ color: 0x33201a });
+        var nailRod = vmMesh(new THREE.CylinderGeometry(0.005, 0.016, 0.36, 8), rustM, 0, 0.042, -0.19); nailRod.rotation.x = Math.PI / 2 - 0.15; vmNail.add(nailRod);
+        var nailBand = vmMesh(new THREE.CylinderGeometry(0.015, 0.017, 0.05, 8), rustDkM, 0, 0.026, -0.09); nailBand.rotation.x = Math.PI / 2 - 0.15; vmNail.add(nailBand);
+        vmNail.add(vmMesh(new THREE.BoxGeometry(0.046, 0.046, 0.018), rustDkM, 0, 0.014, -0.008));
 
         vmBox = mkHandBase();
-        var goldM = solidMat('gold_box', 0xc9a042, 0.32, 0.82);
-        var goldDarkM = solidMat('gold_box_trim', 0x7a5c1e, 0.45, 0.7);
-        vmBox.add(vmMesh(new THREE.BoxGeometry(0.16, 0.11, 0.14), goldM, -0.01, 0.025, -0.12));
-        vmBox.add(vmMesh(new THREE.BoxGeometry(0.166, 0.018, 0.146), goldDarkM, -0.01, 0.055, -0.12));
+        var goldM = new THREE.MeshBasicMaterial({ color: 0xb88f38 });
+        var goldDarkM = new THREE.MeshBasicMaterial({ color: 0x6e5118 });
+        var goldBrightM = new THREE.MeshBasicMaterial({ color: 0xdfc066 });
+        vmBox.add(vmMesh(new THREE.BoxGeometry(0.16, 0.095, 0.14), goldM, -0.01, 0.015, -0.12));
+        vmBox.add(vmMesh(new THREE.BoxGeometry(0.166, 0.014, 0.146), goldDarkM, -0.01, 0.058, -0.12));
+        vmBox.add(vmMesh(new THREE.BoxGeometry(0.032, 0.036, 0.012), goldBrightM, -0.01, 0.035, -0.048));
+        // 黄金盒铰链盖（蓄力扣盖时打开再合拢）
+        vmBoxLid = new THREE.Group(); vmBoxLid.position.set(-0.01, 0.064, -0.19);
+        vmBoxLid.add(vmMesh(new THREE.BoxGeometry(0.164, 0.022, 0.144), goldBrightM, 0, 0.011, 0.072));
+        vmBoxLid.add(vmMesh(new THREE.BoxGeometry(0.17, 0.008, 0.012), goldDarkM, 0, 0.022, 0.072));
+        vmBox.add(vmBoxLid);
 
         vmMusicBox = mkHandBase();
-        var woodMbM = solidMat('music_wood', 0x4b2920, 0.65, 0.12);
-        var brassMbM = solidMat('music_brass', 0xd8b25a, 0.28, 0.85);
-        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.13, 0.085, 0.11), woodMbM, -0.01, 0.02, -0.11));
-        var mbLid = vmMesh(new THREE.BoxGeometry(0.13, 0.014, 0.11), woodMbM, -0.01, 0.085, -0.155); mbLid.rotation.x = -0.65; vmMusicBox.add(mbLid);
-        vmMusicBox.add(vmMesh(new THREE.CylinderGeometry(0.018, 0.018, 0.04, 10), brassMbM, -0.01, 0.055, -0.11));
-        vmMbKey = vmMesh(new THREE.BoxGeometry(0.045, 0.016, 0.008), brassMbM, 0.065, 0.02, -0.11); vmMusicBox.add(vmMbKey);
+        var woodMbM = new THREE.MeshBasicMaterial({ color: 0x4b2920 });
+        var brassMbM = new THREE.MeshBasicMaterial({ color: 0xd8b25a });
+        var mbInnerM = new THREE.MeshBasicMaterial({ color: 0x261012 });
+        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.135, 0.085, 0.115), woodMbM, -0.01, 0.02, -0.11));
+        vmMusicBox.add(vmMesh(new THREE.BoxGeometry(0.118, 0.012, 0.098), mbInnerM, -0.01, 0.06, -0.11));
+        var mbLid = vmMesh(new THREE.BoxGeometry(0.135, 0.014, 0.115), woodMbM, -0.01, 0.095, -0.162); mbLid.rotation.x = -0.85; vmMusicBox.add(mbLid);
+        vmMbCyl = vmMesh(new THREE.CylinderGeometry(0.016, 0.016, 0.075, 10), brassMbM, -0.01, 0.068, -0.11); vmMbCyl.rotation.z = Math.PI / 2; vmMusicBox.add(vmMbCyl);
+        vmMbKey = vmMesh(new THREE.BoxGeometry(0.048, 0.016, 0.008), brassMbM, 0.068, 0.02, -0.11); vmMusicBox.add(vmMbKey);
 
         vmCharm = mkHandBase();
-        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.068, 0.19, 0.006), new THREE.MeshBasicMaterial({ color: 0xd9b34a }), 0, 0.06, -0.09));
-        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.03, 0.13, 0.008), new THREE.MeshBasicMaterial({ color: 0x9c1e18 }), 0, 0.06, -0.092));
+        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.072, 0.195, 0.006), new THREE.MeshBasicMaterial({ color: 0xd9b34a }), 0, 0.065, -0.09));
+        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.036, 0.022, 0.008), new THREE.MeshBasicMaterial({ color: 0x9c1e18 }), 0, 0.12, -0.092));
+        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.016, 0.125, 0.008), new THREE.MeshBasicMaterial({ color: 0x9c1e18 }), 0, 0.055, -0.092));
+        vmCharm.add(vmMesh(new THREE.BoxGeometry(0.048, 0.014, 0.008), new THREE.MeshBasicMaterial({ color: 0x9c1e18 }), 0, 0.045, -0.092));
 
         vmMirror = mkHandBase();
-        vmMirror.add(vmMesh(new THREE.CylinderGeometry(0.082, 0.082, 0.012, 16), solidMat('mirror_frame', 0x5c4b32, 0.55, 0.6), 0, 0.07, -0.10));
-        var mGlass = vmMesh(new THREE.CircleGeometry(0.072, 16), new THREE.MeshBasicMaterial({ color: 0x9ab0b8 }), 0, 0.07, -0.092); vmMirror.add(mGlass);
+        var mFrameM = new THREE.MeshBasicMaterial({ color: 0x5c4b32 });
+        vmMirror.add(vmMesh(new THREE.CylinderGeometry(0.015, 0.018, 0.10, 8), mFrameM, 0, -0.01, -0.09));
+        var mRim = vmMesh(new THREE.TorusGeometry(0.082, 0.012, 8, 18), mFrameM, 0, 0.08, -0.095); vmMirror.add(mRim);
+        vmMirrorGlass = vmMesh(new THREE.CircleGeometry(0.074, 18), new THREE.MeshBasicMaterial({ color: 0x9ab4be }), 0, 0.08, -0.092); vmMirror.add(vmMirrorGlass);
 
         vmWhiteCandle = mkHandBase();
         vmWhiteCandle.add(vmMesh(new THREE.CylinderGeometry(0.018, 0.022, 0.17, 10), new THREE.MeshBasicMaterial({ color: 0xdedad0 }), 0, 0.035, -0.08));
+        vmWhiteCandle.add(vmMesh(new THREE.CylinderGeometry(0.004, 0.003, 0.06, 6), new THREE.MeshBasicMaterial({ color: 0xc8c2b6 }), 0.016, 0.06, -0.072));
         var darkFlameTex = texHi((function () {
           var c = mk(64, 96), x = c.getContext('2d');
           var g = x.createRadialGradient(32, 58, 3, 32, 52, 30);
@@ -844,6 +1112,25 @@ MR.FP3D = (function () {
         vmWhiteFlame = new THREE.Sprite(new THREE.SpriteMaterial({ map: darkFlameTex, transparent: true, depthWrite: false, fog: false }));
         vmWhiteFlame.position.set(0, 0.165, -0.08); vmWhiteFlame.scale.set(0.11, 0.17, 1);
         vmWhiteCandle.add(vmWhiteFlame);
+
+        // 人皮纸（7）/ 铜钱（6）/ 引魂香（9）手持 3D 模型
+        vmSkin = mkHandBase();
+        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.14, 0.18, 0.005), new THREE.MeshBasicMaterial({ color: 0x9e825a }), -0.01, 0.06, -0.10));
+        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.09, 0.008, 0.007), new THREE.MeshBasicMaterial({ color: 0x2a1410 }), -0.01, 0.09, -0.096));
+        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.08, 0.008, 0.007), new THREE.MeshBasicMaterial({ color: 0x2a1410 }), -0.01, 0.06, -0.096));
+        vmSkin.add(vmMesh(new THREE.BoxGeometry(0.07, 0.008, 0.007), new THREE.MeshBasicMaterial({ color: 0x2a1410 }), -0.01, 0.03, -0.096));
+
+        vmCoin = mkHandBase();
+        var coinM = new THREE.MeshBasicMaterial({ color: 0xa27e3a });
+        vmCoin.add(vmMesh(new THREE.TorusGeometry(0.038, 0.011, 8, 16), coinM, 0, 0.05, -0.09));
+
+        vmIncense = mkHandBase();
+        var incM = new THREE.MeshBasicMaterial({ color: 0x564630 });
+        var embM = new THREE.MeshBasicMaterial({ color: 0xff5a2a });
+        for (var ii = -1; ii <= 1; ii++) {
+          vmIncense.add(vmMesh(new THREE.CylinderGeometry(0.004, 0.004, 0.22, 6), incM, ii * 0.014, 0.07, -0.09));
+          vmIncense.add(vmMesh(new THREE.SphereGeometry(0.006, 6, 6), embM, ii * 0.014, 0.182, -0.09));
+        }
       } catch (e) { vmGrp = null; }
       // 柴刀媒介脚印地面贴花（持刀时显现厉鬼留下的灵异媒介）
       try {
@@ -1044,18 +1331,28 @@ MR.FP3D = (function () {
       return rec.obj;
     }
     var pcx = p.x / TP, pcz = p.y / TP;
+    if (!propGroup) { propGroup = new THREE.Group(); scene.add(propGroup); }
+    for (var pk0 in propObjs) propObjs[pk0].visible = false;
+    function useProp(key, kind, ex, ey) {
+      var po = propObjs[key];
+      if (!po) { po = buildProp3D(kind); if (!po) return null; propObjs[key] = po; propGroup.add(po); }
+      po.visible = true;
+      po.position.set(ex / TP, po._bob ? (0.02 + 0.025 * Math.sin(v.time * 2.6 + ex)) : 0, ey / TP);
+      if (po._spin) po._spin.rotation.y = v.time * 1.4;
+      if (po._halo) po._halo.material.opacity = 0.36 + 0.24 * Math.sin(v.time * 3.8 + ex);
+      return po;
+    }
     var ents = v.ents || [];
     for (var k = 0; k < ents.length; k++) {
       var e = ents[k];
       if (!e || e.taken) continue;
-      if (e.kind === 'note') add(e.x, e.y, lib.spr.note, 0.36, 0.28);
-      else if (e.kind === 'relic') add(e.x, e.y, lib.spr.relic, 0.32, 0.32);
-      else if (e.kind === 'recover') add(e.x, e.y, lib.spr.recover, 0.36, 0.36);
+      if (e.kind === 'note' || e.kind === 'relic' || e.kind === 'recover' || e.kind === 'ghostling') {
+        useProp('p_' + (e.id || k) + '_' + e.kind, e.kind, e.x, e.y);
+      }
       else if (e.kind === 'omen') add(e.x, e.y, lib.spr.omen, 0.48, 0.35);
-      else if (e.kind === 'ghostling') add(e.x, e.y, lib.spr.ghostling, 0.44, 0.38);
       else if (e.kind === 'elevator') add(e.x, e.y, lib.spr.elevator, 0.68, 0.9);
       else if (e.kind === 'corpse') {
-        var ce = useChar('c_e' + k, function () { return MR.FP3DCHAR.build('corpse'); });
+        var ce = useChar('c_e' + k, function () { return MR.FP3DCHAR.build('corpse', { variant: k, who: e.who, ghostKilled: false }); });
         if (ce) { ce.grp.position.set(e.x / TP, 0, e.y / TP); ce.grp.rotation.y = 0.6 + (k % 5) * 0.55; }
         add(e.x, e.y, null, 0, 0, false, 1, { sh: 0.95 });
       }
@@ -1065,14 +1362,14 @@ MR.FP3D = (function () {
         var nn = v.npcs[ni];
         if (!nn) continue;
         if (nn.dead) {
-          var cn = useChar('c_n' + ni + '_' + (nn.who || ''), function () { return MR.FP3DCHAR.build('corpse'); });
+          var cn = useChar('c_n' + ni + '_' + (nn.who || ''), function () { return MR.FP3DCHAR.build('corpse', { variant: ni + 1, who: nn.who, ghostKilled: true }); });
           if (cn) { cn.grp.position.set(nn.x / TP, 0, nn.y / TP); cn.grp.rotation.y = 0.8 + (ni % 4) * 0.6; }
           add(nn.x, nn.y, null, 0, 0, false, 1, { sh: 0.95 });
           continue;
         }
         var pvari = (ni + (nn.who ? nn.who.length : 0)) % lib.spr.person.length;
         var act = nn.act || '';
-        var ch = useChar('n' + ni + '_' + (nn.who || '') + act, function () { return MR.FP3DCHAR.build('person', { variant: pvari, act: act }); });
+        var ch = useChar('n' + ni + '_' + (nn.who || '') + act, function () { return MR.FP3DCHAR.build('person', { variant: pvari, who: nn.who, act: act }); });
         if (ch) {
           ch.grp.position.set(nn.x / TP, 0, nn.y / TP);
           var pdx = pcx - nn.x / TP, pdz = pcz - nn.y / TP, pd2 = pdx * pdx + pdz * pdz;
@@ -1129,7 +1426,8 @@ MR.FP3D = (function () {
         if (atkK > 0.3 || g.mode === 'attack') gmode = 2;
         var gcv = (lib.figureFrame && lib.figureFrame(v.ghostKind, gRed, gmode)) || lib.spr[(gRed ? 'gr_' : 'g_') + v.ghostKind];
         if (gcv) {
-          var gh = 1.26, gw = Math.min(1.65, gh * (gcv.width / gcv.height));
+          var gh = v.ghostKind === 'guiying' ? 0.78 : (v.ghostKind === 'guicha' ? 1.48 : 1.26);
+          var gw = Math.min(1.65, gh * (gcv.width / gcv.height));
           var gph = v.time * (g.mode === 'hunt' ? 6.4 : 2.2) + 0.7;
           var gsy = 1 + 0.018 * Math.sin(gph) * (g.mode === 'hunt' ? 2 : 1) + revealT * 0.05;
           var gox = Math.sin(gph * 0.5) * (g.mode === 'hunt' ? 0.014 : 0.006);
@@ -1153,9 +1451,15 @@ MR.FP3D = (function () {
               while (gdY > Math.PI) gdY -= Math.PI * 2; while (gdY < -Math.PI) gdY += Math.PI * 2;
               ghostBody._yaw = (ghostBody._yaw || 0) + gdY * 0.14;
               ghostBody.grp.rotation.y = ghostBody._yaw;
-              var gsc = (gh / 1.26) * (g.mode === 'hunt' ? 1.03 + 0.03 * Math.sin(v.time * 19) : 1) * (0.95 + 0.09 * (revealT || 0));
+              var gsc = (g.mode === 'hunt' ? 1.03 + 0.03 * Math.sin(v.time * 19) : 1) * (0.96 + 0.08 * (revealT || 0));
               ghostBody.grp.scale.setScalar(gsc);
-              MR.FP3DCHAR.update(ghostBody, v.time, cdt, { walk: g.mode === 'hunt' ? 1 : 0, hover: (g.mode === 'hunt' ? 0.05 : 0) + 0.018 * Math.sin(v.time * 2.1) });
+              MR.FP3DCHAR.update(ghostBody, v.time, cdt, {
+                walk: g.mode === 'hunt' ? 1 : 0,
+                hunt: g.mode === 'hunt',
+                pinned: g.mode === 'pinned' || g.mode === 'trapped',
+                severed: g.severed || 0,
+                hover: (g.mode === 'hunt' ? 0.05 : 0) + 0.018 * Math.sin(v.time * 2.1)
+              });
             }
           }
         }
@@ -1251,29 +1555,61 @@ MR.FP3D = (function () {
       vmGrp.rotation.z = Math.sin(walkPhase) * 0.02 * moveAmt;
       var knifeOn = !!(st && st.knifeEquipped);
       var selSlot = v.itemSel || 1;
-      var showNail = !knifeOn && selSlot === 2 && st && st.items && st.items.nail > 0;
+      var showNail = !knifeOn && ((st && st.nailFxT > 0) || (selSlot === 2 && st && st.items && st.items.nail > 0));
       var showBox = !knifeOn && ((st && st.boxCharge > 0) || (selSlot === 3 && st && st.items && st.items.box > 0));
       var showMb = !knifeOn && ((selSlot === 12 && st && st.items && st.items.music > 0) || (st && st.musicT > 0 && !showBox && !showNail && selSlot === 12));
-      var showCharm = !knifeOn && selSlot === 8 && st && st.items && st.items.charm > 0;
-      var showMirror = !knifeOn && selSlot === 4 && st && st.items && st.items.mirror > 0;
-      var showWhite = !knifeOn && ((st && st.whiteFxT > 0) || (selSlot === 10 && st && st.items && st.items.white > 0));
-      var anyPropR = knifeOn || showNail || showBox || showMb || showCharm || showMirror || showWhite;
+      var showCharm = !knifeOn && ((st && st.charmFxT > 0) || (selSlot === 8 && st && st.items && st.items.charm > 0));
+      var showMirror = !knifeOn && ((st && st.revealT > 7.2) || (selSlot === 4 && st && st.items && st.items.mirror > 0));
+      var showWhite = !knifeOn && ((st && st.whiteFxT > 0 && selSlot === 10) || (selSlot === 10 && st && st.items && st.items.white > 0));
+      var showSkin = !knifeOn && selSlot === 7 && st && st.items && st.items.skin > 0;
+      var showCoin = !knifeOn && selSlot === 6 && st && st.items && st.items.coin > 0;
+      var showIncense = !knifeOn && selSlot === 9 && st && st.items && st.items.incense > 0;
+      var anyPropR = knifeOn || showNail || showBox || showMb || showCharm || showMirror || showWhite || showSkin || showCoin || showIncense;
       if (vmTorch) vmTorch.visible = !anyPropR && flashK > 0.02;
-      if (vmNail) vmNail.visible = showNail;
+      if (vmNail) {
+        vmNail.visible = showNail;
+        if (showNail) {
+          var nf = (st && st.nailFxT > 0) ? Math.sin(Math.min(1, st.nailFxT / 0.55) * Math.PI) : 0;
+          vmNail.position.set(0.26 - nf * 0.14, -0.24 + nf * 0.08, -0.43 - nf * 0.22);
+          vmNail.rotation.set(0.06 - nf * 0.32, -0.14 + nf * 0.2, -0.06);
+        }
+      }
       if (vmBox) {
         vmBox.visible = showBox;
         if (showBox && st && st.boxCharge > 0) {
-          vmBox.position.set(0.22 + (Math.random() - 0.5) * 0.015, -0.18 + (Math.random() - 0.5) * 0.015, -0.36);
+          var bTot2 = (MR.ENGINE && MR.ENGINE.BOX_HOLD) || 0.75;
+          var bProg = Math.max(0, Math.min(1, 1 - st.boxCharge / bTot2));
+          vmBox.position.set(0.20 + (Math.random() - 0.5) * 0.014, -0.17 + (Math.random() - 0.5) * 0.014, -0.34);
+          if (vmBoxLid) vmBoxLid.rotation.x = -1.25 * (1 - bProg * bProg);
         } else if (showBox) {
           vmBox.position.set(0.26, -0.24, -0.43);
+          if (vmBoxLid) vmBoxLid.rotation.x = 0;
         }
       }
       if (vmMusicBox) {
         vmMusicBox.visible = showMb;
-        if (showMb && vmMbKey) vmMbKey.rotation.x = v.time * (st && st.musicT > 0 ? 5.2 : 1.0);
+        if (showMb) {
+          var mPlay = !!(st && st.musicT > 0);
+          if (vmMbKey) vmMbKey.rotation.x = v.time * (mPlay ? 6.4 : 1.0);
+          if (vmMbCyl) vmMbCyl.rotation.x = v.time * (mPlay ? 4.8 : 0.4);
+        }
       }
-      if (vmCharm) vmCharm.visible = showCharm;
-      if (vmMirror) vmMirror.visible = showMirror;
+      if (vmCharm) {
+        vmCharm.visible = showCharm;
+        if (showCharm) {
+          var cf = (st && st.charmFxT > 0) ? Math.sin(Math.min(1, st.charmFxT / 0.7) * Math.PI) : 0;
+          vmCharm.position.set(0.26 - cf * 0.15, -0.24 + cf * 0.10, -0.43 - cf * 0.20);
+          vmCharm.rotation.set(0.06 - cf * 0.25, -0.14, -0.06 + Math.sin(v.time * 4.2) * 0.04);
+        }
+      }
+      if (vmMirror) {
+        vmMirror.visible = showMirror;
+        if (showMirror) {
+          var mf = (st && st.revealT > 7.2) ? Math.sin(((st.revealT - 7.2) / 0.8) * Math.PI) : 0;
+          vmMirror.position.set(0.26 - mf * 0.16, -0.24 + mf * 0.12, -0.43 - mf * 0.08);
+          if (vmMirrorGlass) vmMirrorGlass.material.color.setHex(mf > 0.1 ? 0xdff8ff : 0x9ab4be);
+        }
+      }
       if (vmWhiteCandle) {
         vmWhiteCandle.visible = showWhite;
         if (showWhite && vmWhiteFlame) {
@@ -1282,6 +1618,12 @@ MR.FP3D = (function () {
           if (wfOn) vmWhiteFlame.scale.set(0.12 + 0.03 * Math.sin(v.time * 18), 0.19 + 0.05 * Math.cos(v.time * 23), 1);
         }
       }
+      if (vmSkin) vmSkin.visible = showSkin;
+      if (vmCoin) {
+        vmCoin.visible = showCoin;
+        if (showCoin) vmCoin.rotation.y = -0.14 + Math.sin(v.time * 2.4) * 0.18;
+      }
+      if (vmIncense) vmIncense.visible = showIncense;
       if (vmTorchLens) { var lk2 = flashK > 0.02 ? (0.35 + 0.65 * flashK) : 0.03; vmTorchLens.material.color.setRGB(0.55 * lk2 * (0.8 + 0.2 * flashK), 0.48 * lk2, 0.34 * lk2); }
       if (vmKnife) {
         vmKnife.visible = knifeOn;
@@ -1500,6 +1842,30 @@ MR.FP3D = (function () {
       wfg.addColorStop(0, 'rgba(0,0,0,0)');
       wfg.addColorStop(1, 'rgba(42,18,68,' + (0.24 + 0.08 * Math.sin(v.time * 8)) + ')');
       vctx.fillStyle = wfg; vctx.fillRect(0, 0, w, h);
+      vctx.restore();
+    }
+    // 阴冷寒意（未见厉鬼但距离极近时，边缘渗出淡蓝寒霜感——还原「气温骤降」）
+    if (v.ghost && v.ghost.mode !== 'vanish' && !ghostVisibleNow && !eyeRed) {
+      var cgDist = Math.hypot(v.ghost.x - p.x, v.ghost.y - p.y);
+      if (cgDist < 175) {
+        var cgK = Math.max(0, Math.min(1, (175 - cgDist) / 135)) * (0.65 + 0.35 * Math.sin(v.time * 4.5));
+        vctx.save();
+        var cgg = vctx.createRadialGradient(w / 2, h / 2, h * 0.34, w / 2, h / 2, h * 0.88);
+        cgg.addColorStop(0, 'rgba(0,0,0,0)');
+        cgg.addColorStop(1, 'rgba(128,188,220,' + (0.24 * cgK) + ')');
+        vctx.fillStyle = cgg; vctx.fillRect(0, 0, w, h);
+        vctx.restore();
+      }
+    }
+    // 重伤濒死心跳血雾（例如挥动老旧柴刀反噬 90% 血后的强烈濒死压迫）
+    if (st && st.hp !== undefined && st.hp <= 30 && !st.ended) {
+      var hpK = Math.max(0, Math.min(1, (32 - st.hp) / 30));
+      var beat = Math.pow(Math.max(0, Math.sin(v.time * 5.2)), 4);
+      vctx.save();
+      var hpg = vctx.createRadialGradient(w / 2, h / 2, h * 0.32, w / 2, h / 2, h * 0.85);
+      hpg.addColorStop(0, 'rgba(0,0,0,0)');
+      hpg.addColorStop(1, 'rgba(160,12,18,' + (hpK * (0.22 + 0.24 * beat)) + ')');
+      vctx.fillStyle = hpg; vctx.fillRect(0, 0, w, h);
       vctx.restore();
     }
     // 黄金盒 0.75 秒扣盖蓄力环（按住 3 / 左键 / 右键时在准星中央实时走满）

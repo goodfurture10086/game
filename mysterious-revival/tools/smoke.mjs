@@ -2606,6 +2606,20 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     builtScenes.length === 11 &&
     builtScenes.every((w0, i0) => w0.sceneId === E.SCENE_LIST[i0] && w0.sceneName === E.SCENES[E.SCENE_LIST[i0]].name && w0.grid[Math.floor(w0.SPAWN.y / T)][Math.floor(w0.SPAWN.x / T)] === 1 && w0.rooms.length >= 4) &&
     new Set(builtScenes.map(w0 => w0.rooms.map(r => r.x0 + ',' + r.y0 + ',' + r.name).join('|'))).size >= 9);
+
+  // 11 处副本专属现场笔记（SCENE_NOTES + noteOf）及文案纠偏校验
+  const sceneNoteTitles = E.SCENE_LIST.map(id => E.noteOf({ scene: id }, 'n1').name);
+  ok('11 处副本均具备独立 3 篇现场笔记（n1/n2/n3）且标题互不相同',
+    E.SCENE_LIST.every(id => ['n1', 'n2', 'n3'].every(nid => {
+      const nt = E.noteOf({ scene: id }, nid);
+      return nt && nt.name && typeof nt.text === 'string' && nt.text.length >= 20;
+    })) && new Set(sceneNoteTitles).size === 11,
+    'unique=' + new Set(sceneNoteTitles).size);
+  ok('banish 结局文案正确指向五层鬼域（无六层穿帮）',
+    E.ENDINGS.banish.lines.join('').indexOf('五层鬼域') >= 0 && E.ENDINGS.banish.lines.join('').indexOf('六层鬼域') < 0);
+  const idxHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  ok('index.html 已清除过时的「副本二 / 0/5 / 福仁商场」文案穿帮',
+    idxHtml.indexOf('副本二') < 0 && idxHtml.indexOf('0/5') < 0 && idxHtml.indexOf('福仁商场') < 0);
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');

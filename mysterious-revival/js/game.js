@@ -505,9 +505,9 @@
       html += '<div class="bk-chip' + (n > 0 ? '' : ' zero') + '" title="' + esc(ITEM_NAMES[k] + '：' + (ITEM_DESC[k] || '')) + '"><b>' + esc(ITEM_NAMES[k]) + '</b><em>×' + n + '</em></div>';
     }
     html += '</div><div class="basket-note">默认随身：红鬼烛×1、棺材钉×1、黄金盒×1（不占仓库）。仓库里的出勤全带上，没花完退回；鼠标停在物品上能看效果。</div>';
-    html += '<div class="basket-shop">' + (profile.deadlock
-      ? '<b>鬼眼已死机</b> · 侵蚀减半 · 可开八层'
-      : '<b>鬼眼未死机</b> · 最多三层 · 按 <b>E</b> 花 300 功勋兑换「死机」（现在 ' + (profile.pts || 0) + ' 功勋）') + '</div>';
+    html += '<div class="basket-shop">' + (eyeMaxNow() >= 8
+      ? '<b>鬼眼八档已满</b> · 侵蚀减半 · 5 送走 / 6 静止 / 7 重启自身 / 8 大重启'
+      : '<b>鬼眼 · ' + eyeStateLabel() + '（' + eyeMaxNow() + '/8）</b> · 下一阶【' + eyeNextLabel() + '】需 ' + eyeNextCost() + ' 功勋（当前 ' + (profile.pts || 0) + '）') + '</div>';
     elMenuItem.innerHTML = html;
   }
   // 功勋推进鬼眼死机：每次提升一档上限，四档起为第一次死机（侵蚀减半），逐档到八层
@@ -1116,7 +1116,8 @@
     html += '<div class="a-sec">现场笔记（' + E.countNotes(state) + '/' + E.NOTE_ORDER.length + '）</div>';
     for (var j = 0; j < E.NOTE_ORDER.length; j++) {
       var id = E.NOTE_ORDER[j];
-      if (state.notes[id]) html += '<div class="clue"><b>' + esc(E.NOTES[id].name) + '</b><p>' + esc(E.NOTES[id].text) + '</p></div>';
+      var nt0 = E.noteOf ? E.noteOf(state, id) : E.NOTES[id];
+      if (state.notes[id] && nt0) html += '<div class="clue"><b>' + esc(nt0.name) + '</b><p>' + esc(nt0.text) + '</p></div>';
       else html += '<div class="clue unknown">？？？ —— 尚未发现</div>';
     }
     var mutK = state.env && state.env.mut;
@@ -1449,7 +1450,10 @@
   function promptFor(e) {
     var u = e.use;
     if (u.indexOf('pick:') === 0) return '拾取 ' + (PICK_NAMES[u.slice(5)] || '物品');
-    if (u.indexOf('note:') === 0) return '查看 ' + (E.NOTES[u.slice(5)] ? E.NOTES[u.slice(5)].name : '笔记');
+    if (u.indexOf('note:') === 0) {
+      var ntP = E.noteOf ? E.noteOf(state, u.slice(5)) : E.NOTES[u.slice(5)];
+      return '查看 ' + (ntP ? ntP.name : '现场记录');
+    }
     if (u.indexOf('talk:') === 0) {
       var npc = E.NPCS[u.slice(5)];
       return '和 ' + (npc ? npc.name.split(' · ')[0] : '人') + ' 说话';
@@ -1535,6 +1539,13 @@
 
   function setDoor(e, open) {
     if (!e || e.kind !== 'door') return;
+    if (!open && e._solid && player) {
+      var pr = 11;
+      if (player.x + pr > e._solid.x0 && player.x - pr < e._solid.x1 && player.y + pr > e._solid.y0 && player.y - pr < e._solid.y1) {
+        showToast('站在门框里，先迈出一步再把门带上。');
+        return;
+      }
+    }
     e.open = open;
     if (e._solid) {
       var i = solids.indexOf(e._solid);
