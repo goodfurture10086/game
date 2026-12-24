@@ -717,7 +717,8 @@ bar.hp.danger i { background: linear-gradient(90deg, #7a1f1f, #e0463a 60%, #ff9a
 .slot .ico-box { width: 0.9em; height: 0.72em; }
 
 #prompt {
-  bottom: 7em; padding: 0.39em 1.08em 0.4em 1.28em; font: 0.8em "Songti SC", "SimSun", serif; letter-spacing: 0.09em;
+  left: 56%; bottom: 6.4em; max-width: 58vw; overflow: hidden; text-overflow: ellipsis;
+  padding: 0.36em 1.0em 0.38em 1.24em; font: 0.76em "Songti SC", "SimSun", serif; letter-spacing: 0.07em;
   color: #f0e5ca; background: linear-gradient(180deg, rgba(16, 21, 24, 0.94), rgba(7, 10, 13, 0.92));
   border: 1px solid rgba(214, 169, 92, 0.42); border-radius: 2px;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -2047,15 +2048,15 @@ canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: no
 
 /* ===== 高清 DOM 杀人规律看板（顶部居中） ===== */
 #rule-hud {
-  position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 22;
-  display: flex; align-items: center; gap: 10px; max-width: 62vw;
-  padding: 6px 14px;
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 22;
+  display: flex; align-items: center; gap: 6px; max-width: 34vw;
+  padding: 4px 10px;
   background: linear-gradient(180deg, rgba(14, 14, 14, 0.84), rgba(8, 9, 9, 0.88));
   border: 1px solid rgba(214, 174, 104, 0.34);
   border-radius: 3px;
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
   font-family: "Songti SC", "Noto Serif SC", "SimSun", serif;
-  font-size: 12.5px; letter-spacing: 0.07em; color: #e8dcc0;
+  font-size: 11px; letter-spacing: 0.04em; color: #e8dcc0;
   pointer-events: none; white-space: nowrap;
 }
 #rule-hud.hidden { display: none !important; }

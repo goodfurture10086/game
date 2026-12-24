@@ -1382,8 +1382,8 @@ MR.FP3D = (function () {
       hemi = new THREE.HemisphereLight(0x39424d, 0x1a1612, 0.3); scene.add(hemi);
       dayLight = new THREE.DirectionalLight(0xdfe8dc, 0); scene.add(dayLight); scene.add(dayLight.target);
       spot = new THREE.SpotLight(0xfff0d4, 2.3, 24, 0.62, 0.62, 1.15);
-      spot.position.set(0.12, -0.14, 0.02);
-      spot.target.position.set(0, 0, -1);
+      spot.position.set(0.10, -0.10, -0.54);
+      spot.target.position.set(0, 0, -2.0);
       camera.add(spot); camera.add(spot.target);
       if (renderer.shadowMap.enabled) {
         spot.castShadow = true;
@@ -1391,10 +1391,10 @@ MR.FP3D = (function () {
         spot.shadow.camera.near = 0.25; spot.shadow.camera.far = 19;
         spot.shadow.bias = -0.0022;
       }
-      // 手电的补光（大而弱的一圈，别让光斑边缘太硬）
+      // 手电的补光（置于双手之前，避免贴脸 1/r² 强光把第一人称手部与柴刀过曝冲白）
       spotFill = new THREE.SpotLight(0xffe6c2, 0.34, 16, 1.05, 0.9, 1.35);
-      spotFill.position.set(0.05, -0.08, 0.02);
-      spotFill.target.position.set(0, -0.04, -1);
+      spotFill.position.set(0.05, -0.06, -0.50);
+      spotFill.target.position.set(0, -0.04, -2.0);
       camera.add(spotFill); camera.add(spotFill.target);
       // 眼睛适应：离自己两步内总还能看见一点（对应 2.5D 版的 nearR 补光）
       nearLight = new THREE.PointLight(0xb6c0cc, 0.5, 3.4, 1.7); nearLight.position.set(0, 0.12, 0); camera.add(nearLight);
@@ -1564,7 +1564,7 @@ MR.FP3D = (function () {
             roughness: rough == null ? 0.78 : rough,
             metalness: metal || 0,
             emissive: emis == null ? col : emis,
-            emissiveIntensity: emisI == null ? 0.22 : emisI
+            emissiveIntensity: (emisI == null ? 0.22 : emisI) * 0.32
           });
         }
         var skinM = vmMat(0x523c2c, 0.74, 0.03, 0x261a12, 0.20);
@@ -1844,7 +1844,7 @@ MR.FP3D = (function () {
           vmIncense.add(vmMesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.23, 8), incM, ii * 0.014, 0.115, -0.016));
           vmIncense.add(vmMesh(new THREE.SphereGeometry(0.0065, 8, 8), embM, ii * 0.014, 0.232, -0.016));
         }
-      } catch (e) { vmGrp = null; }
+      } catch (e) { console.warn('vmGrp init failed', e); vmGrp = null; }
       // 柴刀媒介脚印地面贴花（持刀时显现厉鬼留下的灵异媒介）
       try {
         medGeo = new THREE.PlaneGeometry(1, 1);
@@ -2141,10 +2141,10 @@ MR.FP3D = (function () {
     }
     // 眼睛适应补光（鬼眼 / 停电时压暗）
     if (nearLight) nearLight.intensity = (disor && eyeLv === 0 && !candle) ? 0.12 : (eyeRed ? 0.3 : 0.52);
-    // 红鬼烛（幽绿火光：鬼靠近时火势暴涨，亮度与覆盖半径同步扩张）
-    candleLight.position.set(px + dirX * 0.16, eyeNow - 0.10, pz + dirY * 0.16);
-    candleLight.distance = 5.4 + candleHot * 2.8;
-    candleLight.intensity = candle ? (1.55 + candleHot * 1.95) * flick : 0;
+    // 红鬼烛（幽绿火光前探半步：照亮眼前走廊与厉鬼，避免贴脸 1/r² 过曝把双手和柴刀冲白）
+    candleLight.position.set(px + dirX * 0.54, eyeNow - 0.04, pz + dirY * 0.54);
+    candleLight.distance = 5.6 + candleHot * 2.8;
+    candleLight.intensity = candle ? (1.28 + candleHot * 1.55) * flick : 0;
     // 吸顶灯池：取最近的 7 盏
     var lampsActive = lampsOn && !(disor && eyeLv === 0 && !candle);
     if (lampsActive && lampPos.length) {
@@ -2487,6 +2487,8 @@ MR.FP3D = (function () {
         dPitS = pitch - lastPitchS;
       }
       lastYawS = yaw; lastPitchS = pitch;
+      if (!isFinite(swayX)) swayX = 0;
+      if (!isFinite(swayY)) swayY = 0;
       swayX += (Math.max(-0.042, Math.min(0.042, -dYawS * 0.55)) - swayX) * Math.min(1, dtt * 11);
       swayY += (Math.max(-0.032, Math.min(0.032, -dPitS * 0.45)) - swayY) * Math.min(1, dtt * 11);
       var jit = atkK * 0.05 + (v.shake && v.shake[0] > 0 ? Math.min(0.04, v.shake[0] * 0.02) : 0);
@@ -2509,8 +2511,8 @@ MR.FP3D = (function () {
       var showCloak = !knifeOn && ((uFx && uFx.slot === 5) || (selSlot === 5 && st && st.items && st.items.cloak > 0));
       var anyPropR = knifeOn || showNail || showBox || showMb || showCharm || showMirror || showWhite || showSkin || showCoin || showIncense || showCloak;
       if (vmLight) {
-        vmLight.color.setHex(candle ? 0x9cffc4 : (eyeRed ? 0xff9284 : 0xdccfb4));
-        vmLight.intensity = candle ? (0.45 + candleHot * 0.35) : 0.34;
+        vmLight.color.setHex(candle ? 0x7ce6a6 : (eyeRed ? 0xe0786c : 0xc4b89e));
+        vmLight.intensity = daylight ? 0.06 : (candle ? (0.14 + candleHot * 0.12) : 0.14);
       }
       if (vmTorch) {
         var tClick = v.flashClickT || 0;
@@ -2693,20 +2695,20 @@ MR.FP3D = (function () {
           var cFlare = cIgnite ? (1 + 0.95 * uSin) : (cOut ? Math.max(0, 1 - uProg * 2.2) : 1);
           var hotF = (1 + candleHot * 1.45) * cFlare;
           var fl = 1 + (0.14 + 0.22 * candleHot) * Math.sin(fxTime * (21 + 26 * candleHot)) + (0.08 + 0.14 * candleHot) * Math.sin(fxTime * (39 + 33 * candleHot) + 1.3);
-          var swayX = Math.sin(fxTime * (15 + 24 * candleHot)) * (0.003 + 0.014 * candleHot);
+          var flameSwayX = Math.sin(fxTime * (15 + 24 * candleHot)) * (0.003 + 0.014 * candleHot);
           vmCandle.position.set(-0.245 + (cIgnite ? uSin * 0.03 : 0), -0.235 + bobY * 1.2 - cDrop, -0.43 - (cIgnite ? uSin * 0.04 : 0));
           vmCandle.rotation.set(0.02 + cTilt, -0.08, -0.03 + (cIgnite ? uSin * 0.08 : 0));
           if (vmFlame) {
             vmFlame.visible = cFlare > 0.02;
             var fh3 = (0.145 * hotF) * fl;
-            vmFlame.position.set(swayX, waxTopY + 0.022 + fh3 * 0.36, -0.012);
+            vmFlame.position.set(flameSwayX, waxTopY + 0.022 + fh3 * 0.36, -0.012);
             vmFlame.scale.set((0.095 + 0.06 * candleHot) * fl * Math.sqrt(Math.max(0.05, cFlare)), fh3, 1);
             vmFlame.material.opacity = Math.min(1, (0.82 + 0.16 * Math.sin(fxTime * 17) + candleHot * 0.18) * Math.min(1, cFlare));
             vmFlame.material.color.setRGB(0.54 + 0.44 * candleHot, 1.0, 0.74 + 0.22 * candleHot);
           }
           if (vmFlameHalo) {
             vmFlameHalo.visible = cFlare > 0.02;
-            vmFlameHalo.position.set(swayX * 0.7, waxTopY + 0.045 + 0.07 * candleHot, -0.012);
+            vmFlameHalo.position.set(flameSwayX * 0.7, waxTopY + 0.045 + 0.07 * candleHot, -0.012);
             vmFlameHalo.scale.set((0.20 + 0.28 * candleHot) * fl * cFlare, (0.26 + 0.38 * candleHot) * fl * cFlare, 1);
             vmFlameHalo.material.opacity = Math.min(0.88, (0.26 + 0.48 * candleHot) * flick * Math.min(1.2, cFlare));
           }
