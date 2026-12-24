@@ -854,80 +854,106 @@ MR.FP3DTEX = (function () {
   }
 
   // =====================================================================
-  //  墙上贴的旧标语 / 告示 / 海报（6 种 × 厂区 / 商场两套）
+  //  墙上贴的旧标语 / 告示 / 民俗朱砂符 / 残页老黄历（港诡实录 / 纸嫁衣 中式阴暗写实风）
   // =====================================================================
   var POSTER_MILL = [
-    { bg: '#c9bd9c', band: '#8e2f24', title: '安全生产', sub: '人人有责', body: 5, stamp: 1 },
-    { bg: '#d2c6a4', band: '#a8321f', title: '禁止烟火', sub: '厂区重地 严禁吸烟', body: 3, flame: 1 },
-    { bg: '#cfc4a2', band: '#3d5f4c', title: '先进生产者', sub: '表 彰 栏', body: 0, grid: 1 },
-    { bg: '#d8c878', band: '#1c1c16', title: '当心机械伤人', sub: '', body: 2, warn: 1 },
-    { bg: '#c6bc9e', band: '#2f4a63', title: '厂 规', sub: '考勤 · 卫生 · 防火', body: 6, stamp: 1 },
-    { bg: '#cdbf98', band: '#6d2a22', title: '质量第一', sub: '一丝不苟 精益求精', body: 4, stamp: 1 }
+    { bg: '#cdb86a', band: '#8e1b18', title: '敕 令', sub: '镇 宅 封 煞', body: 0, talisman: 1 },
+    { bg: '#c9bc96', band: '#961e18', title: '午夜禁行', sub: '封锁区域 · 严禁回头', body: 4, stamp: 1 },
+    { bg: '#d4c8a6', band: '#1e2622', title: '七月十四', sub: '忌出行 · 忌应声 · 忌照镜', body: 0, calendar: 1 },
+    { bg: '#a41c1a', band: '#1c0c0a', title: '囍', sub: '', body: 0, folkChar: '囍' },
+    { bg: '#c4ba9a', band: '#283e38', title: '夜班守则', sub: '闻叩勿开 · 听名勿应', body: 5, stamp: 1 },
+    { bg: '#d0c28e', band: '#7a1c18', title: '急 敕', sub: '封 门 镇 邪', body: 0, talisman: 1 }
   ];
   var POSTER_MALL = [
-    { bg: '#d8c56e', band: '#a4221d', title: '清仓 大甩卖', sub: '全场五折 · 最后三天', body: 3, stamp: 1 },
-    { bg: '#c9bd9c', band: '#a8321f', title: '消防安全', sub: '消防通道 请勿堵塞', body: 4, stamp: 1 },
-    { bg: '#cfc4a2', band: '#3d5f4c', title: '员工守则', sub: '仪容 · 礼貌 · 卫生', body: 6, grid: 1 },
-    { bg: '#c6bc9e', band: '#2f4a63', title: '商 场 简 介', sub: '福仁商场 欢迎光临', body: 6, stamp: 1 },
-    { bg: '#d2c6a4', band: '#6d2a22', title: '寻 人 启 事', sub: '', body: 4, photo: 1 },
-    { bg: '#d8c878', band: '#1c1c16', title: '小心地滑', sub: 'CAUTION WET FLOOR', body: 1, warn: 1 }
+    { bg: '#cdb86a', band: '#8e1b18', title: '敕 令', sub: '百 邪 退 避', body: 0, talisman: 1 },
+    { bg: '#c8bc98', band: '#961e18', title: '封 锁 令', sub: '大昌市刑警队 · 严禁入内', body: 4, stamp: 1 },
+    { bg: '#d4c8a6', band: '#1c2420', title: '七月十四', sub: '诸事不宜 · 勿视暗角', body: 0, calendar: 1 },
+    { bg: '#c6bc9e', band: '#243a36', title: '夜间值班', sub: '停电勿乘梯 · 见影即退', body: 5, stamp: 1 },
+    { bg: '#cfc29e', band: '#6c1e1a', title: '寻 人 启 事', sub: '最后出现于深夜走廊', body: 3, photo: 1 },
+    { bg: '#d6d2c6', band: '#181a1c', title: '奠', sub: '', body: 0, folkChar: '奠' }
   ];
   function posterTex(idx, mill) {
     return C('po' + (mill ? 'm' : 's') + idx, function () {
       var W = 160, H = 216, c = mk(W, H), x = c.getContext('2d'), r = RNG(1900 + idx * 17 + (mill ? 0 : 5)), i;
       var d = (mill ? POSTER_MILL : POSTER_MALL)[idx % 6];
-      // 纸底 + 泛黄
-      x.fillStyle = '#8a8068'; x.fillRect(0, 0, W, H);
+      // 纸底 + 泛黄水渍潮斑
+      x.fillStyle = '#5e5646'; x.fillRect(0, 0, W, H);
       x.fillStyle = d.bg; x.fillRect(2, 2, W - 4, H - 4);
-      for (i = 0; i < 10; i++) { x.fillStyle = 'rgba(120,100,60,' + (0.04 + r() * 0.07).toFixed(2) + ')'; x.beginPath(); x.ellipse(r() * W, r() * H, 10 + r() * 30, 6 + r() * 18, r() * 3, 0, 6.3); x.fill(); }
-      // 顶栏
-      x.fillStyle = d.band; x.fillRect(10, 10, W - 20, 48);
-      x.fillStyle = 'rgba(240,230,200,0.92)'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = 'bold ' + (d.title.length > 5 ? 24 : 27) + 'px "SimSun","Songti SC","STSong",serif';
-      x.fillText(d.title, W / 2, 35);
-      if (d.sub) { x.fillStyle = d.band; x.font = 'bold 12px "SimSun","Songti SC",serif'; x.fillText(d.sub, W / 2, 72); }
-      var y = 88;
-      if (d.flame) {
-        x.save(); x.translate(W / 2, 128); x.fillStyle = d.band;
-        x.beginPath(); x.moveTo(0, -30); x.bezierCurveTo(18, -10, 16, 12, 0, 20); x.bezierCurveTo(-16, 12, -18, -10, 0, -30); x.fill();
-        x.fillStyle = d.bg; x.beginPath(); x.moveTo(0, -10); x.bezierCurveTo(8, 2, 6, 12, 0, 15); x.bezierCurveTo(-6, 12, -8, 2, 0, -10); x.fill();
-        x.restore(); y = 162;
+      for (i = 0; i < 14; i++) {
+        x.fillStyle = 'rgba(72,56,34,' + (0.05 + r() * 0.09).toFixed(2) + ')';
+        x.beginPath(); x.ellipse(r() * W, r() * H, 10 + r() * 34, 6 + r() * 20, r() * 3, 0, 6.3); x.fill();
       }
-      if (d.warn) {
-        x.save(); x.translate(W / 2, 128); x.fillStyle = '#d8c878'; x.strokeStyle = '#1c1c16'; x.lineWidth = 5;
-        x.beginPath(); x.moveTo(0, -34); x.lineTo(34, 26); x.lineTo(-34, 26); x.closePath(); x.fill(); x.stroke();
-        x.fillStyle = '#1c1c16'; x.font = 'bold 32px "SimSun",serif'; x.fillText('!', 0, 4); x.restore(); y = 166;
-      }
-      if (d.photo) {
-        x.fillStyle = '#3a342a'; x.fillRect(W / 2 - 34, 86, 68, 76); x.fillStyle = '#6a6252'; x.fillRect(W / 2 - 30, 90, 60, 68);
-        x.fillStyle = '#2a251e'; x.beginPath(); x.arc(W / 2, 118, 14, 0, 6.3); x.fill(); x.beginPath(); x.ellipse(W / 2, 148, 22, 16, 0, 0, 6.3); x.fill();
-        y = 172;
-      }
-      if (d.grid) {
-        x.strokeStyle = 'rgba(40,36,26,0.65)'; x.lineWidth = 2;
-        for (var gy = 0; gy < 4; gy++) for (var gx = 0; gx < 3; gx++) x.strokeRect(14 + gx * 46, 88 + gy * 28, 40, 22);
-        y = 206;
+      if (d.talisman) {
+        // 中式黄纸朱砂镇宅符：暗红双边 + 敕令符头 + 折曲朱砂咒纹 + 镇煞印章
+        x.strokeStyle = 'rgba(148,24,20,0.88)'; x.lineWidth = 4; x.strokeRect(14, 10, W - 28, H - 20);
+        x.lineWidth = 1.5; x.strokeRect(20, 16, W - 40, H - 32);
+        x.fillStyle = '#9c1b16'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = 'bold 28px "Songti SC","STSong","SimSun",serif';
+        x.fillText(d.title, W / 2, 42);
+        // 曲折朱砂符胆笔画
+        x.strokeStyle = 'rgba(154,22,18,0.92)'; x.lineWidth = 4.2; x.lineCap = 'round'; x.lineJoin = 'round';
+        x.beginPath();
+        x.moveTo(W / 2, 62); x.lineTo(W / 2, 168);
+        x.moveTo(W / 2 - 28, 78); x.lineTo(W / 2 + 28, 78);
+        x.moveTo(W / 2 - 22, 96); x.bezierCurveTo(W / 2 + 34, 104, W / 2 - 36, 124, W / 2 + 24, 134);
+        x.moveTo(W / 2 + 24, 134); x.bezierCurveTo(W / 2 - 30, 144, W / 2 + 30, 158, W / 2 - 18, 166);
+        x.stroke();
+        // 底部朱砂方印
+        x.strokeStyle = 'rgba(166,24,20,0.86)'; x.lineWidth = 2.5; x.strokeRect(W / 2 - 18, 174, 36, 20);
+        x.font = 'bold 12px "Songti SC","SimSun",serif'; x.fillText('镇煞', W / 2, 184);
+      } else if (d.folkChar) {
+        // 纸嫁衣风格：褪色暗红「囍」字剪纸 / 惨白灵堂「奠」字挂纸
+        var isXi = d.folkChar === '囍';
+        x.strokeStyle = isXi ? 'rgba(220,170,74,0.68)' : 'rgba(24,26,28,0.82)';
+        x.lineWidth = 4; x.strokeRect(10, 10, W - 20, H - 20);
+        x.lineWidth = 1.5; x.strokeRect(17, 17, W - 34, H - 34);
+        x.fillStyle = isXi ? 'rgba(235,192,102,0.88)' : 'rgba(20,22,24,0.92)';
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = 'bold 104px "Songti SC","STSong","SimSun",serif';
+        x.fillText(d.folkChar, W / 2, H / 2 + 6);
+        // 潮湿裂痕与血渍暗斑
+        for (i = 0; i < 6; i++) crack(x, r, r() * W, r() * H * 0.5, 40 + r() * 70, 'rgba(18,10,8,0.45)', 1.0);
+      } else if (d.calendar) {
+        // 港式撕页老黄历：中元七月十四
+        x.fillStyle = '#8e1b18'; x.fillRect(8, 8, W - 16, 44);
+        x.fillStyle = '#e6d8b4'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = 'bold 18px "Songti SC","SimSun",serif'; x.fillText('农历 · 中元', W / 2, 30);
+        x.fillStyle = '#8a1614'; x.font = 'bold 62px "Songti SC","SimSun",serif'; x.fillText('十四', W / 2, 106);
+        x.fillStyle = '#202420'; x.font = 'bold 13px "Songti SC","SimSun",serif'; x.fillText(d.sub, W / 2, 162);
+        x.strokeStyle = 'rgba(140,24,20,0.6)'; x.lineWidth = 1.5; x.strokeRect(16, 176, W - 32, 24);
+        x.fillStyle = '#7e1a16'; x.font = 'bold 12px "Songti SC","SimSun",serif'; x.fillText('诸事不宜 · 夜勿出门', W / 2, 188);
       } else {
-        // 正文横线（画的假字）
+        // 港式旧公屋/封锁区告示与寻人启事
+        x.fillStyle = d.band; x.fillRect(10, 10, W - 20, 48);
+        x.fillStyle = 'rgba(240,230,200,0.92)'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = 'bold ' + (d.title.length > 5 ? 22 : 26) + 'px "Songti SC","SimSun","STSong",serif';
+        x.fillText(d.title, W / 2, 35);
+        if (d.sub) { x.fillStyle = d.band; x.font = 'bold 11.5px "Songti SC","SimSun",serif'; x.fillText(d.sub, W / 2, 72); }
+        var y = 88;
+        if (d.photo) {
+          x.fillStyle = '#2b261e'; x.fillRect(W / 2 - 34, 86, 68, 76); x.fillStyle = '#564f42'; x.fillRect(W / 2 - 30, 90, 60, 68);
+          x.fillStyle = '#181512'; x.beginPath(); x.arc(W / 2, 118, 14, 0, 6.3); x.fill(); x.beginPath(); x.ellipse(W / 2, 148, 22, 16, 0, 0, 6.3); x.fill();
+          y = 172;
+        }
         for (i = 0; i < d.body; i++) {
           var lw = (i === d.body - 1) ? (W - 40) * 0.5 : (W - 36) * (0.72 + r() * 0.26);
-          x.fillStyle = 'rgba(34,30,22,0.62)'; x.fillRect(16, y, lw, 4);
-          x.fillStyle = 'rgba(34,30,22,0.30)'; x.fillRect(16, y + 8, lw * (0.6 + r() * 0.35), 2.5);
+          x.fillStyle = 'rgba(28,24,18,0.68)'; x.fillRect(16, y, lw, 4);
+          x.fillStyle = 'rgba(28,24,18,0.34)'; x.fillRect(16, y + 8, lw * (0.6 + r() * 0.35), 2.5);
           y += 17;
         }
+        if (d.stamp) {
+          x.save(); x.translate(W - 38, H - 36); x.rotate(-0.22);
+          x.strokeStyle = 'rgba(154,24,20,0.84)'; x.lineWidth = 3; x.strokeRect(-22, -14, 44, 28);
+          x.fillStyle = 'rgba(154,24,20,0.84)'; x.font = 'bold 14px "Songti SC","SimSun",serif'; x.fillText('封锁', 0, 1); x.restore();
+        }
       }
-      if (d.stamp) {
-        x.save(); x.translate(W - 38, H - 36); x.rotate(-0.22);
-        x.strokeStyle = 'rgba(160,36,26,0.78)'; x.lineWidth = 3; x.strokeRect(-22, -14, 44, 28);
-        x.fillStyle = 'rgba(160,36,26,0.78)'; x.font = 'bold 15px "SimSun",serif'; x.fillText('已阅', 0, 1); x.restore();
-      }
-      // 纸边卷起 / 污渍 / 撕角
-      var eg = x.createLinearGradient(0, H - 26, 0, H); eg.addColorStop(0, 'rgba(40,32,18,0)'); eg.addColorStop(1, 'rgba(40,32,18,0.42)');
-      x.fillStyle = eg; x.fillRect(2, H - 26, W - 4, 24);
-      var tg = x.createLinearGradient(0, 0, 0, 18); tg.addColorStop(0, 'rgba(30,26,16,0.34)'); tg.addColorStop(1, 'rgba(30,26,16,0)');
+      // 纸边卷起 / 潮湿霉斑 / 撕角
+      var eg = x.createLinearGradient(0, H - 28, 0, H); eg.addColorStop(0, 'rgba(26,20,12,0)'); eg.addColorStop(1, 'rgba(26,20,12,0.52)');
+      x.fillStyle = eg; x.fillRect(2, H - 28, W - 4, 26);
+      var tg = x.createLinearGradient(0, 0, 0, 18); tg.addColorStop(0, 'rgba(22,18,12,0.40)'); tg.addColorStop(1, 'rgba(22,18,12,0)');
       x.fillStyle = tg; x.fillRect(2, 2, W - 4, 16);
-      if (r() < 0.5) { x.fillStyle = d.bg; x.beginPath(); x.moveTo(W, 0); x.lineTo(W - 22, 0); x.lineTo(W, 20); x.closePath(); x.fill(); x.fillStyle = 'rgba(20,16,8,0.5)'; x.beginPath(); x.moveTo(W, 0); x.lineTo(W - 22, 0); x.lineTo(W, 20); x.closePath(); x.fill(); }
-      for (i = 0; i < 6; i++) { x.fillStyle = 'rgba(60,48,26,0.16)'; x.fillRect(r() * W, r() * H, 20 + r() * 40, 2 + r() * 4); }
+      if (r() < 0.55) { x.fillStyle = '#4a4336'; x.beginPath(); x.moveTo(W, 0); x.lineTo(W - 22, 0); x.lineTo(W, 20); x.closePath(); x.fill(); }
+      for (i = 0; i < 8; i++) { x.fillStyle = 'rgba(54,42,22,0.18)'; x.fillRect(r() * W, r() * H, 18 + r() * 38, 2 + r() * 4); }
       return c;
     });
   }

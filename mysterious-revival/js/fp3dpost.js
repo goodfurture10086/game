@@ -164,12 +164,15 @@ MR.FP3DPOST = (function () {
         '  }',
         '  col = aces(col * uExposure);',
         '  col = pow(col, vec3(1.0 / 2.2));',
-        // 中式湿冷胶片调色（暗部冷青绿 + 高光暖钨丝 + 柔和 S 曲线对比）
+        // 《港诡实录 / 纸嫁衣》中式阴暗写实胶片调色：
+        // 暗部沉入潮湿墨绿/阴蓝，保留朱砂红/血红/灯笼红高饱和穿透力，高光带泛黄老钨丝/纸钱暖调
         '  float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));',
-        '  col = mix(vec3(lum), col, 0.92);',
-        '  col = mix(col, col * vec3(1.04, 1.005, 0.935), smoothstep(0.22, 0.78, lum) * 0.55);',
-        '  col += vec3(-0.016, 0.008, 0.018) * (1.0 - smoothstep(0.0, 0.36, lum));',
-        '  col = clamp((col - 0.5) * 1.06 + 0.5, 0.0, 1.0);',
+        '  float redDom = clamp((col.r - max(col.g, col.b)) * 2.4, 0.0, 1.0);',
+        '  col = mix(vec3(lum), col, mix(0.84, 1.18, redDom));',
+        '  col = mix(col, col * vec3(1.06, 0.99, 0.90), smoothstep(0.24, 0.80, lum) * 0.58);',
+        '  col += vec3(-0.020, 0.011, 0.014) * (1.0 - smoothstep(0.0, 0.40, lum));',
+        '  col.r += redDom * 0.035;',
+        '  col = clamp((col - 0.5) * 1.09 + 0.5, 0.0, 1.0);',
         // 红鬼烛幽绿火光（偏向左手持烛方位，鬼靠近时随 uCandle 暴涨）
         '  if (uCandle > 0.001) {',
         '    float d = length((vUv - vec2(0.28, 0.88)) * vec2(1.15, 2.2));',
