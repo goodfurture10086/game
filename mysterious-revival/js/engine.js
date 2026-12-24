@@ -2045,15 +2045,24 @@ MR.ENGINE = (function () {
       } else g.huntLoseT = 0;
     }
     if (state.hiding) {
-      // 躲在柜子/衣柜内屏息：快速打断非规则必杀的视线追杀
-      g.huntLoseT += dt * 3.0;
-      if (g.huntLoseT > 1.35) { endHunt(state, ctx, ui); return; }
+      // 躲在柜子/衣柜内屏息：必须关手电！忘了关手电会从柜缝漏光暴露，关灯才可 3 倍速脱战
+      if (ctx.flashOn && dP < 210) {
+        g.huntLoseT = 0;
+        exitHide(state, ui, '忘了按 F 关手电！光柱从柜缝漏了出去，厉鬼直接拉开了柜门！');
+      } else {
+        g.huntLoseT += dt * 3.0;
+        if (g.huntLoseT > 1.35) { endHunt(state, ctx, ui); return; }
+      }
+    }
+    if (!ctx.flashOn && ctx.crouching && dP > 130 && !candleActive(state)) {
+      g.huntLoseT += dt * 0.55;
+      if (g.huntLoseT > 2.2) { endHunt(state, ctx, ui); return; }
     }
     var suppressed = suppressedBy(state, dom);
     g.huntT -= gdt;
     if (g.huntT <= 0) { endHunt(state, ctx, ui); return; }
 
-    var dspd = diffOf(state).speed * rageMul(state) * (terrorInfo(state).spdMul || 1);
+    var dspd = diffOf(state).speed * rageMul(state) * (terrorInfo(state).spdMul || 1) * (ctx.flashOn ? 1.05 : 1.0);
     var speed = HUNT_SPEED * dspd;
     if (kind === 'qiao') {
       speed = QIAO_HUNT_SPEED * dspd;
@@ -2169,6 +2178,18 @@ MR.ENGINE = (function () {
       if (n.barkT === undefined) n.barkT = 2 + Math.random() * 6;
       if (n.barkT > 0) n.barkT -= dt;
       if (n.warnCd > 0) n.warnCd -= dt;
+      if (n.lightWarnCd > 0) n.lightWarnCd -= dt;
+      // 手电直照躲藏的幸存者：活人会抬手挡光并惊呼提醒关灯（最自然的沉浸教程）
+      if (ctx.flashOn && p && !n.follow && (!n.lightWarnCd || n.lightWarnCd <= 0)) {
+        var ndxP = n.x - p.x, ndyP = n.y - p.y, ndP = Math.sqrt(ndxP * ndxP + ndyP * ndyP) || 1;
+        if (ndP < 220) {
+          var nCos = (ndxP * Math.cos(state.aim) + ndyP * Math.sin(state.aim)) / ndP;
+          if (nCos > 0.86) {
+            n.bark = (i % 2 === 0) ? '别拿灯晃我！快按 F 关手电，会引来那东西！' : '快关灯！光柱太显眼了！';
+            n.barkA = 0; n.lightWarnCd = 10; n.act = 'crouch';
+          }
+        }
+      }
       if (n.barkT <= 0 && !n.bark) {
         n.barkT = 6 + Math.random() * 9;
         var bpool = (persona && persona.bark && Math.random() < 0.72) ? persona.bark : NPC_BARKS;
@@ -2736,8 +2757,8 @@ MR.ENGINE = (function () {
     var tfJg = terrorInfo(state);
     if (primaryRuleOff(state)) { g.watchT = 0; return; }
     if (f.inCone) {
-      // 被肉眼盯着：它朝你过来，越看越快（恐怖度越高直视容忍时间越短）
-      g.watchT += dt;
+      // 被肉眼盯着：它朝你过来，越看越快（开手电强光直照镜面反射会加速 28% 触发）
+      g.watchT += dt * (ctx.flashOn ? 1.28 : 1.0);
       var dx = p.x - g.x, dy = p.y - g.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
       var jf = JING_FAST * diffOf(state).speed * rageMul(state);
       var stepJ = Math.min(Math.max(0, dl - 24), jf * gdt);
@@ -3443,7 +3464,11 @@ MR.ENGINE = (function () {
     }
     if (state.hiding) {
       state.hideBreath = Math.max(0, (state.hideBreath == null ? 100 : state.hideBreath) - 13 * dt);
-      if (state.hideBreath <= 0) {
+      var hg = state.ghost, hp0 = ctx && ctx.player;
+      if (ctx && ctx.flashOn && hg && hp0 && hg.mode !== 'pinned' && hg.mode !== 'trapped' && hg.mode !== 'vanish' && dist(hg.x, hg.y, hp0.x, hp0.y) < 185) {
+        exitHide(state, ui, '柜子里没关手电！漏出的光束把厉鬼直接引到了柜门前！');
+        startHunt(state, ctx, ui, HUNT_TIME * 0.8);
+      } else if (state.hideBreath <= 0) {
         exitHide(state, ui, '憋气到了极限——你猛地喘出一口气，被迫推开了柜门！');
         if (ui && ui.sfx) ui.sfx('pre_kesou');
       }

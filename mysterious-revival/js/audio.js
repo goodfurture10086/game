@@ -2218,6 +2218,27 @@ MR.Audio = (function () {
       case 'blip':      tone('sine', 660, 520, 0.09, 0.09, t); break;
       case 'ui_tick':    tone('sine', 900, 760, 0.045, 0.032, t); noise(0.018, 0.03, 'highpass', 3600, 0.8, t); break;
       case 'click':     noise(0.035, 0.2, 'highpass', 2400, 0.8, t); break;
+      case 'torch_click':
+        // 手电尾盖机械开关清脆两段咔哒
+        noise(0.018, 0.24, 'highpass', 3200, 0.9, t);
+        tone('triangle', 1850, 1240, 0.028, 0.08, t);
+        noise(0.016, 0.16, 'bandpass', 2400, 1.8, t + 0.022);
+        break;
+      case 'torch_slap':
+        // 拍打金属手电筒身 + 钨丝接触重亮滋啦声
+        tone('sine', 138, 64, 0.11, 0.42, t);
+        noise(0.045, 0.34, 'bandpass', 880, 1.2, t);
+        tone('sine', 142, 68, 0.09, 0.32, t + 0.12);
+        noise(0.04, 0.28, 'bandpass', 960, 1.3, t + 0.12);
+        noise(0.18, 0.12, 'bandpass', 2600, 2.4, t + 0.16, 1600);
+        break;
+      case 'glass_step':
+        // 踩碎地面玻璃渣的清脆刺耳声
+        noise(0.055, 0.28, 'highpass', 4200, 0.9, t);
+        tone('sine', 6400, 5800, 0.07, 0.05, t);
+        tone('sine', 7900, 7200, 0.055, 0.04, t + 0.015);
+        noise(0.09, 0.18, 'bandpass', 5200, 2.2, t + 0.025, 2800);
+        break;
       case 'eye_on':
         // 鬼眼睁开：阴冷心跳闷震 + 潮湿渗骨低频颤鸣 + 尖细耳鸣
         tone('sine', 78, 42, 0.38, 0.34, t);

@@ -69,7 +69,7 @@ MR.FP3DPOST = (function () {
       uEye: { value: 0 }, uDanger: { value: 0 }, uCA: { value: 0 },
       uStop: { value: 0 }, uRewind: { value: 0 }, uAttack: { value: 0 },
       uCandle: { value: 0 }, uVig: { value: 0.72 }, uGrain: { value: 0.055 }, uScan: { value: 0.022 },
-      uWob: { value: 0 }, uHasDepth: { value: 0 }, uNear: { value: 0.06 }, uFar: { value: 90 }
+      uWob: { value: 0 }, uDarkAdapt: { value: 0 }, uHasDepth: { value: 0 }, uNear: { value: 0.06 }, uFar: { value: 90 }
     };
     var matComp = new THREE.ShaderMaterial({
       uniforms: compU,
@@ -78,7 +78,7 @@ MR.FP3DPOST = (function () {
         'varying vec2 vUv;',
         'uniform sampler2D tScene, tBloom1, tBloom2, tDepth;',
         'uniform vec2 uRes;',
-        'uniform float uTime, uExposure, uBloom, uEye, uDanger, uCA, uStop, uRewind, uAttack, uCandle, uVig, uGrain, uScan, uWob, uHasDepth, uNear, uFar;',
+        'uniform float uTime, uExposure, uBloom, uEye, uDanger, uCA, uStop, uRewind, uAttack, uCandle, uVig, uGrain, uScan, uWob, uDarkAdapt, uHasDepth, uNear, uFar;',
         'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }',
         'vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }',
         'float linD(float d){ float z = d * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }',
@@ -109,16 +109,38 @@ MR.FP3DPOST = (function () {
         '  col.r = texture2D(tScene, uv + dir * ca).r;',
         '  col.g = texture2D(tScene, uv).g;',
         '  col.b = texture2D(tScene, uv - dir * ca).b;',
-        // 远景景深
+        // 远景景深 + 轻量深度 SSAO（给墙角、门框、家具底面压出真实建筑接触阴影）
         '  if (uHasDepth > 0.5) {',
         '    float dist = linD(texture2D(tDepth, uv).x);',
-        '    float dof = smoothstep(9.0, 24.0, dist) * 0.85;',
+        '    if (dist < 18.0) {',
+        '      float ao = 0.0;',
+        '      vec2 px = vec2(4.2, 4.2) / uRes;',
+        '      vec2 px2 = vec2(9.0, 9.0) / uRes;',
+        '      float d1 = linD(texture2D(tDepth, uv + vec2(px.x, 0.0)).x);',
+        '      float d2 = linD(texture2D(tDepth, uv - vec2(px.x, 0.0)).x);',
+        '      float d3 = linD(texture2D(tDepth, uv + vec2(0.0, px.y)).x);',
+        '      float d4 = linD(texture2D(tDepth, uv - vec2(0.0, px.y)).x);',
+        '      float d5 = linD(texture2D(tDepth, uv + vec2(px2.x, px2.y)).x);',
+        '      float d6 = linD(texture2D(tDepth, uv - vec2(px2.x, px2.y)).x);',
+        '      float d7 = linD(texture2D(tDepth, uv + vec2(px2.x, -px2.y)).x);',
+        '      float d8 = linD(texture2D(tDepth, uv - vec2(px2.x, -px2.y)).x);',
+        '      ao += smoothstep(0.02, 0.42, dist - d1) * step(dist - d1, 1.3);',
+        '      ao += smoothstep(0.02, 0.42, dist - d2) * step(dist - d2, 1.3);',
+        '      ao += smoothstep(0.02, 0.42, dist - d3) * step(dist - d3, 1.3);',
+        '      ao += smoothstep(0.02, 0.42, dist - d4) * step(dist - d4, 1.3);',
+        '      ao += smoothstep(0.03, 0.55, dist - d5) * step(dist - d5, 1.6);',
+        '      ao += smoothstep(0.03, 0.55, dist - d6) * step(dist - d6, 1.6);',
+        '      ao += smoothstep(0.03, 0.55, dist - d7) * step(dist - d7, 1.6);',
+        '      ao += smoothstep(0.03, 0.55, dist - d8) * step(dist - d8, 1.6);',
+        '      col *= 1.0 - clamp(ao * 0.075, 0.0, 0.40) * (1.0 - smoothstep(10.0, 18.0, dist));',
+        '    }',
+        '    float dof = smoothstep(11.0, 26.0, dist) * 0.65;',
         '    if (dof > 0.01) {',
         '      vec3 bl = col;',
-        '      bl += texture2D(tScene, uv + vec2(0.0034, 0.0)).rgb;',
-        '      bl += texture2D(tScene, uv - vec2(0.0034, 0.0)).rgb;',
-        '      bl += texture2D(tScene, uv + vec2(0.0, 0.0034)).rgb;',
-        '      bl += texture2D(tScene, uv - vec2(0.0, 0.0034)).rgb;',
+        '      bl += texture2D(tScene, uv + vec2(0.0026, 0.0)).rgb;',
+        '      bl += texture2D(tScene, uv - vec2(0.0026, 0.0)).rgb;',
+        '      bl += texture2D(tScene, uv + vec2(0.0, 0.0026)).rgb;',
+        '      bl += texture2D(tScene, uv - vec2(0.0, 0.0026)).rgb;',
         '      col = mix(col, bl * 0.2, dof);',
         '    }',
         '  }',
@@ -133,13 +155,21 @@ MR.FP3DPOST = (function () {
         '    col = mix(col, col * redMul + vec3(0.032 * uEye, 0.0, 0.0), 0.28 + 0.58 * uEye);',
         '    col += vec3(0.24, 0.015, 0.012) * edgeR * uEye * (0.48 + 0.32 * sin(uTime * 3.4));',
         '  }',
-        // 曝光 + ACES + sRGB
+        // 曝光 + 暗适应冷月提亮 + ACES 电影色调映射 + sRGB
+        '  if (uDarkAdapt > 0.001) {',
+        '    float l0 = dot(col, vec3(0.2126, 0.7152, 0.0722));',
+        '    float lift = (1.0 - smoothstep(0.0, 0.28, l0)) * uDarkAdapt;',
+        '    col = mix(col, vec3(l0) * vec3(0.86, 0.96, 1.12), uDarkAdapt * 0.24);',
+        '    col += vec3(0.018, 0.028, 0.038) * lift;',
+        '  }',
         '  col = aces(col * uExposure);',
         '  col = pow(col, vec3(1.0 / 2.2));',
-        // 调色
+        // 中式湿冷胶片调色（暗部冷青绿 + 高光暖钨丝 + 柔和 S 曲线对比）
         '  float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));',
-        '  col = mix(col, col * vec3(1.045, 1.0, 0.93), 0.5);',
-        '  col += vec3(-0.012, 0.004, 0.012) * (1.0 - smoothstep(0.0, 0.35, lum));',
+        '  col = mix(vec3(lum), col, 0.92);',
+        '  col = mix(col, col * vec3(1.04, 1.005, 0.935), smoothstep(0.22, 0.78, lum) * 0.55);',
+        '  col += vec3(-0.016, 0.008, 0.018) * (1.0 - smoothstep(0.0, 0.36, lum));',
+        '  col = clamp((col - 0.5) * 1.06 + 0.5, 0.0, 1.0);',
         // 红鬼烛幽绿火光（偏向左手持烛方位，鬼靠近时随 uCandle 暴涨）
         '  if (uCandle > 0.001) {',
         '    float d = length((vUv - vec2(0.28, 0.88)) * vec2(1.15, 2.2));',
@@ -151,12 +181,12 @@ MR.FP3DPOST = (function () {
         '    float ed = smoothstep(0.16, 0.46, r2);',
         '    col = mix(col, vec3(0.42, 0.03, 0.025) + col * 0.35, ed * dk * 0.72);',
         '  }',
-        // 暗角
-        '  col *= 1.0 - uVig * smoothstep(0.10, 0.52, r2);',
-        // 颗粒 + 扫描线
-        '  float n = hash(floor(vUv * vec2(480.0, 270.0)) + floor(uTime * 11.0) * 17.3);',
-        '  col += (n - 0.5) * uGrain;',
-        '  col *= 1.0 - uScan * (0.5 + 0.5 * sin(vUv.y * uRes.y * 3.14159));',
+        // 暗角（暗适应时略微放松边缘压暗，视野更通透）
+        '  col *= 1.0 - max(0.25, uVig - uDarkAdapt * 0.14) * smoothstep(0.12, 0.55, r2);',
+        // 原生高清细腻电影胶片颗粒（告别 480×270 粗大马赛克噪点）+ 极轻扫描线
+        '  float n = hash(floor(vUv * uRes) + floor(uTime * 18.0) * 17.3);',
+        '  col += (n - 0.5) * uGrain * 0.62;',
+        '  col *= 1.0 - uScan * 0.42 * (0.5 + 0.5 * sin(vUv.y * uRes.y * 3.14159));',
         '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
         '}'
       ].join('\n'),
@@ -206,6 +236,7 @@ MR.FP3DPOST = (function () {
       compU.uGrain.value = p.grain == null ? 0.055 : p.grain;
       compU.uScan.value = p.scan == null ? 0.022 : p.scan;
       compU.uWob.value = p.wob || 0;
+      compU.uDarkAdapt.value = p.darkAdapt || 0;
       compU.uNear.value = camera.near; compU.uFar.value = camera.far;
       draw(matComp, null);
       renderer.setRenderTarget(null);

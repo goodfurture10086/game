@@ -943,8 +943,100 @@ MR.FP3DTEX = (function () {
     });
   }
 
+  // =====================================================================
+  //  真 PBR 贴图派生：Sobel 法线贴图（NormalMap）+ 干湿粗糙度贴图（RoughnessMap）
+  //  让手电扫过砖缝、湿洼、木纹、铁板铆钉时出现真实凹凸阴影与湿润镜面高光
+  // =====================================================================
+  function normalFrom(src, strength) {
+    if (!src) return null;
+    var s = strength == null ? 2.4 : strength;
+    var key = 'nm_' + (src.__cid || (src.__cid = Math.random().toString(36).slice(2))) + '_' + s;
+    return C(key, function () {
+      var w = src.width, h = src.height;
+      var c = mk(w, h), x = c.getContext('2d');
+      var sd = src.getContext('2d').getImageData(0, 0, w, h).data;
+      var lum = new Float32Array(w * h);
+      for (var i = 0; i < w * h; i++) {
+        lum[i] = (sd[i * 4] * 0.299 + sd[i * 4 + 1] * 0.587 + sd[i * 4 + 2] * 0.114) / 255;
+      }
+      var out = x.createImageData(w, h), od = out.data;
+      for (var y = 0; y < h; y++) {
+        var ym = (y - 1 + h) % h, yp = (y + 1) % h;
+        for (var xx = 0; xx < w; xx++) {
+          var xm = (xx - 1 + w) % w, xp = (xx + 1) % w;
+          var tl = lum[ym * w + xm], tc = lum[ym * w + xx], tr = lum[ym * w + xp];
+          var ml = lum[y * w + xm],                         mr = lum[y * w + xp];
+          var bl = lum[yp * w + xm], bc = lum[yp * w + xx], br = lum[yp * w + xp];
+          var gx = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
+          var gy = (bl + 2 * bc + br) - (tl + 2 * tc + tr);
+          var nx = -gx * s, ny = -gy * s, nz = 1.0;
+          var inv = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+          var idx = (y * w + xx) * 4;
+          od[idx] = c8((nx * inv * 0.5 + 0.5) * 255);
+          od[idx + 1] = c8((ny * inv * 0.5 + 0.5) * 255);
+          od[idx + 2] = c8((nz * inv * 0.5 + 0.5) * 255);
+          od[idx + 3] = 255;
+        }
+      }
+      x.putImageData(out, 0, 0);
+      return c;
+    });
+  }
+
+  function roughFrom(src, baseR, contrast, wetPatch) {
+    if (!src) return null;
+    var br = baseR == null ? 0.72 : baseR, ct = contrast == null ? 0.35 : contrast;
+    var key = 'rg_' + (src.__cid || (src.__cid = Math.random().toString(36).slice(2))) + '_' + br + '_' + ct + (wetPatch ? '_w' : '');
+    return C(key, function () {
+      var w = src.width, h = src.height;
+      var c = mk(w, h), x = c.getContext('2d');
+      var sd = src.getContext('2d').getImageData(0, 0, w, h).data;
+      var out = x.createImageData(w, h), od = out.data;
+      var wf = wetPatch ? fbm(771, 3, 4) : null;
+      for (var i = 0; i < w * h; i++) {
+        var l = (sd[i * 4] * 0.299 + sd[i * 4 + 1] * 0.587 + sd[i * 4 + 2] * 0.114) / 255;
+        // 暗缝/霉斑更粗糙，亮釉/磨损面更光滑
+        var rv = br + (0.5 - l) * ct;
+        if (wf && wf[i] > 0.62) rv *= 0.42; // 局部潮湿水膜反光
+        rv = Math.max(0.08, Math.min(0.98, rv));
+        var v = c8(rv * 255);
+        od[i * 4] = v; od[i * 4 + 1] = v; od[i * 4 + 2] = v; od[i * 4 + 3] = 255;
+      }
+      x.putImageData(out, 0, 0);
+      return c;
+    });
+  }
+
+  // 第一人称风衣布纹 & 磨损金属微纹理（消除手部纯色塑料感）
+  function microTex(kind) {
+    return C('mc_' + kind, function () {
+      var c = mk(128, 128), x = c.getContext('2d'), r = RNG(kind === 'cloth' ? 911 : 922), i;
+      if (kind === 'cloth') {
+        x.fillStyle = '#808080'; x.fillRect(0, 0, 128, 128);
+        for (i = 0; i < 128; i += 2) {
+          x.fillStyle = i % 4 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.12)';
+          x.fillRect(0, i, 128, 1);
+          x.fillRect(i, 0, 1, 128);
+        }
+        for (i = 0; i < 60; i++) {
+          x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.05)';
+          x.fillRect(r() * 128, r() * 128, 8 + r() * 18, 2 + r() * 5);
+        }
+      } else {
+        x.fillStyle = '#888888'; x.fillRect(0, 0, 128, 128);
+        for (i = 0; i < 140; i++) {
+          x.strokeStyle = r() < 0.5 ? 'rgba(255,255,255,0.14)' : 'rgba(12,10,8,0.18)';
+          x.lineWidth = 0.6 + r() * 1.1;
+          var ax = r() * 128, ay = r() * 128;
+          x.beginPath(); x.moveTo(ax, ay); x.lineTo(ax + (r() - 0.5) * 44, ay + (r() - 0.5) * 8); x.stroke();
+        }
+      }
+      return c;
+    });
+  }
+
   return {
     wall: wall, wallUpper: wallUpper, furn: furnTex, floor: floor, ceil: ceilTex, door: doorTex, decal: decal, glow: glowCanvas,
-    lampOff: lampOffTex, poster: posterTex, S: S
+    lampOff: lampOffTex, poster: posterTex, normalFrom: normalFrom, roughFrom: roughFrom, microTex: microTex, S: S
   };
 })();

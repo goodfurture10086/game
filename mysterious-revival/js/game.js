@@ -101,6 +101,7 @@
   var SLOT_KEY = { 1: 'candle', 2: 'nail', 3: 'box', 4: 'mirror', 5: 'cloak', 6: 'coin', 7: 'skin', 8: 'charm', 9: 'incense', 10: 'white', 11: 'knife', 12: 'music', 13: 'porcelain' };
   var flashOn = true;
   var flashPow = 1, flashState = 'ok', flashFlickT = 0, flashWarned = false;
+  var flashHeat = 0, flashClickT = 0, flashSlapT = 0, flashBoostT = 0, flashSlapCd = 0, darkAdapt = 0, glassStepCd = 0;
   var time = 0, last = 0;
   var titleOpen = true, modalOpen = false, archiveOpen = false, endingOpen = false;
   var selectOpen = false, selIdx = 1, chosenDiff = 'B';   // 开始界面的“事件等级”选择：C / B / A / S
@@ -1356,6 +1357,7 @@
     held.clear(); eHeld = false; qDown = false; qHoldT = 0; qStacking = false; eyePopT = [0, 0, 0, 0, 0, 0, 0, 0, 0]; stackFx = []; itemSel = defaultRightSlot; itemSelManualT = 0; elHud.classList.remove('wheel-open'); elHud.classList.remove('fx-cinema');
     moving = false; crouching = false; crouchK = 0; stamina = 100; staExhaustT = 0; staRegenDelay = 0; hbAcc = 0; stepAcc = 0; flashes.length = 0; rewindFx = null; clockWasCtrl = false; clockLastTick = null; hitFx = null; seenHitSeq = state.hitSeq || 0; ambT = 5.5 + Math.random() * 6; weatherSet = null; shakeT = 0; flashOn = true;
     flashPow = 1; flashState = 'ok'; flashFlickT = 0; flashWarned = false;
+    flashHeat = 0; flashClickT = 0; flashSlapT = 0; flashBoostT = 0; flashSlapCd = 0; darkAdapt = 0; glassStepCd = 0;
 
     ctxObj.player = player;
     // 门：走到门口自动推开（也能按 E 手动开关）；被鬼带着风撞上的门自己会开
@@ -1664,6 +1666,11 @@
   function setTxt(el, t) { if (!el) return; if (el._t !== t) { el._t = t; el.textContent = t; } }
 
   function clockStr() {
+    // 陷入鬼域时电子表时间乱码/停在 00:00 或倒走闪烁（替代生硬的弹窗提醒）
+    if (state && state.disorient) {
+      var gl = Math.floor(time * 2.5) % 4;
+      return gl === 0 ? '00:00' : (gl === 1 ? '--:--' : (gl === 2 ? '04:44' : '00:00'));
+    }
     var day = state.env && state.env.daylight;
     var total = (day ? 14 * 3600 + 20 * 60 : 21 * 3600 + 47 * 60) + Math.floor(state.t / 6) * 60;
     return pad2(Math.floor(total / 3600) % 24) + ':' + pad2(Math.floor((total % 3600) / 60));
@@ -1714,8 +1721,10 @@
       : (state.eyeLockT > 0 ? '○ 回气 ' + Math.ceil(state.eyeLockT) + 's' : '○ 闭 · Q 开/叠')) + '</b>';
     if (elEyeInd._h !== eyeHtml) { elEyeInd._h = eyeHtml; elEyeInd.innerHTML = eyeHtml; }
 
-    // 手电：鬼靠近时闪 / 失灵
-    var fLabel = !flashOn ? '○ 关' : (flashState === 'ok' ? '● 正常' : flashState === 'flicker' ? '◐ 闪烁' : '○ 失灵');
+    // 手电：鬼靠近时闪 / 失灵（按 F 拍手电可硬重启；关灯 2.5s 进入暗适应）
+    var fLabel = !flashOn
+      ? (darkAdapt > 0.45 ? '○ 关 · 暗适应' : '○ 关')
+      : (flashBoostT > 0 ? '● 拍亮应急' : (flashState === 'ok' ? (flashHeat > 0.72 ? '● 发烫变暗' : '● 正常') : (flashState === 'flicker' ? '◐ 闪烁(按F拍亮)' : '○ 失灵(按F拍亮)')));
     setTxt(elFlashInd, '手电 ' + fLabel);
     elFlashInd.className = !flashOn ? '' : (flashState === 'ok' ? 'ok' : (flashState === 'flicker' ? 'flicker' : 'dead'));
 
@@ -1780,6 +1789,7 @@
       pz.push({ main: true, txt: '右手：' + (ITEM_NAMES[curKey2] || '') + ' ' + curStat + ' · [Tab] 轮盘 · 左键用' });
       if (state.knifeEquipped && itemSel !== 11) pz.push({ txt: '柴刀已握' });
       if (crouching) pz.push({ txt: '蹲伏潜行 (C) · 无干脚印' });
+      if (darkAdapt > 0.45 && !flashOn) pz.push({ txt: '暗适应 · 夜视微光' });
       if (state.wetFeetT > 0) pz.push({ txt: '湿鞋印 ' + Math.ceil(state.wetFeetT) + 's' });
       if (state.chaidaoSlash) pz.push({ txt: '⚠ 柴刀锁脚印！速点红烛' });
       if (state.cloakT > 0) pz.push({ txt: '血衣 ' + Math.ceil(state.cloakT) + 's' });
@@ -2588,7 +2598,20 @@
       showToast(crouching ? '已蹲伏潜行（C）：脚步压轻，干燥地面不留脚印。' : '已起身。');
       return;
     }
-    if (k === 'f') { flashOn = !flashOn; acted = true; A.play('click'); return; }
+    if (k === 'f') {
+      acted = true;
+      if (flashOn && (flashState === 'dead' || flashState === 'flicker') && flashSlapCd <= 0) {
+        // 灵异干扰下按 F 拍打手电筒身，强行拍亮 2.6 秒应急！
+        flashSlapT = 0.36; flashBoostT = 2.6; flashSlapCd = 5.5; flashPow = 0.96; flashState = 'ok';
+        A.play('torch_slap');
+        showToast('啪！你用力拍了两下手电筒身，灯丝滋啦重亮了 2.6 秒！');
+      } else {
+        flashOn = !flashOn;
+        flashClickT = 0.22;
+        A.play('torch_click');
+      }
+      return;
+    }
     if (k === 'space') { if (!state.ended && jumpZ <= 0.001) { crouching = false; jumpV = 2.7; if (A && A.play) A.play('jump'); } return; }
     if (k === '[') { cycleItem(-1); return; }
     if (k === ']') { cycleItem(1); return; }
@@ -2866,9 +2889,27 @@
     });
   }
 
-  // ---------- 手电：鬼靠近就闪 / 失灵 ----------
+  // ---------- 手电：鬼靠近就闪 / 失灵 + 过热衰减 / 关灯回缓 / 拍手电应急 + 暗适应 ----------
   function computeFlash(dt) {
     if (!state) return;
+    if (flashClickT > 0) flashClickT = Math.max(0, flashClickT - dt);
+    if (flashSlapT > 0) flashSlapT = Math.max(0, flashSlapT - dt);
+    if (flashBoostT > 0) flashBoostT = Math.max(0, flashBoostT - dt);
+    if (flashSlapCd > 0) flashSlapCd = Math.max(0, flashSlapCd - dt);
+    if (glassStepCd > 0) glassStepCd = Math.max(0, glassStepCd - dt);
+    // 过热与关灯冷却回缓（不逼玩家捡电池，但鼓励适时开关）
+    if (flashOn && flashState !== 'dead') flashHeat = Math.min(1, flashHeat + dt / 46);
+    else flashHeat = Math.max(0, flashHeat - dt / 8.5);
+    // 关灯暗适应：熄灯 2.5s 后瞳孔放开，冷月夜视微光逐渐显现
+    var canDarkAdapt = !flashOn && !(state.env && state.env.daylight) && state.eyeLevel === 0 && !state.disorient;
+    if (canDarkAdapt) darkAdapt = Math.min(1, darkAdapt + dt / 2.6);
+    else darkAdapt = Math.max(0, darkAdapt - dt * 2.4);
+
+    if (flashBoostT > 0) {
+      flashPow = 0.92 + 0.08 * Math.sin(time * 28);
+      flashState = 'ok';
+      return;
+    }
     var g = state.ghost;
     var d = Math.sqrt((g.x - player.x) * (g.x - player.x) + (g.y - player.y) * (g.y - player.y));
     var calm = (g.mode === 'pinned' || g.mode === 'trapped' || g.mode === 'vanish');
@@ -2885,7 +2926,7 @@
       flashState = 'dead';
       if (flashWarned < 2) {
         flashWarned = 2;
-        showToast('手电闪了两下，灭了——它就在附近。');
+        showToast('手电闪了两下，灭了——它就在附近（按 F 拍手电可硬亮片刻）。');
         A.play('click');
       }
     } else {
@@ -2896,7 +2937,7 @@
       flashState = 'flicker';
       if (flashWarned < 1) {
         flashWarned = 1;
-        showToast('手电开始闪了——有东西在靠近。');
+        showToast('手电开始闪了——有东西在靠近（按 F 可关灯藏匿或拍亮应急）。');
       }
     }
   }
@@ -3073,6 +3114,21 @@
         if (wasDry) {
           if (A && A.play) A.play('amb_drip');
           if (state.ghostKind === 'chaidao') showToast('踩过积水打湿鞋底——接下来几秒哪怕蹲伏也会留下长久湿脚印！');
+        }
+      }
+      // 踩过地面碎玻璃：站立走过会咔嚓作响惊动附近厉鬼；按 C 蹲伏慢步则可无声通过！
+      if (!crouching && glassStepCd <= 0) {
+        for (var gi0 = 0; gi0 < ents.length; gi0++) {
+          var ge0 = ents[gi0];
+          if (ge0 && ge0.kind === 'decor' && ge0.deco === 'glass' && Math.hypot(ge0.x - player.x, ge0.y - player.y) < 26) {
+            glassStepCd = 2.8;
+            if (A && A.play) A.play('glass_step');
+            if (state.ghost && state.ghost.mode !== 'pinned' && state.ghost.mode !== 'trapped' && state.ghost.mode !== 'vanish') {
+              state.decoyX = player.x; state.decoyY = player.y; state.decoyT = Math.max(state.decoyT || 0, 3.2);
+            }
+            showToast('咔嚓！踩响了地上的碎玻璃，脆响惊动了附近的厉鬼（按 C 蹲伏可无声绕过）！');
+            break;
+          }
         }
       }
       stepAcc += sp * dt;
@@ -5552,6 +5608,7 @@
         eyeLevel: state.eyeLevel, eyePopT: eyePopT, stackFx: stackFx,
         candleOn: E.candleActive(state), candleR: E.CANDLE_R, candleFuel: state.candleFuel, candleHot: cHot3,
         flashOn: flashOn, flashPow: flashPow, flashState: flashState,
+        flashHeat: flashHeat, flashClickT: flashClickT, flashSlapT: flashSlapT, darkAdapt: darkAdapt,
         daylight: !!(state.env && state.env.daylight), disorient: !!state.disorient,
         revealT: state.revealT > 0,
         knifeSight: !!(state.knifeEquipped && player && state.ghost && Math.hypot(player.x - state.ghost.x, player.y - state.ghost.y) <= 430),

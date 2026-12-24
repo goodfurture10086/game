@@ -2984,6 +2984,42 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     run(sFx, uiFx, cFx, 0.8);
     return fxIgn && fxOut && fxCoin && sFx.itemUseFx === null;
   })());
+
+  // 2.44 手电筒光暗沉浸博弈：躲柜忘关手电漏光暴露 + 手电直照幸存者触发挡光催关灯 + 手电直照镜鬼加速触发
+  ok('躲藏柜忘关手电漏光暴露：关灯躲柜安全脱战；开着手电躲柜且厉鬼路过会被直接拉开柜门追杀', (() => {
+    const pH = { x: 800, y: 700 }, cH = makeCtx(pH); const { ui: uiH } = makeUi();
+    const sH = newStateRaw('qiao', seedPlan, { daylight: false, domain: false }, 'B');
+    sH.ghost.x = 920; sH.ghost.y = 700; sH.ghost.mode = 'idle'; sH.ghost.hitCool = 9;
+    E.toggleHide(sH, { id: 'h1' }, cH, uiH);
+    cH.flashOn = false;
+    run(sH, uiH, cH, 0.4);
+    const safeDark = sH.hiding === true;
+    cH.flashOn = true;
+    run(sH, uiH, cH, 0.1);
+    return safeDark && sH.hiding === false && sH.ghost.mode === 'hunt';
+  })());
+  ok('手电直照躲藏的幸存者：活人立刻蹲下挡光并呼喊催促按 F 关手电', (() => {
+    const pN = { x: 800, y: 700 }, cN = makeCtx(pN); const { ui: uiN } = makeUi();
+    const sN = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B');
+    sN.aim = 0; sN.ghost.x = 1800; sN.ghost.y = 1800;
+    const npc0 = { who: 'lin', x: 920, y: 700, dead: false, follow: false, barkT: 99, bark: null };
+    cN.npcs = [npc0]; cN.flashOn = true;
+    E.tick(sN, 0.05, cN, uiN);
+    return typeof npc0.bark === 'string' && /关灯|关手电/.test(npc0.bark) && npc0.act === 'crouch';
+  })());
+  ok('手电强光直照镜鬼反光加速触发：同时间下开手电比关手电 watchT 累积快 28%', (() => {
+    const pJ = { x: 800, y: 700 };
+    const { ui: uiJ } = makeUi();
+    const sDark = newStateRaw('jing', seedPlan, { daylight: false, domain: false }, 'B');
+    const cDark = makeCtx(pJ); cDark.flashOn = false;
+    sDark.aim = 0; sDark.ghost.x = 1050; sDark.ghost.y = 700; sDark.ghost.mode = 'idle';
+    run(sDark, uiJ, cDark, 0.5);
+    const sLit = newStateRaw('jing', seedPlan, { daylight: false, domain: false }, 'B');
+    const cLit = makeCtx(pJ); cLit.flashOn = true;
+    sLit.aim = 0; sLit.ghost.x = 1050; sLit.ghost.y = 700; sLit.ghost.mode = 'idle';
+    run(sLit, uiJ, cLit, 0.5);
+    return sLit.ghost.watchT > sDark.ghost.watchT * 1.2;
+  })());
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
