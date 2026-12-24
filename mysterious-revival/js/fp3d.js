@@ -1541,7 +1541,7 @@ MR.FP3D = (function () {
             '  gl_FragColor = vec4(paper, vA * alpha);',
             '}'
           ].join('\n'),
-          transparent: true, depthWrite: false, depthTest: true, fog: true
+          transparent: true, depthWrite: false, depthTest: true, fog: false
         });
         jossPts = new THREE.Points(jgeo, jossMat);
         jossPts.frustumCulled = false;
