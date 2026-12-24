@@ -2056,9 +2056,9 @@
       return;
     }
     if (ent.use && String(ent.use).indexOf('door:') === 0) {
-      if (ent.locked) { ent.locked = false; setDoor(ent, true); A.play('creak'); showToast('已解锁并推开房门。'); return; }
+      if (ent.locked) { ent.locked = false; setDoor(ent, true); A.play3D ? A.play3D('creak', ent.x, ent.y, 1.0) : A.play('creak'); showToast('已解锁并推开房门。'); return; }
       setDoor(ent, !ent.open);
-      A.play('creak');
+      A.play3D ? A.play3D('creak', ent.x, ent.y, 1.0) : A.play('creak');
       return;
     }
     E.interact(state, ent, ctxObj, ui);
@@ -3112,7 +3112,7 @@
         var wasDry = !(state.wetFeetT > 0.2);
         state.wetFeetT = 8.0;
         if (wasDry) {
-          if (A && A.play) A.play('amb_drip');
+          if (A && A.play) A.play('step_wet');
           if (state.ghostKind === 'chaidao') showToast('踩过积水打湿鞋底——接下来几秒哪怕蹲伏也会留下长久湿脚印！');
         }
       }
@@ -3133,7 +3133,7 @@
       }
       stepAcc += sp * dt;
       if (stepAcc > (crouching ? 46 : 32)) {
-        stepAcc = 0; if (A.step) { var thStep = (world.themeMap ? (world.themeMap[Math.floor(player.y / T)] || [])[Math.floor(player.x / T)] : '') || ''; A.step(crouching ? 'carpet' : (thStep === 'shelf' || thStep === 'fitting' ? 'carpet' : thStep === 'jewel' || thStep === 'hall' ? 'tile' : thStep === 'electronics' ? 'wood' : 'conc')); } else A.play('step');
+        stepAcc = 0; if (A.step) { var thStep = (world.themeMap ? (world.themeMap[Math.floor(player.y / T)] || [])[Math.floor(player.x / T)] : '') || ''; A.step(state.wetFeetT > 0.2 ? 'wet' : (crouching ? 'carpet' : (thStep === 'shelf' || thStep === 'fitting' ? 'carpet' : thStep === 'jewel' || thStep === 'hall' ? 'tile' : thStep === 'electronics' ? 'wood' : 'conc'))); } else A.play('step');
         // 留下一串很快会淡掉的脚印（蹲伏且干鞋时不留）
         if (!crouching || state.wetFeetT > 0) {
           prints.push({ x: player.x + (Math.random() * 4 - 2), y: player.y + 8 + (Math.random() * 4 - 2), t: 0 });
@@ -3189,16 +3189,20 @@
     A.setTension(tension);
     if (gm !== 'pinned' && gm !== 'vanish' && (gm === 'attack' || gm === 'hunt' || (gm === 'stalk' && f.d < 240))) {
       hbAcc += dt;
-      if (hbAcc > (gm === 'attack' || gm === 'hunt' ? 0.32 : 0.62)) { hbAcc = 0; A.play('heartbeat'); }
+      if (hbAcc > (gm === 'attack' || gm === 'hunt' ? 0.48 : 0.78)) { hbAcc = 0; A.play('heartbeat'); }
     }
-    // 它套着假人走路的声音
+    // 它套着假人走路的声音（3D 空间定位，清晰听出假人在哪一侧挪动）
     if (gm === 'stalk' && f.d < 460) {
       mcAcc += dt;
-      if (mcAcc > 0.46) { mcAcc = 0; A.play('mcreak'); }
+      if (mcAcc > 0.54) {
+        mcAcc = 0;
+        if (A.play3D && state.ghost) A.play3D('mcreak', state.ghost.x, state.ghost.y, 0.95);
+        else A.play('mcreak');
+      }
     } else {
       mcAcc = 0;
     }
-    // 环境随机声景：空旷厂房的滴水、管道、灯管、梁木与远处的广播杂音；追杀时让位给心跳
+    // 环境随机声景：从四周幽暗远处随机方位 3D 传来（滴水、管道、灯管、梁木、旧广播）
     if (gm !== 'hunt' && gm !== 'attack' && !E.candleActive(state)) {
       ambT -= dt;
       if (ambT <= 0) {
@@ -3209,7 +3213,13 @@
         else if (wm === 'help') apool.push('amb_radio');
         if (state.env.daylight) apool.push('amb_buzz');
         var anm = apool[Math.floor(Math.random() * apool.length)];
-        A.play(anm);
+        if (A.play3D && player) {
+          var aAng = Math.random() * Math.PI * 2;
+          var aDist = 150 + Math.random() * 260;
+          A.play3D(anm, player.x + Math.cos(aAng) * aDist, player.y + Math.sin(aAng) * aDist, 0.95);
+        } else {
+          A.play(anm);
+        }
         ambT = 7.5 + Math.random() * 9.5;
       }
     } else {

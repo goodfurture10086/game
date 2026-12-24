@@ -1,21 +1,112 @@
-/* 神秘复苏 · 福仁商场：无头鬼影 —— WebAudio 实时合成音频（无任何音频文件） */
+/* 神秘复苏 —— 写实中式恐怖 WebAudio 物理建模音频引擎（零外部素材 · 港诡实录/纸嫁衣声景） */
 window.MR = window.MR || {};
 
 MR.Audio = (function () {
   'use strict';
-  var ctx = null, master = null, noiseBuf = null;
-  var muted = false, tensionNode = null, droneGain = null;
-  var outNode = null;        // 当前这次发声往哪儿接（默认 master；playAt 时接一个带声像/音量的临时 bus）
-  var ambNode = null, ambGain = null;   // 房间底噪
-  var weatherKind = 'normal';           // v4 当前天气声景：normal | power | rain | fog | help
-  var weatherLayers = null, weatherBus = null;   // v4 天气层：rain/power/fog/help 各一个增益节点
-  var musicState = { mode: 'off', scene: 'hub', ghost: null, candle: false, day: false };   // v4.3 背景音乐公开状态
-  var musicNear = 0;                  // 与鬼距离强度 0..1（仅内部，不进 getMusicState）
-  var music = null;                   // v4.3 音乐图（init 后建立）
-  var masterVol = 0.85, revConv = null, revIn = null, revWet = null;   // 主音量 / 混响总线
-  var listener = { x: 0, y: 0, yaw: 0 };                              // 3D 声像用的听者（世界像素坐标 + 朝向）
-  var vitals = { hp: 1, er: 0, nextHb: 0, nextBr: 0 }, vitalTimer = null;   // 血量 / 侵蚀 → 心跳 + 呼吸层
-  var candleLayer = null, candleOn = false;                                 // 红鬼烛的持续火苗声
+  var ctx = null, master = null, busIn = null, masterLP = null, comp = null, shaper = null;
+  var noiseBuf = null, pinkBuf = null, brownBuf = null, crackleBuf = null;
+  var muted = false, tensionNode = null, droneGain = null, droneLP = null;
+  var outNode = null;        // 当前发声目标（默认 busIn；playAt / play3D 时接空间总线）
+  var ambGain = null, ambLP = null;
+  var weatherKind = 'normal';
+  var weatherLayers = null, weatherBus = null;
+  var musicState = { mode: 'off', scene: 'hub', ghost: null, candle: false, day: false };
+  var musicNear = 0;
+  var music = null;
+  var masterVol = 0.88, revConv = null, revIn = null, revWet = null;
+  var listener = { x: 0, y: 0, yaw: 0 };
+  var vitals = { hp: 1, er: 0, nextHb: 0, nextBr: 0 }, vitalTimer = null;
+  var candleLayer = null, candleOn = false;
+  var lastConcuss = 0;
+
+  function now() { return ctx ? ctx.currentTime : 0; }
+  function clampV(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function jit(base, pct) { return base * (1 + (Math.random() * 2 - 1) * (pct == null ? 0.035 : pct)); }
+  function dest() { return outNode || busIn || master; }
+
+  function makeSaturationCurve(drive) {
+    var n = 1024, c = new Float32Array(n), k = drive || 1.35;
+    for (var i = 0; i < n; i++) {
+      var x = (i * 2) / (n - 1) - 1;
+      c[i] = Math.tanh ? Math.tanh(x * k) / Math.tanh(k) : (x * (1 + k * 0.4)) / (1 + Math.abs(x) * k * 0.4);
+    }
+    return c;
+  }
+
+  // 构建 4 种基础物理质感噪声缓冲（白噪 / 粉噪 / 棕噪 / 颗粒爆裂噪），杜绝干涩塑料味
+  function buildNoiseBuffers() {
+    var sr = ctx.sampleRate;
+    // 1. 白噪声（2.5s）
+    noiseBuf = ctx.createBuffer(1, Math.floor(sr * 2.5), sr);
+    var w = noiseBuf.getChannelData(0);
+    for (var i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1;
+
+    // 2. 粉红噪声（3.0s，Paul Kellet 滤波：风声、雨声、布料、呼吸、肉体碰撞、底噪核心）
+    pinkBuf = ctx.createBuffer(1, Math.floor(sr * 3.0), sr);
+    var p = pinkBuf.getChannelData(0);
+    var b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (var j = 0; j < p.length; j++) {
+      var wh = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + wh * 0.0555179;
+      b1 = 0.99332 * b1 + wh * 0.0750759;
+      b2 = 0.96900 * b2 + wh * 0.1538520;
+      b3 = 0.86650 * b3 + wh * 0.3104856;
+      b4 = 0.55000 * b4 + wh * 0.5329522;
+      b5 = -0.7616 * b5 - wh * 0.0168980;
+      p[j] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + wh * 0.5362) * 0.11;
+      b6 = wh * 0.115926;
+    }
+
+    // 3. 棕色噪声（3.0s，-6dB/oct：深沉建筑震动、闷击、血液涌动、远雷）
+    brownBuf = ctx.createBuffer(1, Math.floor(sr * 3.0), sr);
+    var br = brownBuf.getChannelData(0), last = 0;
+    for (var k = 0; k < br.length; k++) {
+      var r = Math.random() * 2 - 1;
+      last = (last + 0.025 * r) / 1.025;
+      br[k] = clampV(last * 3.8, -1, 1);
+    }
+
+    // 4. 颗粒爆裂/砂砾噪（3.0s：碎玻璃、鞋底砂砾、烛芯噼啪、木刺断裂、老广播爆豆）
+    crackleBuf = ctx.createBuffer(1, Math.floor(sr * 3.0), sr);
+    var cr = crackleBuf.getChannelData(0);
+    for (var m = 0; m < cr.length; m++) {
+      var u = Math.random();
+      if (u < 0.018) cr[m] = (Math.random() * 2 - 1) * (0.45 + Math.random() * 0.55);
+      else if (u < 0.075) cr[m] = (Math.random() * 2 - 1) * 0.22;
+      else cr[m] = (Math.random() * 2 - 1) * 0.03;
+    }
+  }
+
+  // 构建阴暗潮湿水泥走廊混响脉冲响应：早期离散壁面反射 + 高频衰减的暗沉尾音
+  function buildCorridorIR() {
+    var sr = ctx.sampleRate, irLen = Math.floor(sr * 2.35);
+    var ir = ctx.createBuffer(2, irLen, sr);
+    var earlyMs = [11, 23, 37, 54, 73, 96, 124];
+    for (var ch = 0; ch < 2; ch++) {
+      var d = ir.getChannelData(ch);
+      // 早期反射（左右声道轻微错位营造真实走廊宽度）
+      for (var e = 0; e < earlyMs.length; e++) {
+        var idx = Math.floor(((earlyMs[e] + (ch ? 3.5 : 0) + (e % 2 ? 2.1 : -1.4)) / 1000) * sr);
+        if (idx > 0 && idx < irLen - 8) {
+          var amp = (0.42 / (1 + e * 0.55)) * (e % 2 === ch ? 1 : -0.82);
+          d[idx] += amp;
+          d[idx + 1] += amp * 0.55;
+          d[idx + 2] += amp * 0.25;
+        }
+      }
+      // 后期扩散：一阶低通随时间越收越暗（真实潮湿墙面会吸掉刺耳高频）
+      var lp = 0;
+      for (var i = 0; i < irLen; i++) {
+        var tt = i / irLen;
+        var raw = (Math.random() * 2 - 1);
+        var coef = 0.28 * (1 - tt * 0.72) + 0.05;
+        lp += coef * (raw - lp);
+        var env = Math.pow(1 - tt, 2.75) * (i < 240 ? i / 240 : 1);
+        d[i] += lp * env * 0.52;
+      }
+    }
+    return ir;
+  }
 
   function init() {
     if (ctx) {
@@ -25,59 +116,103 @@ MR.Audio = (function () {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try { ctx = new AC(); } catch (e) { ctx = null; return; }
+
     master = ctx.createGain();
     master.gain.value = muted ? 0 : masterVol;
     master.connect(ctx.destination);
-    // 混响：程序生成的脉冲响应（2.2 秒指数衰减噪声）→ send 总线
+
+    // 母带级联：动态总压限 → 轻微模拟磁带饱和 → 空气低通（兼做受击耳鸣闷糊）
     try {
-      var irLen = Math.floor(ctx.sampleRate * 2.2), ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
-      for (var ich = 0; ich < 2; ich++) {
-        var dch = ir.getChannelData(ich);
-        for (var ii = 0; ii < irLen; ii++) { var tt = ii / irLen; dch[ii] = (Math.random() * 2 - 1) * Math.pow(1 - tt, 2.6) * (ii < 180 ? ii / 180 : 1); }
-      }
-      revConv = ctx.createConvolver(); revConv.buffer = ir;
+      comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -15;
+      comp.knee.value = 14;
+      comp.ratio.value = 4.2;
+      comp.attack.value = 0.005;
+      comp.release.value = 0.16;
+      comp.connect(master);
+
+      shaper = ctx.createWaveShaper();
+      shaper.curve = makeSaturationCurve(1.22);
+      shaper.oversample = '2x';
+      shaper.connect(comp);
+
+      masterLP = ctx.createBiquadFilter();
+      masterLP.type = 'lowpass';
+      masterLP.frequency.value = 13800;
+      masterLP.Q.value = 0.65;
+      masterLP.connect(shaper);
+
+      busIn = ctx.createGain();
+      busIn.gain.value = 1.0;
+      busIn.connect(masterLP);
+    } catch (e) {
+      busIn = master;
+      masterLP = null;
+    }
+
+    buildNoiseBuffers();
+
+    // 潮湿阴暗走廊卷积混响总线
+    try {
+      revConv = ctx.createConvolver();
+      revConv.buffer = buildCorridorIR();
       revIn = ctx.createGain(); revIn.gain.value = 1;
-      revWet = ctx.createGain(); revWet.gain.value = 0.42;
-      revIn.connect(revConv); revConv.connect(revWet); revWet.connect(master);
+      revWet = ctx.createGain(); revWet.gain.value = 0.44;
+      revIn.connect(revConv); revConv.connect(revWet); revWet.connect(masterLP || master);
     } catch (e) { revConv = null; revIn = null; revWet = null; }
 
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    var d = noiseBuf.getChannelData(0);
-    for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-
     startDrone();
-    // 房间底噪：远处的电流嗡鸣 / 水管声，音量随环境变
-    ambGain = ctx.createGain(); ambGain.gain.value = 0.02; ambGain.connect(master);
-    var anz = ctx.createBufferSource(); anz.buffer = noiseBuf; anz.loop = true;
-    var alp = ctx.createBiquadFilter(); alp.type = 'bandpass'; alp.frequency.value = 520; alp.Q.value = 0.7;
-    anz.connect(alp); alp.connect(ambGain); anz.start();
-    var ao = ctx.createOscillator(); ao.type = 'sine'; ao.frequency.value = 100; ao.connect(ambGain); ao.start();
-    // v4 天气声景层：与 setAmbience 的房间底噪并行叠加，不覆盖 day/night/other
+
+    // 真实建筑底噪：潮湿暗房空气流动 + 极弱 50Hz 远端配电箱嗡鸣（无刺耳 100Hz 纯正弦）
+    ambGain = ctx.createGain(); ambGain.gain.value = 0.022; ambGain.connect(busIn);
+    var anz = ctx.createBufferSource(); anz.buffer = pinkBuf; anz.loop = true;
+    ambLP = ctx.createBiquadFilter(); ambLP.type = 'bandpass'; ambLP.frequency.value = 260; ambLP.Q.value = 0.65;
+    anz.connect(ambLP); ambLP.connect(ambGain); anz.start();
+    var abz = ctx.createBufferSource(); abz.buffer = brownBuf; abz.loop = true;
+    var abf = ctx.createBiquadFilter(); abf.type = 'lowpass'; abf.frequency.value = 125;
+    var abg = ctx.createGain(); abg.gain.value = 0.55;
+    abz.connect(abf); abf.connect(abg); abg.connect(ambGain); abz.start();
+
     try { startWeather(); applyWeather(weatherKind, false); } catch (e) { weatherLayers = null; weatherBus = null; }
-    // v4.3 背景音乐：与底噪/天气/事件并行；init 前 setMusic 的状态在这里落地
     try { startMusic(); applyMusic({ mode: 'off', scene: 'hub', ghost: null, candle: false, day: false }); } catch (e) { music = null; }
   }
-  function setAmbience(kind) {
-    if (!ambGain) return;
-    var v = kind === 'other' ? 0.055 : kind === 'day' ? 0.032 : 0.022;
-    try { ambGain.gain.setTargetAtTime(v, now(), 0.6); } catch (e) { ambGain.gain.value = v; }
-  }
-  // 空间化发声：pan -1(左)~1(右)，vol 0~1.2
-  function playAt(name, pan, vol) {
-    if (!ctx) return;
+
+  function sendRev(node, amt) {
+    if (!revIn || !ctx || outNode) return; // playAt/play3D 已有独立空间混响发送
+    if (!amt || amt <= 0) return;
     try {
-      var g = ctx.createGain(); g.gain.value = Math.max(0, Math.min(1.3, vol == null ? 1 : vol));
-      if (ctx.createStereoPanner) { var sp = ctx.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan || 0)); g.connect(sp); sp.connect(master); if (revIn) { var rs2 = ctx.createGain(); rs2.gain.value = 0.45; sp.connect(rs2); rs2.connect(revIn); } }
-      else g.connect(master);
-      outNode = g;
-      play(name);
-      outNode = null;
-      setTimeout(function () { try { g.disconnect(); } catch (e) {} }, 3200);
-    } catch (e) { outNode = null; play(name); }
+      var rg = ctx.createGain();
+      rg.gain.value = amt;
+      node.connect(rg);
+      rg.connect(revIn);
+    } catch (e) {}
   }
 
-  function now() { return ctx ? ctx.currentTime : 0; }
-  function clampV(v, a, b) { return v < a ? a : v > b ? b : v; }
+  // 受击耳鸣脑震荡闷糊效果：瞬间把世界高频压暗再缓慢恢复，彻底摆脱卡通感
+  function duckConcussion(dur, depthHz) {
+    if (!ctx || !masterLP) return;
+    var t = now();
+    if (t - lastConcuss < 0.15) return;
+    lastConcuss = t;
+    var d = dur || 0.95;
+    var lo = depthHz || 520;
+    try {
+      masterLP.frequency.cancelScheduledValues(t);
+      masterLP.frequency.setValueAtTime(Math.min(masterLP.frequency.value || 13800, 13800), t);
+      masterLP.frequency.exponentialRampToValueAtTime(Math.max(180, lo), t + 0.045);
+      masterLP.frequency.exponentialRampToValueAtTime(13800, t + d);
+    } catch (e) {}
+  }
+
+  function setAmbience(kind) {
+    if (!ambGain) return;
+    var v = kind === 'other' ? 0.062 : kind === 'day' ? 0.024 : 0.032;
+    try {
+      ambGain.gain.setTargetAtTime(v, now(), 0.7);
+      if (ambLP) ambLP.frequency.setTargetAtTime(kind === 'other' ? 165 : kind === 'day' ? 380 : 250, now(), 0.7);
+    } catch (e) { ambGain.gain.value = v; }
+  }
+
   function setListener(x, y, yaw) {
     listener.x = x; listener.y = y; listener.yaw = yaw;
     if (!ctx || !ctx.listener) return;
@@ -93,47 +228,45 @@ MR.Audio = (function () {
       }
     } catch (e) {}
   }
-  // 红鬼烛烧着的时候：一层持续的火苗呼噜声（带通噪声，随 60ms 调度忽大忽小）
-  function setCandle(on) {
-    on = !!on;
-    if (on === candleOn && (candleLayer || !on)) { candleOn = on; return; }
-    candleOn = on;
+
+  function playAt(name, pan, vol) {
     if (!ctx) return;
-    if (on && !candleLayer) {
-      try {
-        var src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-        var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 760; f.Q.value = 0.8;
-        var g = ctx.createGain(); g.gain.value = 0.001;
-        src.connect(f); f.connect(g); g.connect(master);
-        if (revIn) { var rs = ctx.createGain(); rs.gain.value = 0.25; g.connect(rs); rs.connect(revIn); }
-        src.start();
-        candleLayer = { src: src, f: f, g: g };
-      } catch (e) { candleLayer = null; }
-    }
-    if (!on && candleLayer) {
-      var L = candleLayer; candleLayer = null;
-      try { L.g.gain.setTargetAtTime(0.0001, now(), 0.08); } catch (e) {}
-      setTimeout(function () { try { L.src.stop(); L.src.disconnect(); L.g.disconnect(); } catch (e) {} }, 600);
-    }
+    try {
+      var g = ctx.createGain(); g.gain.value = Math.max(0, Math.min(1.3, vol == null ? 1 : vol));
+      var target = busIn || master;
+      if (ctx.createStereoPanner) {
+        var sp = ctx.createStereoPanner(); sp.pan.value = clampV(pan || 0, -1, 1);
+        g.connect(sp); sp.connect(target);
+        if (revIn) { var rs2 = ctx.createGain(); rs2.gain.value = 0.48; sp.connect(rs2); rs2.connect(revIn); }
+      } else {
+        g.connect(target);
+      }
+      outNode = g;
+      play(name);
+      outNode = null;
+      setTimeout(function () { try { g.disconnect(); } catch (e) {} }, 3600);
+    } catch (e) { outNode = null; play(name); }
   }
-  // 真 3D 双耳空间定位发声：优先使用 WebAudio PannerNode (HRTF) + 后脑低通遮蔽，耳机可清晰辨别前后左右与远近
+
   function play3D(name, wx, wy, volMul) {
     if (!ctx) return;
     var dx = wx - listener.x, dy = wy - listener.y;
     var d = Math.sqrt(dx * dx + dy * dy) || 1;
     var fwdDot = (dx * Math.cos(listener.yaw) + dy * Math.sin(listener.yaw)) / d;
     var pan = clampV((dx * -Math.sin(listener.yaw) + dy * Math.cos(listener.yaw)) / d * 0.92, -1, 1);
-    var vol = clampV(1.16 / (1 + d / 260), 0.05, 1.22) * (volMul == null ? 1 : volMul);
+    var vol = clampV(1.16 / (1 + d / 260), 0.06, 1.22) * (volMul == null ? 1 : volMul);
     try {
       var g = ctx.createGain(); g.gain.value = vol;
       var chain = g;
-      // 声源在身后时压暗高频（模拟人耳耳廓对背后声音的自然遮蔽，听声辨前后立竿见影）
-      if (fwdDot < -0.1 && ctx.createBiquadFilter) {
-        var rearLp = ctx.createBiquadFilter();
-        rearLp.type = 'lowpass';
-        rearLp.frequency.value = Math.max(750, 2600 + fwdDot * 1600);
-        chain.connect(rearLp);
-        chain = rearLp;
+      // 距离空气吸声 + 背后耳廓遮蔽，让远处声音自然变闷
+      var airHz = clampV(11500 - d * 16, 1600, 11500);
+      if (fwdDot < -0.1) airHz = Math.min(airHz, Math.max(780, 2500 + fwdDot * 1550));
+      if (ctx.createBiquadFilter && airHz < 10500) {
+        var airLp = ctx.createBiquadFilter();
+        airLp.type = 'lowpass';
+        airLp.frequency.value = airHz;
+        chain.connect(airLp);
+        chain = airLp;
       }
       var out = chain;
       if (ctx.createPanner) {
@@ -150,15 +283,46 @@ MR.Audio = (function () {
       } else if (ctx.createStereoPanner) {
         var sp = ctx.createStereoPanner(); sp.pan.value = pan; chain.connect(sp); out = sp;
       }
-      out.connect(master);
-      if (revIn) { var rs = ctx.createGain(); rs.gain.value = clampV(0.32 + d / 700, 0.32, 0.72); out.connect(rs); rs.connect(revIn); }
+      out.connect(busIn || master);
+      if (revIn) { var rs = ctx.createGain(); rs.gain.value = clampV(0.36 + d / 650, 0.36, 0.78); out.connect(rs); rs.connect(revIn); }
       outNode = g;
       play(name);
       outNode = null;
-      setTimeout(function () { try { g.disconnect(); out.disconnect(); } catch (e) {} }, 4200);
+      setTimeout(function () { try { g.disconnect(); out.disconnect(); } catch (e) {} }, 4500);
     } catch (e) { outNode = null; play(name); }
   }
-  // 血量低 / 侵蚀高时的持续层：心跳 + 呼吸（60ms 调度一次）
+
+  // 红鬼烛持续燃烧：真实油蜡火焰呼呼抖动 + 烛芯细微爆裂噼啪
+  function setCandle(on) {
+    on = !!on;
+    if (on === candleOn && (candleLayer || !on)) { candleOn = on; return; }
+    candleOn = on;
+    if (!ctx) return;
+    if (on && !candleLayer) {
+      try {
+        var g = ctx.createGain(); g.gain.value = 0.001; g.connect(busIn || master);
+        if (revIn) { var rs = ctx.createGain(); rs.gain.value = 0.22; g.connect(rs); rs.connect(revIn); }
+        var s1 = ctx.createBufferSource(); s1.buffer = brownBuf; s1.loop = true;
+        var f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 190; f1.Q.value = 0.9;
+        var g1 = ctx.createGain(); g1.gain.value = 0.65;
+        s1.connect(f1); f1.connect(g1); g1.connect(g); s1.start();
+
+        var s2 = ctx.createBufferSource(); s2.buffer = crackleBuf; s2.loop = true;
+        var f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 2800; f2.Q.value = 1.4;
+        var g2 = ctx.createGain(); g2.gain.value = 0.28;
+        s2.connect(f2); f2.connect(g2); g2.connect(g); s2.start();
+
+        candleLayer = { s1: s1, s2: s2, f1: f1, g: g };
+      } catch (e) { candleLayer = null; }
+    }
+    if (!on && candleLayer) {
+      var L = candleLayer; candleLayer = null;
+      try { L.g.gain.setTargetAtTime(0.0001, now(), 0.08); } catch (e) {}
+      setTimeout(function () { try { L.s1.stop(); L.s2.stop(); L.g.disconnect(); } catch (e) {} }, 600);
+    }
+  }
+
+  // 血量低 / 侵蚀高：沉闷胸腔心跳 + 颤抖吸气呼气
   function setVitals(hp01, er01) {
     vitals.hp = clampV(hp01 == null ? 1 : hp01, 0, 1);
     vitals.er = clampV(er01 == null ? 0 : er01, 0, 1);
@@ -166,72 +330,77 @@ MR.Audio = (function () {
     vitalTimer = setInterval(function () {
       if (!ctx || ctx.state !== 'running' || muted) return;
       var t = ctx.currentTime;
-      if (candleOn && candleLayer) { try { candleLayer.f.frequency.setTargetAtTime(680 + Math.random() * 420, t, 0.03); candleLayer.g.gain.setTargetAtTime(0.035 + Math.random() * 0.03, t, 0.05); } catch (e) {} }
+      if (candleOn && candleLayer) {
+        try {
+          candleLayer.f1.frequency.setTargetAtTime(155 + Math.random() * 145, t, 0.04);
+          candleLayer.g.gain.setTargetAtTime(0.032 + Math.random() * 0.026, t, 0.05);
+        } catch (e) {}
+      }
       var stress = Math.max(1 - vitals.hp, vitals.er * 0.82);
       if (stress < 0.28) { vitals.nextHb = 0; vitals.nextBr = 0; return; }
       if (t >= vitals.nextHb) {
-        vitals.nextHb = t + (1.05 - stress * 0.58);
+        vitals.nextHb = t + (1.06 - stress * 0.56);
         try {
-          var g0 = ctx.createGain(); g0.gain.value = 0.22 + stress * 0.45; g0.connect(master);
+          var g0 = ctx.createGain(); g0.gain.value = 0.26 + stress * 0.44; g0.connect(busIn || master);
           outNode = g0; play('heartbeat'); outNode = null;
-          setTimeout(function () { try { g0.disconnect(); } catch (e) {} }, 2400);
+          setTimeout(function () { try { g0.disconnect(); } catch (e) {} }, 2200);
         } catch (e) { outNode = null; }
       }
-      if (vitals.er > 0.42 && t >= vitals.nextBr) {
-        vitals.nextBr = t + 2.1 + Math.random() * 1.5;
+      if (vitals.er > 0.40 && t >= vitals.nextBr) {
+        vitals.nextBr = t + 2.2 + Math.random() * 1.4;
+        // 真实颤抖呼吸：先吸气（高频收窄）后颤声呼气（低频松弛）
         try {
-          var src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-          var bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 560 + Math.random() * 180; bf.Q.value = 0.9;
-          var bg2 = ctx.createGain(); bg2.gain.value = 0;
-          var dur = 1.5;
-          bg2.gain.setValueAtTime(0.0001, t);
-          bg2.gain.linearRampToValueAtTime(0.045 + vitals.er * 0.08, t + dur * 0.42);
-          bg2.gain.linearRampToValueAtTime(0.0001, t + dur);
-          src.connect(bf); bf.connect(bg2); bg2.connect(master);
-          src.start(t); src.stop(t + dur + 0.05);
+          noiseBufAt(pinkBuf, 0.52, 0.03 + vitals.er * 0.048, 'bandpass', 720, 1180, 2.2, t, 0.16, 0.06, 0.12);
+          noiseBufAt(pinkBuf, 0.92, 0.035 + vitals.er * 0.058, 'bandpass', 620, 360, 1.8, t + 0.58, 0.12, 0.18, 0.18);
         } catch (e) {}
       }
     }, 60);
   }
 
+  // 深层暗室空气压迫底噪（用棕噪/粉噪极低通滤波，告别嗡嗡正弦振荡器感）
   function startDrone() {
     droneGain = ctx.createGain();
-    droneGain.gain.value = 0.05;
-    droneGain.connect(master);
+    droneGain.gain.value = 0.048;
+    droneGain.connect(busIn || master);
 
-    var o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = 46;
-    var g1 = ctx.createGain(); g1.gain.value = 0.5; o1.connect(g1); g1.connect(droneGain); o1.start();
+    var br = ctx.createBufferSource(); br.buffer = brownBuf; br.loop = true;
+    droneLP = ctx.createBiquadFilter(); droneLP.type = 'lowpass'; droneLP.frequency.value = 92; droneLP.Q.value = 1.2;
+    var bg = ctx.createGain(); bg.gain.value = 0.85;
+    br.connect(droneLP); droneLP.connect(bg); bg.connect(droneGain); br.start();
 
-    var o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = 69.2;
-    var g2 = ctx.createGain(); g2.gain.value = 0.22; o2.connect(g2); g2.connect(droneGain); o2.start();
+    var lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.055;
+    var lg = ctx.createGain(); lg.gain.value = 26;
+    lfo.connect(lg); lg.connect(droneLP.frequency); lfo.start();
 
-    var lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.07;
-    var lg = ctx.createGain(); lg.gain.value = 0.028;
-    lfo.connect(lg); lg.connect(droneGain.gain); lfo.start();
+    var sub = ctx.createOscillator(); sub.type = 'sine'; sub.frequency.value = 41.2;
+    var sg = ctx.createGain(); sg.gain.value = 0.22;
+    sub.connect(sg); sg.connect(droneGain); sub.start();
 
-    var nz = ctx.createBufferSource(); nz.buffer = noiseBuf; nz.loop = true;
-    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 240;
-    var ng = ctx.createGain(); ng.gain.value = 0.05;
-    nz.connect(lp); lp.connect(ng); ng.connect(droneGain); nz.start();
-
-    // 紧张层
+    // 紧张层：近鬼时的低频压迫震颤（不再是刺耳锯齿蜂鸣，而是胸腔共振低浪 + 暗金属摩擦）
     tensionNode = ctx.createGain(); tensionNode.gain.value = 0;
-    tensionNode.connect(master);
-    var o3 = ctx.createOscillator(); o3.type = 'sawtooth'; o3.frequency.value = 37;
-    var lp3 = ctx.createBiquadFilter(); lp3.type = 'lowpass'; lp3.frequency.value = 160;
-    var g3 = ctx.createGain(); g3.gain.value = 0.35;
-    o3.connect(lp3); lp3.connect(g3); g3.connect(tensionNode); o3.start();
-    var lfo3 = ctx.createOscillator(); lfo3.type = 'sine'; lfo3.frequency.value = 3.1;
-    var lg3 = ctx.createGain(); lg3.gain.value = 0.12;
-    lfo3.connect(lg3); lg3.connect(g3.gain); lfo3.start();
+    tensionNode.connect(busIn || master);
+
+    var tb = ctx.createBufferSource(); tb.buffer = brownBuf; tb.loop = true;
+    var tlp = ctx.createBiquadFilter(); tlp.type = 'bandpass'; tlp.frequency.value = 64; tlp.Q.value = 2.4;
+    var tg = ctx.createGain(); tg.gain.value = 0.9;
+    tb.connect(tlp); tlp.connect(tg); tg.connect(tensionNode); tb.start();
+
+    var tp = ctx.createBufferSource(); tp.buffer = pinkBuf; tp.loop = true;
+    var tbp = ctx.createBiquadFilter(); tbp.type = 'bandpass'; tbp.frequency.value = 340; tbp.Q.value = 6.5;
+    var tpg = ctx.createGain(); tpg.gain.value = 0.24;
+    tp.connect(tbp); tbp.connect(tpg); tpg.connect(tensionNode); tp.start();
+
+    var lfo3 = ctx.createOscillator(); lfo3.type = 'sine'; lfo3.frequency.value = 1.85;
+    var lg3 = ctx.createGain(); lg3.gain.value = 0.22;
+    lfo3.connect(lg3); lg3.connect(tg.gain); lfo3.start();
   }
 
   function setTension(v) {
-    v = Math.max(0, Math.min(1.4, v));
+    v = clampV(v, 0, 1.4);
     if (tensionNode) {
       try {
         tensionNode.gain.cancelScheduledValues(now());
-        tensionNode.gain.linearRampToValueAtTime(0.055 * v, now() + 0.5);
+        tensionNode.gain.linearRampToValueAtTime(0.085 * v, now() + 0.45);
       } catch (e) {}
     }
   }
@@ -241,61 +410,47 @@ MR.Audio = (function () {
     if (master) master.gain.value = muted ? 0 : masterVol;
     return muted;
   }
+
   function setVolume(v) {
-    masterVol = Math.max(0, Math.min(1.5, v == null ? 0.85 : v));
+    masterVol = clampV(v == null ? 0.88 : v, 0, 1.5);
     if (master) { try { master.gain.setTargetAtTime(muted ? 0 : masterVol, now(), 0.05); } catch (e) { master.gain.value = muted ? 0 : masterVol; } }
   }
 
-  function tone(type, f0, f1, dur, peak, when) {
-    if (!ctx) return;
-    var t = (when || now());
-    var o = ctx.createOscillator(); o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
-    var g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(outNode || master);
-    o.start(t); o.stop(t + dur + 0.05);
-  }
-
-  function noise(dur, peak, filtType, freq, q, when, sweepTo) {
-    if (!ctx) return;
-    var t = (when || now());
-    var nz = ctx.createBufferSource(); nz.buffer = noiseBuf; nz.loop = true;
+  // =========================================================================
+  // 核心物理建模音频原语（替代干涩裸振荡器，所有声音带自然材质与空间混响）
+  // =========================================================================
+  function noiseBufAt(buf, dur, peak, fType, f0, f1, q, when, atk, hold, revAmt) {
+    if (!ctx || !buf) return;
+    var t = when == null ? now() : when;
+    var a = Math.min(Math.max(0.001, atk == null ? 0.006 : atk), Math.max(0.001, dur * 0.48));
+    var h = Math.max(0, hold == null ? 0 : hold);
+    if (a + h > dur - 0.008) h = Math.max(0, dur - 0.008 - a);
+    var src = ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
     var f = ctx.createBiquadFilter();
-    f.type = filtType || 'bandpass';
-    f.frequency.setValueAtTime(freq || 600, t);
-    if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
-    f.Q.value = q || 1;
+    f.type = fType || 'bandpass';
+    f.frequency.setValueAtTime(Math.max(20, f0 || 600), t);
+    if (f1 && f1 !== f0) f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    f.Q.value = q == null ? 1 : q;
     var g = ctx.createGain();
+    g.gain.value = 0.0001;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak || 0.2), t + 0.01);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak || 0.1), t + a);
+    if (h > 0.001) {
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (peak || 0.1) * 0.82), t + a + h);
+    }
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    nz.connect(f); f.connect(g); g.connect(outNode || master);
-    nz.start(t); nz.stop(t + dur + 0.05);
+    src.connect(f); f.connect(g); g.connect(dest());
+    if (revAmt) sendRev(g, revAmt);
+    src.start(t, Math.random() * Math.max(0.2, buf.duration - 0.25));
+    src.stop(t + dur + 0.04);
   }
 
-  function creak() {
-    if (!ctx) return;
-    var t = now();
-    for (var i = 0; i < 3; i++) tone('sawtooth', 90 + i * 8, 58 + i * 5, 0.5 + i * 0.1, 0.06, t + i * 0.3);
-    noise(0.8, 0.07, 'bandpass', 380, 2.5, t, 240);
-  }
+  function clockOut() { return dest(); }
 
-  // =========================================================================
-  // 停时 / 回溯钟表音效（全部 WebAudio 现场合成，不使用任何录音或现成旋律）
-  // 声音语言：低频“压耳”冲击 → 黄铜余响 → 擒纵加速；倒计时 tick/tock；
-  // 回溯用下行回卷带 + 由疏到密的倒拨擒纵，最后落锁收束。
-  // 钟表声部全部在创建时接入 clockOut()，因此照常受 playAt 的声像/音量影响。
-  // =========================================================================
-  function clockOut() { return outNode || master; }
-
-  // 带起音/保持/释放的振荡音。f1 为终止频率（可省）；cutoff0/cutoff1 给低通扫频（可省）。
-  function clockTone(type, f0, f1, dur, peak, when, attack, hold, cutoff0, cutoff1, q) {
+  function clockTone(type, f0, f1, dur, peak, when, attack, hold, cutoff0, cutoff1, q, revAmt) {
     if (!ctx) return;
-    var t = when;
+    var t = when == null ? now() : when;
     var a = Math.min(Math.max(0.001, attack == null ? 0.006 : attack), Math.max(0.001, dur * 0.45));
     var h = Math.max(0, hold == null ? 0 : hold);
     if (a + h > dur - 0.012) h = Math.max(0, dur - 0.012 - a);
@@ -304,7 +459,7 @@ MR.Audio = (function () {
     o.frequency.setValueAtTime(Math.max(1, f0), t);
     if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
     var g = ctx.createGain();
-    g.gain.value = 0.0001;   // 先压到静音，避免起音节拍与自动化首事件错位时的起始爆音
+    g.gain.value = 0.0001;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a);
     if (h > 0.001) {
@@ -323,40 +478,238 @@ MR.Audio = (function () {
     } else {
       o.connect(g);
     }
-    g.connect(clockOut());
+    g.connect(dest());
+    if (revAmt) sendRev(g, revAmt);
     o.start(t); o.stop(t + dur + 0.05);
   }
 
-  // 带起音/保持的滤波噪声：气声“嗒”、低频“咚”和下行回卷气流都用它。
-  function clockNoise(dur, peak, type, f0, f1, q, when, attack, hold) {
-    if (!ctx) return;
-    var t = when;
-    var a = Math.min(Math.max(0.001, attack == null ? 0.004 : attack), Math.max(0.001, dur * 0.45));
-    var h = Math.max(0, hold == null ? 0 : hold);
-    if (a + h > dur - 0.012) h = Math.max(0, dur - 0.012 - a);
-    var nz = ctx.createBufferSource();
-    nz.buffer = noiseBuf; nz.loop = true;
-    var f = ctx.createBiquadFilter();
-    f.type = type || 'bandpass';
-    f.frequency.setValueAtTime(Math.max(20, f0 || 900), t);
-    if (f1 && f1 !== f0) f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    f.Q.value = q == null ? 1 : q;
-    var g = ctx.createGain();
-    g.gain.value = 0.0001;   // 高通过滤器首样本会直通，初始增益先压到静音才能避免起始“啪”声
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak || 0.1), t + a);
-    if (h > 0.001) {
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (peak || 0.1) * 0.82), t + a + h);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    } else {
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    }
-    nz.connect(f); f.connect(g); g.connect(clockOut());
-    nz.start(t, Math.random() * 1.7);
-    nz.stop(t + dur + 0.04);
+  function clockNoise(dur, peak, type, f0, f1, q, when, attack, hold, revAmt) {
+    noiseBufAt(noiseBuf, dur, peak, type, f0, f1, q, when, attack, hold, revAmt);
   }
 
-  // 时停瞬间短时压低底噪与背景乐，制造 JOJO 停时「重低音砸落 → 万物陷入真空死寂」的听觉反差
+  // 物理模态共振器：金属、铁链、铜锣、铜钱、陶瓷、玻璃、棺材钉、黄金盒的真实共鸣
+  function modalHit(when, freqs, amps, decays, jitterAmt, revAmt, strikeNoiseHz, strikePeak) {
+    if (!ctx) return;
+    var t = when == null ? now() : when;
+    var j = jitterAmt == null ? 0.015 : jitterAmt;
+    if (strikePeak) {
+      noiseBufAt(crackleBuf, 0.024, strikePeak, 'bandpass', strikeNoiseHz || 2800, (strikeNoiseHz || 2800) * 0.65, 1.4, t, 0.001, 0, revAmt || 0.25);
+    }
+    for (var i = 0; i < freqs.length; i++) {
+      var f = jit(freqs[i], j);
+      clockTone('sine', f, f * 0.996, decays[i], amps[i], t + i * 0.0008, 0.0015, 0, 0, 0, 0.7, revAmt);
+    }
+  }
+
+  // 真实粘滑摩擦（Stick-Slip）：木门合页吱呀、老梁承重、麻绳拉紧、假人关节
+  // 用不规则微小冲击脉冲激发木/铁共振腔，彻底消灭卡通锯齿波滑音
+  function stickSlipCreak(when, dur, rate0, rate1, bodyHz, peak, revAmt) {
+    if (!ctx) return;
+    var t = when == null ? now() : when;
+    var bus = ctx.createGain(); bus.gain.value = 1;
+    // 三个木腔/锈铁共振峰
+    var f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = bodyHz || 380; f1.Q.value = 6.5;
+    var f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = (bodyHz || 380) * 2.42; f2.Q.value = 8.0;
+    var f3 = ctx.createBiquadFilter(); f3.type = 'bandpass'; f3.frequency.value = (bodyHz || 380) * 4.85; f3.Q.value = 9.5;
+    var g1 = ctx.createGain(); g1.gain.value = 0.72;
+    var g2 = ctx.createGain(); g2.gain.value = 0.45;
+    var g3 = ctx.createGain(); g3.gain.value = 0.22;
+    var out = ctx.createGain(); out.gain.value = peak || 0.22;
+    bus.connect(f1); f1.connect(g1); g1.connect(out);
+    bus.connect(f2); f2.connect(g2); g2.connect(out);
+    bus.connect(f3); f3.connect(g3); g3.connect(out);
+    out.connect(dest());
+    sendRev(out, revAmt == null ? 0.42 : revAmt);
+
+    // 随时间变化的不均匀粘滑颗粒脉冲
+    var cur = 0, stepN = 0;
+    while (cur < dur && stepN < 90) {
+      var u = cur / dur;
+      var rate = rate0 + (rate1 - rate0) * u + Math.sin(u * 13.7) * 4.5;
+      rate = Math.max(9, Math.min(75, rate));
+      var env = Math.sin(Math.PI * Math.pow(u, 0.85)) * (0.65 + 0.35 * Math.random());
+      var src = ctx.createBufferSource(); src.buffer = crackleBuf;
+      var pg = ctx.createGain();
+      pg.gain.setValueAtTime(0.0001, t + cur);
+      pg.gain.exponentialRampToValueAtTime(Math.max(0.001, env * 0.9), t + cur + 0.002);
+      pg.gain.exponentialRampToValueAtTime(0.0001, t + cur + 0.016);
+      src.connect(pg); pg.connect(bus);
+      src.start(t + cur, Math.random() * 2.2);
+      src.stop(t + cur + 0.022);
+      cur += (1 / rate) * (0.78 + Math.random() * 0.46);
+      stepN++;
+    }
+    setTimeout(function () { try { bus.disconnect(); out.disconnect(); } catch (e) {} }, (dur + 0.9) * 1000);
+  }
+
+  // 真实水滴声（Minnaert 气泡声学：频率必须向上急挑，绝不向下滑！）
+  function realWaterDrop(when, pitch, vol, revAmt) {
+    if (!ctx) return;
+    var t = when == null ? now() : when;
+    var p = jit(pitch || 980, 0.08);
+    var v = vol == null ? 0.14 : vol;
+    // 瞬间水面微小溅击
+    noiseBufAt(pinkBuf, 0.014, v * 0.45, 'bandpass', p * 2.2, p * 3.1, 2.2, t, 0.001, 0, revAmt || 0.55);
+    // Minnaert 上挑气泡声
+    clockTone('sine', p, p * 2.48, 0.036, v, t + 0.002, 0.002, 0, 0, 0, 0.7, revAmt == null ? 0.65 : revAmt);
+    clockTone('sine', p * 1.42, p * 2.95, 0.024, v * 0.28, t + 0.003, 0.002, 0, 0, 0, 0.7, revAmt == null ? 0.55 : revAmt);
+  }
+
+  // 物理肉体/骨裂/重物撞击发生器（彻底替代卡通下坠锯齿波）
+  function visceralImpact(when, weight, wet, bone, revAmt) {
+    if (!ctx) return;
+    var t = when == null ? now() : when;
+    var w = weight == null ? 1.0 : weight;
+    var r = revAmt == null ? 0.38 : revAmt;
+    // 1. 极短胸腔超低频实心冲击（<95ms，扎实不拖尾成“咚嗡”卡通音）
+    clockTone('sine', jit(76, 0.06), 27, 0.14, 0.48 * w, t, 0.002, 0.012, 0, 0, 0.7, r * 0.4);
+    noiseBufAt(brownBuf, 0.22, 0.46 * w, 'lowpass', 240, 58, 0.85, t, 0.002, 0.018, r);
+    // 2. 衣物/皮肉中低频闷拍
+    noiseBufAt(pinkBuf, 0.11, 0.34 * w, 'bandpass', 420, 160, 1.1, t, 0.002, 0.008, r);
+    // 3. 湿冷撕裂层
+    if (wet) {
+      noiseBufAt(crackleBuf, 0.22, 0.26 * wet, 'bandpass', 1450, 420, 1.8, t + 0.012, 0.004, 0.025, r);
+      noiseBufAt(pinkBuf, 0.26, 0.19 * wet, 'bandpass', 780, 290, 2.4, t + 0.018, 0.006, 0.02, r);
+    }
+    // 4. 错落干脆的骨节/颈椎错位脆裂
+    if (bone) {
+      var bn = [0.004, 0.024, 0.052];
+      for (var i = 0; i < bn.length; i++) {
+        noiseBufAt(crackleBuf, 0.026, (0.32 - i * 0.06) * bone, 'bandpass', jit(2350 - i * 320, 0.12), 1100, 2.4, t + bn[i], 0.001, 0, r * 0.9);
+        noiseBufAt(pinkBuf, 0.018, (0.20 - i * 0.04) * bone, 'highpass', 2600, 1400, 0.9, t + bn[i], 0.001, 0, r * 0.8);
+      }
+    }
+  }
+
+  // 三共振峰人声/阴灵声道建模（真实气声 + 声带颤动 + 三个声道共振峰 + 走廊回声）
+  // 彻底取代“锯齿波滑音像特雷门琴/卡通幽灵”的旧 fxCry
+  function vocalFormant(when, dur, f0, fMid, fEnd, peak, breathiness, vowel, vibRate, vibDepth, revAmt) {
+    if (!ctx) return;
+    var t = when == null ? now() : when;
+    var br = breathiness == null ? 0.58 : breathiness;
+    // 元音共振峰组（a / u / ee / gasp）
+    var formants = vowel === 'u' ? [340, 740, 2250]
+      : vowel === 'ee' ? [310, 2150, 2850]
+      : vowel === 'gasp' ? [560, 1380, 2520]
+      : [680, 1180, 2620]; // 哀号 'a/o'
+
+    var srcBus = ctx.createGain(); srcBus.gain.value = 1;
+
+    // 声带脉冲源：低通滤波后的软削波锯齿波（比裸锯齿温暖得多，像真声带）
+    var osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(Math.max(45, f0), t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(45, fMid), t + dur * 0.42);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(45, fEnd), t + dur);
+    if (vibDepth) {
+      var lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = vibRate || 5.2;
+      var lg = ctx.createGain(); lg.gain.value = vibDepth;
+      lfo.connect(lg); lg.connect(osc.frequency);
+      lfo.start(t); lfo.stop(t + dur + 0.05);
+    }
+    var glotLP = ctx.createBiquadFilter(); glotLP.type = 'lowpass'; glotLP.frequency.value = 1450; glotLP.Q.value = 0.7;
+    var glotG = ctx.createGain(); glotG.gain.value = 1 - br * 0.55;
+    osc.connect(glotLP); glotLP.connect(glotG); glotG.connect(srcBus);
+
+    // 真实气声摩擦源（粉噪，让声音有“漏风、沙哑、干枯喉咙”的恐怖实感）
+    var nz = ctx.createBufferSource(); nz.buffer = pinkBuf; nz.loop = true;
+    var nzG = ctx.createGain(); nzG.gain.value = br * 1.45;
+    nz.connect(nzG); nzG.connect(srcBus);
+
+    // 并联三共振峰滤波腔体
+    var env = ctx.createGain(); env.gain.value = 0.0001;
+    var fGains = [0.95, 0.58, 0.24], fQs = [5.2, 6.8, 8.5];
+    for (var i = 0; i < 3; i++) {
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(formants[i], t);
+      bp.frequency.linearRampToValueAtTime(formants[i] * (i === 0 ? 0.88 : 1.08), t + dur);
+      bp.Q.value = fQs[i];
+      var fg = ctx.createGain(); fg.gain.value = fGains[i];
+      srcBus.connect(bp); bp.connect(fg); fg.connect(env);
+    }
+
+    var atk = Math.min(dur * 0.35, 0.075);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + atk);
+    env.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * 0.65), t + dur * 0.62);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    env.connect(dest());
+    sendRev(env, revAmt == null ? 0.68 : revAmt);
+
+    osc.start(t); osc.stop(t + dur + 0.05);
+    nz.start(t, Math.random() * 2.2); nz.stop(t + dur + 0.05);
+    setTimeout(function () { try { srcBus.disconnect(); env.disconnect(); } catch (e) {} }, (dur + 0.4) * 1000);
+  }
+
+  // 贴耳沙哑低语音节（鬼叫名用：纯气声共振峰 + 极弱沙哑浊音，恐怖贴耳）
+  function fxMurmurSyllable(t, dur, amp, f0, formant) {
+    noiseBufAt(pinkBuf, dur * 0.92, amp * 0.82, 'bandpass', (formant || 1650) * 1.15, (formant || 1650) * 0.68, 3.8, t, Math.min(0.028, dur * 0.32), dur * 0.16, 0.45);
+    noiseBufAt(noiseBuf, dur * 0.38, amp * 0.35, 'bandpass', 4600, 3100, 3.2, t, 0.008, 0.02, 0.35); // 齿音 s/sh
+    vocalFormant(t + 0.008, dur * 0.88, f0 * 1.05, f0 * 0.96, f0 * 0.84, amp * 0.42, 0.82, 'gasp', 4.5, 4, 0.42);
+  }
+
+  // 真实木门敲击/猛撞（空心木门板低腔 + 指节硬拍 + 门框震颤 + 走廊回声）
+  function fxDoorKnock(t, s, pitch) {
+    var p = jit(pitch || 1, 0.04);
+    var v = s || 1;
+    // 指节/手掌瞬间硬拍
+    noiseBufAt(crackleBuf, 0.022, 0.24 * v, 'bandpass', 1850 * p, 920 * p, 1.5, t, 0.001, 0, 0.55);
+    // 空心木门板共振峰（两个木板模态 + 门框低闷）
+    noiseBufAt(pinkBuf, 0.095, 0.34 * v, 'bandpass', 360 * p, 195 * p, 2.6, t, 0.0015, 0.004, 0.6);
+    noiseBufAt(brownBuf, 0.18, 0.38 * v, 'lowpass', 210 * p, 78 * p, 1.1, t, 0.002, 0.006, 0.55);
+    modalHit(t, [118 * p, 238 * p, 412 * p], [0.18 * v, 0.09 * v, 0.045 * v], [0.14, 0.085, 0.05], 0.02, 0.55);
+  }
+
+  // 真实干咳/湿咳（噪声主导的喉部气流爆破 + 胸腔共鸣，绝不出现电子音）
+  function fxCough(t, s, pitch) {
+    var p = jit(pitch || 1, 0.06), v = s || 1;
+    noiseBufAt(pinkBuf, 0.085, 0.32 * v, 'bandpass', 820 * p, 390 * p, 1.8, t, 0.003, 0.008, 0.5);
+    noiseBufAt(crackleBuf, 0.068, 0.24 * v, 'bandpass', 1950 * p, 980 * p, 2.2, t + 0.003, 0.002, 0.006, 0.45);
+    noiseBufAt(brownBuf, 0.13, 0.24 * v, 'lowpass', 340 * p, 110 * p, 0.9, t + 0.005, 0.004, 0, 0.45);
+    vocalFormant(t + 0.004, 0.088, 175 * p, 138 * p, 92 * p, 0.15 * v, 0.85, 'gasp', 18, 14, 0.45);
+    // 尾音喉部抽气咔一声
+    noiseBufAt(pinkBuf, 0.07, 0.14 * v, 'bandpass', 1280 * p, 640 * p, 2.6, t + 0.068, 0.004, 0, 0.4);
+  }
+
+  // 真实生锈铁链环碰撞（多阶非谐金属模态 + 锈铁刮擦颗粒）
+  function fxChainTick(when, v, pitch) {
+    var p = jit(pitch || 1, 0.05), s = v || 1;
+    noiseBufAt(crackleBuf, 0.032, 0.18 * s, 'bandpass', 3600 * p, 2100 * p, 2.2, when, 0.001, 0, 0.55);
+    modalHit(when, [940 * p, 1485 * p, 2210 * p, 3190 * p, 4520 * p, 6180 * p],
+      [0.065 * s, 0.058 * s, 0.046 * s, 0.034 * s, 0.022 * s, 0.014 * s],
+      [0.24, 0.19, 0.14, 0.10, 0.07, 0.045], 0.025, 0.55);
+  }
+
+  // 真实玻璃裂纹与爆碎
+  function fxGlassCrack(t, v) {
+    var s = v || 1;
+    noiseBufAt(crackleBuf, 0.018, 0.18 * s, 'highpass', 4800, 3200, 1.0, t, 0.001, 0, 0.5);
+    modalHit(t, [4920, 6480, 8140], [0.042 * s, 0.032 * s, 0.022 * s], [0.065, 0.048, 0.032], 0.04, 0.5);
+  }
+
+  function fxGlassBurst(t, s) {
+    var v = s || 1;
+    noiseBufAt(crackleBuf, 0.12, 0.38 * v, 'highpass', 3600, 1600, 0.9, t, 0.001, 0.012, 0.65);
+    noiseBufAt(pinkBuf, 0.28, 0.24 * v, 'bandpass', 4400, 1400, 1.2, t + 0.006, 0.002, 0.02, 0.65);
+    // 镜框爆裂低闷底
+    noiseBufAt(brownBuf, 0.16, 0.22 * v, 'lowpass', 260, 85, 0.9, t, 0.002, 0, 0.45);
+    // 错落飞溅落地碎玻璃
+    var fs = [2840, 3690, 4480, 5310, 6240, 7380, 8620, 9850];
+    for (var i = 0; i < fs.length; i++) {
+      var dt = i * 0.007 + Math.random() * 0.008;
+      modalHit(t + dt, [fs[i], fs[i] * 1.37], [0.038 * v, 0.022 * v], [0.16 + Math.random() * 0.18, 0.11], 0.05, 0.6);
+    }
+    // 落地散落玻璃渣回响
+    for (var k = 0; k < 7; k++) {
+      var lt = t + 0.08 + k * 0.042 + Math.random() * 0.02;
+      fxGlassCrack(lt, 0.35 * v * (1 - k * 0.09));
+    }
+  }
+
+  // =========================================================================
+  // 停时 / 回溯钟表音效（保留玩家喜爱的 JOJO 巨钟风，经走廊混响与压限后更厚重震撼）
+  // =========================================================================
   function duckForStop(durSec) {
     if (!ctx) return;
     var t = now(), d = durSec || 1.2;
@@ -364,86 +717,72 @@ MR.Audio = (function () {
       if (droneGain) {
         droneGain.gain.cancelScheduledValues(t);
         droneGain.gain.setValueAtTime(droneGain.gain.value, t);
-        droneGain.gain.linearRampToValueAtTime(0.004, t + 0.14);
-        droneGain.gain.linearRampToValueAtTime(0.05, t + d);
+        droneGain.gain.linearRampToValueAtTime(0.003, t + 0.14);
+        droneGain.gain.linearRampToValueAtTime(0.048, t + d);
       }
       if (ambGain) {
         ambGain.gain.cancelScheduledValues(t);
         ambGain.gain.setValueAtTime(ambGain.gain.value, t);
         ambGain.gain.linearRampToValueAtTime(0.002, t + 0.12);
-        ambGain.gain.linearRampToValueAtTime(0.025, t + d);
+        ambGain.gain.linearRampToValueAtTime(0.028, t + d);
       }
     } catch (e) {}
   }
 
-  // 带大厅混响送出的钟表输出（让每一声座钟秒针在静止空间里带出冰冷空旷回声）
   function sendClockReverb(node, amt) {
     if (!revIn || !ctx) return;
     try {
-      var rg = ctx.createGain(); rg.gain.value = amt == null ? 0.52 : amt;
+      var rg = ctx.createGain(); rg.gain.value = amt == null ? 0.56 : amt;
       node.connect(rg); rg.connect(revIn);
     } catch (e) {}
   }
 
-  // 一记完整巨钟/座钟报时（JOJO 风格：清脆金属擒纵 + 沉重座钟木腔共鸣 + 空旷大厅回声）
   function clockStrike(when, o) {
-    var p = o.pitch, lo = o.low, v = o.vol * 1.24;
+    var p = o.pitch, lo = o.low, v = o.vol * 1.22;
     var ring = o.ring == null ? 0.095 : o.ring;
     var body = o.body == null ? 0.22 : o.body;
-    var snap = (o.snap == null ? v * 0.92 : o.snap * 1.18);
-    var thump = (o.thump == null ? v * 0.88 : o.thump * 1.22);
+    var snap = (o.snap == null ? v * 0.92 : o.snap * 1.15);
+    var thump = (o.thump == null ? v * 0.88 : o.thump * 1.2);
     var echoAt = o.echoAt == null ? 0.032 : o.echoAt;
-    // 路由一个局部总线，顺带送一份给大厅混响
     var bus = ctx.createGain(); bus.gain.value = 1; bus.connect(clockOut());
-    sendClockReverb(bus, o.rev == null ? 0.58 : o.rev);
+    sendClockReverb(bus, o.rev == null ? 0.6 : o.rev);
     var prevOut = outNode; outNode = bus;
-    // 极短高频金属咔哒：座钟棘轮落齿瞬间
-    clockNoise(0.022, snap, 'bandpass', p * 2.1, p * 1.7, 1.4, when, 0.001);
-    clockNoise(0.055, snap * 0.45, 'highpass', 3300, 2500, 0.85, when + 0.0005, 0.001);
-    // 黄铜钟锤 + 非谐金属泛音
+    noiseBufAt(crackleBuf, 0.022, snap, 'bandpass', p * 2.1, p * 1.7, 1.4, when, 0.001);
+    clockNoise(0.052, snap * 0.42, 'highpass', 3300, 2500, 0.85, when + 0.0005, 0.001);
     clockTone('triangle', p, p * 0.72, ring, v, when, 0.0015);
     clockTone('sine', p * 1.50, p * 1.44, ring * 1.65, v * 0.36, when + 0.0008, 0.0015);
     clockTone('sine', p * 2.38, p * 2.28, ring * 1.15, v * 0.18, when, 0.0012);
-    // 巨型老式座钟低频箱体轰鸣（压迫感核心）
     clockTone('sine', lo, lo * 0.58, body, thump, when + 0.002, 0.0022);
     clockTone('sine', lo * 0.52, lo * 0.38, body * 1.35, thump * 0.55, when + 0.003, 0.004);
-    clockNoise(body * 0.65, thump * 0.5, 'lowpass', lo * 4.2, lo * 1.8, 0.9, when + 0.001, 0.002);
-    // 擒纵回弹轻第二拍
+    noiseBufAt(brownBuf, body * 0.65, thump * 0.55, 'lowpass', lo * 4.2, lo * 1.8, 0.9, when + 0.001, 0.002);
     if (o.echo !== false) {
-      clockNoise(0.014, snap * 0.36, 'bandpass', p * 1.56, p * 1.38, 1.7, when + echoAt, 0.0012);
+      noiseBufAt(crackleBuf, 0.014, snap * 0.36, 'bandpass', p * 1.56, p * 1.38, 1.7, when + echoAt, 0.0012);
       clockTone('triangle', p * 0.8, p * 0.68, ring * 0.65, v * 0.30, when + echoAt, 0.0015);
     }
     outNode = prevOut;
     setTimeout(function () { try { bus.disconnect(); } catch (e) {} }, 2200);
   }
 
-  // 进入六层静止鬼域（JOJO「时间暂停」风格：锯齿共振重低音坠落 + 扭曲频潜 + 钟楼巨鸣 + 真空死寂）
   function clockStart(t) {
     duckForStop(1.8);
     var bus = ctx.createGain(); bus.gain.value = 1; bus.connect(clockOut());
-    sendClockReverb(bus, 0.68);
+    sendClockReverb(bus, 0.72);
     var prevOut = outNode; outNode = bus;
-    // 1) 标志性 JOJO 时停重低音坠落（共振低通扫频 + 双层 sub-bass 压耳重力波）
-    clockTone('sawtooth', 165, 29, 0.92, 0.34, t, 0.004, 0.06, 2600, 62, 5.2);
-    clockTone('square', 92, 24, 0.86, 0.22, t + 0.004, 0.006, 0.05, 1100, 48, 3.8);
-    clockTone('sine', 112, 26, 1.05, 0.56, t, 0.004, 0.08);
+    clockTone('sawtooth', 165, 29, 0.92, 0.32, t, 0.004, 0.06, 2200, 62, 4.8);
+    clockTone('square', 92, 24, 0.86, 0.18, t + 0.004, 0.006, 0.05, 980, 48, 3.6);
+    clockTone('sine', 112, 26, 1.05, 0.54, t, 0.004, 0.08);
     clockTone('sine', 64, 22, 1.12, 0.28, t + 0.01, 0.01, 0.08);
-    clockNoise(0.45, 0.28, 'bandpass', 1800, 85, 2.2, t + 0.002, 0.004);
-    clockNoise(0.07, 0.24, 'highpass', 2800, 1200, 0.8, t, 0.001);
-    // 2) 巨型古董座钟锁死金属巨鸣（非谐铜钟泛音簇）
+    noiseBufAt(pinkBuf, 0.45, 0.28, 'bandpass', 1800, 85, 2.0, t + 0.002, 0.004);
     var mtl = [152, 236, 388, 542, 796, 1188, 1690, 2420];
-    var mamp = [0.13, 0.10, 0.082, 0.064, 0.05, 0.038, 0.026, 0.016];
+    var mamp = [0.12, 0.095, 0.078, 0.06, 0.048, 0.036, 0.024, 0.014];
     var mdur = [1.32, 1.18, 1.02, 0.88, 0.72, 0.58, 0.44, 0.32];
     for (var i = 0; i < mtl.length; i++) {
       clockTone(i < 3 ? 'triangle' : 'sine', mtl[i], mtl[i] * 0.94, mdur[i], mamp[i], t + 0.014 + i * 0.005, 0.006);
     }
-    // 3) 急速收束的钟表擒纵锁止（像秒针戛然而止）
     var at = t + 0.10, n = 10;
     for (var k = 0; k < n; k++) {
-      var u = k / (n - 1);
-      var v = 0.11 + 0.10 * u;
-      var p = (k % 2 ? 1260 : 1520) - 240 * u;
-      clockNoise(0.014, v * 1.1, 'bandpass', p * 2.0, p * 1.6, 1.6, at, 0.001);
+      var u = k / (n - 1), v = 0.11 + 0.10 * u, p = (k % 2 ? 1260 : 1520) - 240 * u;
+      noiseBufAt(crackleBuf, 0.014, v * 1.1, 'bandpass', p * 2.0, p * 1.6, 1.6, at, 0.001);
       clockTone('triangle', p, p * 0.68, 0.045, v, at, 0.0014);
       at += 0.055 * (1 - 0.55 * u);
     }
@@ -451,788 +790,411 @@ MR.Audio = (function () {
     setTimeout(function () { try { bus.disconnect(); } catch (e) {} }, 2800);
   }
 
-  // 最后两秒：急促三连沉重座钟警鸣 + 心口低频搏动 + 紧绷金属高频弦颤
   function clockTickFinal(t) {
     clockStrike(t, { pitch: 2120, low: 146, vol: 0.34, snap: 0.35, thump: 0.28, body: 0.18, ring: 0.09, echoAt: 0.024, rev: 0.65 });
     clockTone('sine', 88, 38, 0.36, 0.34, t, 0.004, 0.025);
-    clockTone('sawtooth', 190, 275, 0.28, 0.06, t + 0.005, 0.03, 0.04, 1500, 680, 1.4);
     var ft = t + 0.12;
-    clockNoise(0.016, 0.18, 'bandpass', 4400, 3600, 1.4, ft, 0.0012);
+    noiseBufAt(crackleBuf, 0.016, 0.18, 'bandpass', 4400, 3600, 1.4, ft, 0.0012);
     clockTone('triangle', 2320, 1740, 0.055, 0.19, ft, 0.0016);
-    clockTone('sine', 168, 110, 0.08, 0.10, ft + 0.002, 0.002);
     ft = t + 0.22;
-    clockNoise(0.014, 0.13, 'bandpass', 5100, 4200, 1.6, ft, 0.0012);
+    noiseBufAt(crackleBuf, 0.014, 0.13, 'bandpass', 5100, 4200, 1.6, ft, 0.0012);
     clockTone('triangle', 2540, 1980, 0.05, 0.13, ft, 0.0016);
-    clockTone('sine', 188, 128, 0.07, 0.07, ft + 0.002, 0.002);
-    clockTone('sine', 3180, 3040, 0.36, 0.036, t + 0.01, 0.02, 0.08);
   }
 
-  // 时间恢复：松闸“嗒” + 柔和黄铜余韵 + 越来越慢的擒纵回落 + 合盖“笃”。
   function clockEnd(t) {
-    clockNoise(0.026, 0.19, 'bandpass', 2500, 1700, 1.3, t, 0.0015);
-    clockTone('triangle', 900, 620, 0.09, 0.21, t, 0.0018);
-    clockTone('sine', 300, 210, 0.14, 0.11, t + 0.002, 0.003);
-    clockTone('sine', 154, 84, 0.52, 0.22, t + 0.012, 0.01, 0.05);
-    clockNoise(0.56, 0.085, 'lowpass', 760, 150, 0.85, t + 0.035, 0.06, 0.12);
-    // 柔和铜钟：G/D 空五度泛音，只作一记余韵，不成旋律。
-    var bell = [392, 587.33, 803, 1174.66, 1568, 2349.32];
-    var bamp = [0.1, 0.07, 0.048, 0.034, 0.022, 0.012];
-    var bdur = [0.95, 0.9, 0.78, 0.62, 0.46, 0.32];
-    for (var i = 0; i < bell.length; i++) {
-      clockTone('sine', bell[i], bell[i] * 0.992, bdur[i], bamp[i], t + 0.018 + i * 0.004, 0.008);
-    }
-    clockTone('sine', 590.5, 586.8, 0.86, 0.028, t + 0.04, 0.02);
-    // 擒纵减速：7 记，从 0.044s 间隔渐疏到 0.099s，音高与响度同步落低。
+    noiseBufAt(crackleBuf, 0.026, 0.19, 'bandpass', 2500, 1700, 1.3, t, 0.0015, 0, 0.55);
+    clockTone('triangle', 900, 620, 0.09, 0.18, t, 0.0018, 0, 0, 0, 0.8, 0.55);
+    clockTone('sine', 154, 84, 0.52, 0.22, t + 0.012, 0.01, 0.05, 0, 0, 0.8, 0.55);
+    noiseBufAt(pinkBuf, 0.56, 0.09, 'lowpass', 760, 150, 0.85, t + 0.035, 0.06, 0.12, 0.5);
+    modalHit(t + 0.018, [392, 587.33, 803, 1174.66, 1568], [0.09, 0.065, 0.044, 0.03, 0.018], [0.95, 0.88, 0.74, 0.58, 0.42], 0.004, 0.65);
     var at = t + 0.065;
     for (var k = 0; k < 7; k++) {
-      var u = k / 6;
-      var p = 1380 - 560 * u;
-      var lo = 150 - 48 * u;
-      var v = 0.145 - 0.065 * u;
-      clockNoise(0.015, v * 1.02, 'bandpass', p * 2.0, p * 1.72, 1.5, at, 0.0012);
-      clockTone('triangle', p, p * 0.68, 0.058, v, at, 0.0016);
+      var u = k / 6, p = 1380 - 560 * u, lo = 150 - 48 * u, v = 0.145 - 0.065 * u;
+      noiseBufAt(crackleBuf, 0.015, v * 1.02, 'bandpass', p * 2.0, p * 1.72, 1.5, at, 0.0012, 0, 0.45);
+      clockTone('triangle', p, p * 0.68, 0.058, v, at, 0.0016, 0, 0, 0, 0.8, 0.45);
       clockTone('sine', lo, lo * 0.64, 0.085, v * 0.82, at + 0.002, 0.002);
       at += 0.044 + 0.055 * u;
     }
-    // 合盖：一记低而轻的“笃”，把空间合上。
     var ct = t + 0.645;
-    clockNoise(0.03, 0.14, 'bandpass', 1800, 1050, 1.4, ct, 0.0015);
-    clockTone('triangle', 640, 430, 0.13, 0.15, ct, 0.002);
-    clockTone('sine', 150, 74, 0.34, 0.21, ct + 0.004, 0.004, 0.02);
-    clockNoise(0.13, 0.085, 'lowpass', 480, 210, 0.9, ct + 0.003, 0.004);
-    clockTone('sine', 396, 388, 0.42, 0.055, ct + 0.008, 0.012);
+    noiseBufAt(crackleBuf, 0.03, 0.14, 'bandpass', 1800, 1050, 1.4, ct, 0.0015, 0, 0.5);
+    clockTone('sine', 150, 74, 0.34, 0.21, ct + 0.004, 0.004, 0.02, 0, 0, 0.8, 0.5);
   }
 
-  // 七层回溯自身（JOJO 倒转时钟风格：倒放磁带抽吸上升 + 30 记狂转倒拨座钟齿轮 + 重锤落锁）
   function clockRewindSelf(t) {
     duckForStop(1.5);
     var bus = ctx.createGain(); bus.gain.value = 1; bus.connect(clockOut());
-    sendClockReverb(bus, 0.65);
+    sendClockReverb(bus, 0.68);
     var prevOut = outNode; outNode = bus;
     var dur = 1.18;
-    // 倒放磁带抽吸感（由弱急剧爬升至顶峰后瞬间截断）
-    clockTone('sawtooth', 72, 680, dur, 0.22, t + 0.01, dur * 0.82, 0.04, 240, 2600, 3.2);
-    clockTone('triangle', 54, 320, dur, 0.24, t + 0.01, dur * 0.80, 0.04);
-    clockNoise(dur, 0.22, 'bandpass', 220, 3400, 2.0, t + 0.02, dur * 0.84, 0.04);
-    // 30 记加速倒拨钟表齿轮（叮嗒频率越转越密）
+    clockTone('sawtooth', 72, 680, dur, 0.20, t + 0.01, dur * 0.82, 0.04, 240, 2400, 3.0);
+    clockTone('triangle', 54, 320, dur, 0.22, t + 0.01, dur * 0.80, 0.04);
+    noiseBufAt(pinkBuf, dur, 0.24, 'bandpass', 220, 3400, 2.0, t + 0.02, dur * 0.84, 0.04);
     var at = t + 0.03, n = 30;
     for (var i = 0; i < n; i++) {
-      var u = i / (n - 1);
-      var p = (840 + 1380 * u) * (i % 2 ? 0.78 : 1);
-      var lo = 96 + 98 * u;
-      var v = 0.095 + 0.16 * u;
-      clockNoise(0.014, v * 1.15, 'bandpass', p * 2.0, p * 1.7, 1.5, at, 0.001);
+      var u = i / (n - 1), p = (840 + 1380 * u) * (i % 2 ? 0.78 : 1), lo = 96 + 98 * u, v = 0.095 + 0.16 * u;
+      noiseBufAt(crackleBuf, 0.014, v * 1.15, 'bandpass', p * 2.0, p * 1.7, 1.5, at, 0.001);
       clockTone('triangle', p, p * 0.68, 0.048, v, at, 0.0014);
       clockTone('sine', lo, lo * 0.65, 0.07, v * 0.85, at + 0.002, 0.002);
       at += 0.062 * (1 - 0.68 * u);
     }
-    // 瞬间真空截断 → 重铜钟落锁一击
     var lt = t + 1.22;
-    clockNoise(0.03, 0.24, 'bandpass', 1800, 800, 1.2, lt, 0.0012);
-    clockTone('triangle', 840, 320, 0.18, 0.24, lt, 0.0015);
+    noiseBufAt(crackleBuf, 0.03, 0.24, 'bandpass', 1800, 800, 1.2, lt, 0.0012);
+    clockTone('triangle', 840, 320, 0.18, 0.22, lt, 0.0015);
     clockTone('sine', 130, 36, 0.48, 0.42, lt + 0.003, 0.004, 0.03);
     outNode = prevOut;
     setTimeout(function () { try { bus.disconnect(); } catch (e) {} }, 2600);
   }
 
-  // 八层大范围重启（约 2 秒：巨型钟楼重力坍缩 + 强倒放吸卷 + 44 记大棘轮狂转 + 宏大钟鸣重锁）
   function clockRewindBig(t) {
     duckForStop(2.2);
     var bus = ctx.createGain(); bus.gain.value = 1; bus.connect(clockOut());
     sendClockReverb(bus, 0.78);
     var prevOut = outNode; outNode = bus;
-    // 开场大钟重力砸落
     clockTone('sine', 96, 26, 0.82, 0.48, t, 0.004, 0.06);
-    clockTone('sawtooth', 148, 34, 0.56, 0.24, t, 0.004, 0.03, 1800, 75, 4.0);
-    clockNoise(0.32, 0.24, 'lowpass', 720, 72, 0.9, t + 0.002, 0.003);
-    // 强力倒放回卷抽吸（1.68 秒从低频深渊一路拉升到尖锐顶点）
+    clockTone('sawtooth', 148, 34, 0.56, 0.22, t, 0.004, 0.03, 1600, 75, 3.8);
+    noiseBufAt(brownBuf, 0.34, 0.28, 'lowpass', 720, 72, 0.9, t + 0.002, 0.003);
     var dur = 1.68;
-    clockTone('sawtooth', 52, 740, dur, 0.24, t + 0.05, dur * 0.84, 0.05, 180, 3200, 3.8);
-    clockTone('triangle', 42, 360, dur, 0.28, t + 0.05, dur * 0.82, 0.05);
-    clockNoise(dur, 0.24, 'bandpass', 180, 4200, 1.8, t + 0.06, dur * 0.85, 0.05);
-    // 44 记大座钟狂暴倒卷擒纵
+    clockTone('sawtooth', 52, 740, dur, 0.22, t + 0.05, dur * 0.84, 0.05, 180, 3000, 3.6);
+    clockTone('triangle', 42, 360, dur, 0.26, t + 0.05, dur * 0.82, 0.05);
+    noiseBufAt(pinkBuf, dur, 0.26, 'bandpass', 180, 4000, 1.8, t + 0.06, dur * 0.85, 0.05);
     var at = t + 0.06, n = 44;
     for (var i = 0; i < n; i++) {
-      var u = i / (n - 1);
-      var p = (680 + 1620 * u) * (i % 2 ? 0.77 : 1);
-      var lo = 88 + 112 * u;
-      var v = 0.10 + 0.17 * u;
-      clockNoise(0.013, v * 1.15, 'bandpass', p * 2.0, p * 1.7, 1.5, at, 0.001);
+      var u = i / (n - 1), p = (680 + 1620 * u) * (i % 2 ? 0.77 : 1), lo = 88 + 112 * u, v = 0.10 + 0.17 * u;
+      noiseBufAt(crackleBuf, 0.013, v * 1.15, 'bandpass', p * 2.0, p * 1.7, 1.5, at, 0.001);
       clockTone('triangle', p, p * 0.65, 0.048, v, at, 0.0014);
       clockTone('sine', lo, lo * 0.64, 0.072, v * 0.88, at + 0.002, 0.002);
-      if (i % 4 === 2) clockNoise(0.018, v * 0.5, 'bandpass', 1100, 520, 2.2, at + 0.01, 0.0014);
       at += 0.058 * (1 - 0.68 * u);
     }
-    // 宏大钟楼重锁归位
     var lt = t + 1.76;
-    clockNoise(0.035, 0.28, 'bandpass', 1600, 720, 1.2, lt, 0.0012);
-    clockTone('triangle', 740, 280, 0.24, 0.26, lt, 0.0016);
+    noiseBufAt(crackleBuf, 0.035, 0.28, 'bandpass', 1600, 720, 1.2, lt, 0.0012);
     clockTone('sine', 124, 32, 0.62, 0.52, lt + 0.003, 0.004, 0.04);
-    var gong = [138, 224, 348, 512, 742];
-    for (var gi = 0; gi < gong.length; gi++) {
-      clockTone('sine', gong[gi], gong[gi] * 0.985, 1.1 - gi * 0.15, 0.12 - gi * 0.018, lt + 0.008 + gi * 0.005, 0.006);
-    }
+    modalHit(lt + 0.008, [138, 224, 348, 512, 742], [0.12, 0.10, 0.08, 0.06, 0.04], [1.1, 0.95, 0.8, 0.65, 0.5], 0.008, 0.72);
     outNode = prevOut;
     setTimeout(function () { try { bus.disconnect(); } catch (e) {} }, 3400);
   }
 
   // =========================================================================
-  // v4：11 种鬼的袭击预警 / 命中，以及环境随机单次声、天气声景层
-  // 仍全部为 WebAudio 现场合成（零外部素材）。带起音/保持/低通扫频的发生器
-  // 复用 clockTone / clockNoise（不改 7 个 clock_* 声部），所有新声音都经
-  // clockOut() = outNode || master 出声，所以照常受 playAt 声像/音量影响。
+  // 12 种鬼 · 写实恐怖预警 pre_<kind> & 命中 strike_<kind>
+  // 全材质物理建模 + 受击耳鸣闷糊 + 走廊混响，彻底消除电子卡通感
   // =========================================================================
-  var fxTone = clockTone, fxNoise = clockNoise;
-
-  // 一组非谐金属泛音（铁链、管道、玻璃用）。cutoff 可省。
-  function fxMetalRing(when, fs, amps, durs, cutoff) {
-    for (var i = 0; i < fs.length; i++) {
-      fxTone(i < 2 ? 'triangle' : 'sine', fs[i], fs[i] * 0.992, durs[i], amps[i],
-        when + i * 0.003, 0.0022, i < 2 ? 0.015 : 0, cutoff || 0, 0, 0.7);
-    }
-  }
-
-  // 玻璃细裂的一下：极短高频脆响 + 两三条细亮泛音。
-  function fxGlassCrack(t, v) {
-    fxNoise(0.012, 0.10 * v, 'bandpass', 6200, 5200, 3.5, t, 0.001);
-    fxTone('sine', 5800, 5580, 0.075, 0.045 * v, t, 0.001, 0, 0, 0, 0.7);
-    fxTone('sine', 7450, 7200, 0.055, 0.028 * v, t + 0.002, 0.001);
-    fxTone('triangle', 3900, 3650, 0.04, 0.02 * v, t + 0.001, 0.001);
-  }
-
-  // 镜面炸裂：一堆错开几毫秒的高频玻璃片 + 短促碎渣噪声 + 一记木头/镜框的闷底。
-  function fxGlassBurst(t, s) {
-    var fs = [2140, 2630, 3170, 3760, 4390, 5070, 5810, 6620, 7490, 8380, 9410, 10600];
-    var am = [0.072, 0.064, 0.058, 0.052, 0.046, 0.040, 0.035, 0.030, 0.025, 0.020, 0.016, 0.012];
-    var du = [0.55, 0.50, 0.45, 0.40, 0.35, 0.31, 0.27, 0.23, 0.20, 0.17, 0.14, 0.11];
-    for (var i = 0; i < fs.length; i++) {
-      fxTone('sine', fs[i], fs[i] * 0.982, du[i], am[i] * s, t + i * 0.006,
-        0.0012, 0, 0, 0, 0.7);
-    }
-    fxNoise(0.055, 0.28 * s, 'highpass', 4200, 1800, 0.8, t, 0.0012);
-    fxNoise(0.28, 0.19 * s, 'bandpass', 3600, 1100, 1.1, t + 0.004, 0.002, 0.015);
-    fxNoise(0.35, 0.085 * s, 'bandpass', 6200, 2500, 2.0, t + 0.02, 0.01);
-    fxTone('triangle', 186, 82, 0.24, 0.13 * s, t, 0.002, 0.01);
-    var et = [0.03, 0.055, 0.09, 0.12, 0.16, 0.2, 0.25, 0.31];
-    var ef = [6640, 8120, 5340, 9180, 7310, 4930, 8850, 6180];
-    for (var k = 0; k < et.length; k++) {
-      fxTone('sine', ef[k], ef[k] * 0.97, 0.09 + 0.03 * (k % 3), 0.03 * s, t + et[k], 0.0012);
-    }
-  }
-
-  // 女哭/尖笑/婴啼的“人声”发生器：锯齿波 + 声门颤动 + 共振峰扫掠，
-  // 只做一声上挑再跌落的哭腔，不给任何旋律音阶。
-  function fxCry(when, dur, f0, fMid, fEnd, peak, formant, vibRate, vibDepth, attack) {
-    if (!ctx) return;
-    var t = when;
-    var osc = ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(Math.max(20, f0), t);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, fMid), t + dur * 0.46);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, fEnd), t + dur);
-    if (vibDepth) {
-      var lfo = ctx.createOscillator();
-      lfo.type = 'sine';
-      lfo.frequency.value = vibRate || 5.4;
-      var lg = ctx.createGain();
-      lg.gain.value = vibDepth;
-      lfo.connect(lg); lg.connect(osc.frequency);
-      lfo.start(t); lfo.stop(t + dur + 0.03);
-    }
-    // 低通主体 + 一条在共振峰上的带通，合起来像含在喉咙里的哭/笑
-    var lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1900, t);
-    lp.frequency.linearRampToValueAtTime(900, t + dur);
-    lp.Q.value = 0.9;
-    var bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(formant || 800, t);
-    bp.frequency.linearRampToValueAtTime((formant || 800) * 1.18, t + dur * 0.55);
-    bp.Q.value = 1.7;
-    var gl = ctx.createGain(); gl.gain.value = 0.5;
-    var gb = ctx.createGain(); gb.gain.value = 0.95;
-    var mix = ctx.createGain(); mix.gain.value = 0.0001;
-    osc.connect(lp); lp.connect(gl); gl.connect(mix);
-    osc.connect(bp); bp.connect(gb); gb.connect(mix);
-    var a = Math.min(Math.max(0.004, attack == null ? 0.04 : attack), Math.max(0.006, dur * 0.42));
-    mix.gain.setValueAtTime(0.0001, t);
-    mix.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a);
-    mix.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * 0.72), t + a + (dur - a) * 0.36);
-    mix.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    mix.connect(clockOut());
-    osc.start(t); osc.stop(t + dur + 0.03);
-  }
-
-  // 含混低语的“音节”：气声带通 + 一点压在低通里的浊音，不构成任何清晰字词。
-  function fxMurmurSyllable(t, dur, amp, f0, formant) {
-    var a = Math.min(0.03, dur * 0.35);
-    fxNoise(dur * 0.9, amp * 0.72, 'bandpass', (formant || 1500) * 1.25, (formant || 1500) * 0.62,
-      2.4, t, a, dur * 0.18);
-    fxNoise(dur, amp * 0.42, 'bandpass', 640, 380, 3.2, t + 0.004, a, dur * 0.1);
-    fxTone('sawtooth', f0 * 1.22, f0 * 0.92, dur, amp * 0.62, t + 0.006, a, dur * 0.2, 900, 520, 3.2);
-    fxTone('triangle', f0 * 0.5, f0 * 0.46, dur, amp * 0.25, t + 0.01, a, 0, 500, 300, 1.0);
-  }
-
-  // 短促的婴儿咯咯：几个快速上下滑的高频气声小音节。
-  function fxGiggle(when, count, gap, pitch, vol) {
-    for (var i = 0; i < count; i++) {
-      var tt = when + i * gap;
-      var f = pitch * (0.93 + 0.1 * Math.sin(i * 1.9));
-      var d = 0.068 + (i % 2) * 0.014;
-      fxCry(tt, d, f * 0.92, f * 1.42, f * 0.8, vol * (0.82 + 0.18 * Math.sin(i * 2.3)),
-        1080 + (i % 2) * 200, 9.2, 28, d * 0.32);
-      fxNoise(d * 0.7, vol * 0.16, 'bandpass', 2500, 1500, 2.2, tt, 0.006);
-    }
-  }
-
-  // 木门被敲/被撞的一记：低频门腔 + 木头中频 + 高频拍击 + 一点点门板余振。
-  function fxDoorKnock(t, s, pitch) {
-    var p = pitch || 1;
-    fxTone('sine', 96 * p, 50 * p, 0.2, 0.25 * s, t, 0.002, 0.007, 360, 120, 0.9);
-    fxNoise(0.115, 0.28 * s, 'lowpass', 620 * p, 210 * p, 1.0, t, 0.0015, 0.004);
-    fxTone('triangle', 212 * p, 128 * p, 0.08, 0.11 * s, t, 0.002, 0.004);
-    fxNoise(0.024, 0.15 * s, 'bandpass', 1750 * p, 1050 * p, 1.8, t, 0.001);
-    fxTone('sine', 62 * p, 42 * p, 0.17, 0.09 * s, t + 0.004, 0.004);
-    fxTone('triangle', 164 * p, 96 * p, 0.19, 0.055 * s, t + 0.012, 0.006, 0.02, 520, 220, 1.1);
-  }
-
-  // 干咳：短促的喉部噪声“咳”+ 第二截“咔”+ 喉咙的粗糙浊音 + 一点点胸腔闷响。
-  function fxCough(t, s, pitch) {
-    var p = pitch || 1;
-    fxNoise(0.085, 0.26 * s, 'bandpass', 760 * p, 400 * p, 1.4, t, 0.002, 0.006);
-    fxNoise(0.06, 0.20 * s, 'bandpass', 2100 * p, 950 * p, 2.4, t, 0.002, 0.004);
-    fxNoise(0.12, 0.15 * s, 'lowpass', 500 * p, 170 * p, 0.9, t + 0.01, 0.003);
-    fxNoise(0.07, 0.14 * s, 'bandpass', 1200 * p, 620 * p, 2.5, t + 0.065, 0.004);
-    fxTone('sawtooth', 250 * p, 95 * p, 0.095, 0.11 * s, t, 0.004, 0.008, 950, 360, 1.4);
-    fxTone('sine', 118 * p, 64 * p, 0.13, 0.11 * s, t + 0.004, 0.004);
-    fxTone('triangle', 440 * p, 180 * p, 0.05, 0.05 * s, t + 0.005, 0.003);
-  }
-
-  // 一记铁链环的碰响：细碎高频噪声 + 几条非谐金属泛音 + 低一点的链环当量。
-  function fxChainTick(when, v, pitch) {
-    var p = pitch || 1;
-    fxNoise(0.028, 0.12 * v, 'bandpass', 3200 * p, 1900 * p, 2.6, when, 0.001);
-    var fs = [1040, 1470, 2090, 2910, 3860, 5210];
-    var am = [0.095, 0.078, 0.056, 0.042, 0.028, 0.018];
-    var du = [0.19, 0.16, 0.125, 0.1, 0.075, 0.055];
-    for (var i = 0; i < fs.length; i++) {
-      fxTone(i < 2 ? 'triangle' : 'sine', fs[i] * p, fs[i] * p * 0.992, du[i], am[i] * v,
-        when + 0.001 + i * 0.002, 0.0012, 0, 0, 0, 0.7);
-    }
-    fxTone('sine', 380 * p, 310 * p, 0.055, 0.07 * v, when, 0.0015);
-  }
-
-  // -------------------------------------------------------------------------
-  // 11 种鬼 · 袭击预警 pre_<kind>（约 0.35 ~ 0.58 秒，短促、可区分）
-  // -------------------------------------------------------------------------
-  // ying 无头鬼影：冷气贴着后颈掠过 + 衣料擦过 + 颈骨轻响
   function preYing(t) {
-    fxNoise(0.5, 0.14, 'bandpass', 4200, 1400, 1.1, t + 0.01, 0.14, 0.05);
-    fxNoise(0.42, 0.105, 'highpass', 3400, 1900, 0.8, t + 0.07, 0.1, 0.02);
-    fxNoise(0.3, 0.133, 'bandpass', 760, 1900, 1.5, t + 0.05, 0.06, 0.03);
-    fxNoise(0.22, 0.084, 'bandpass', 520, 1200, 2.0, t + 0.16, 0.05);
-    fxTone('triangle', 1450, 880, 0.045, 0.119, t + 0.25, 0.0012, 0.006);
-    fxNoise(0.02, 0.154, 'bandpass', 2600, 1700, 2.6, t + 0.25, 0.0012);
-    fxTone('triangle', 1180, 720, 0.055, 0.098, t + 0.36, 0.0012, 0.006);
-    fxNoise(0.025, 0.126, 'bandpass', 2200, 1500, 2.8, t + 0.36, 0.0012);
-    fxTone('sawtooth', 290, 190, 0.14, 0.042, t + 0.28, 0.03, 0, 900, 500, 1.6);
-    fxTone('sine', 62, 44, 0.5, 0.126, t, 0.12, 0.05);
+    // 贴着后颈掠过的阴风 + 重布料摩擦 + 颈骨极细咔哒
+    noiseBufAt(pinkBuf, 0.48, 0.18, 'bandpass', 2400, 680, 1.2, t, 0.11, 0.06, 0.55);
+    noiseBufAt(pinkBuf, 0.34, 0.16, 'bandpass', 620, 1420, 1.8, t + 0.05, 0.06, 0.03, 0.45);
+    noiseBufAt(crackleBuf, 0.025, 0.22, 'bandpass', 2400, 1400, 2.5, t + 0.24, 0.001, 0, 0.5);
+    noiseBufAt(crackleBuf, 0.028, 0.18, 'bandpass', 1980, 1200, 2.8, t + 0.35, 0.001, 0, 0.5);
+    noiseBufAt(brownBuf, 0.52, 0.19, 'lowpass', 110, 48, 0.9, t, 0.12, 0.08, 0.45);
   }
 
-  // ku 哭坟鬼：先压住的一口抽噎，随后突然拔高的一声女哭（不是旋律）
   function preKu(t) {
-    fxNoise(0.26, 0.032, 'bandpass', 650, 1000, 1.8, t + 0.02, 0.08);
-    fxCry(t + 0.035, 0.4, 215, 590, 360, 0.29, 760, 5.3, 9, 0.065);
-    fxCry(t + 0.13, 0.3, 405, 720, 430, 0.135, 920, 6.1, 7, 0.035);
-    fxNoise(0.32, 0.05, 'bandpass', 900, 1850, 1.4, t + 0.07, 0.09, 0.05);
-    fxNoise(0.2, 0.03, 'bandpass', 320, 620, 2.2, t + 0.31, 0.04);
-    fxTone('sine', 64, 43, 0.5, 0.06, t + 0.02, 0.12, 0.08);
+    // 压抑抽噎吸气 + 走廊深处女声哀泣（三共振峰气声人声，非电子滑音）
+    noiseBufAt(pinkBuf, 0.24, 0.09, 'bandpass', 740, 1240, 2.2, t + 0.01, 0.07, 0.02, 0.6);
+    vocalFormant(t + 0.06, 0.46, 290, 470, 310, 0.28, 0.62, 'u', 5.4, 7, 0.78);
+    vocalFormant(t + 0.16, 0.34, 415, 560, 360, 0.14, 0.72, 'a', 6.1, 6, 0.82);
+    noiseBufAt(brownBuf, 0.50, 0.11, 'lowpass', 95, 45, 0.9, t + 0.02, 0.12, 0.06, 0.5);
   }
 
-  // sheng 鬼绳：麻绳绷紧的吱嘎 + 一口抽气
   function preSheng(t) {
-    fxTone('sawtooth', 120, 185, 0.24, 0.145, t + 0.02, 0.035, 0.03, 780, 1300, 2.8);
-    fxNoise(0.28, 0.26, 'bandpass', 360, 720, 5.0, t + 0.02, 0.035, 0.05);
-    fxNoise(0.045, 0.195, 'bandpass', 1300, 1900, 3.0, t + 0.1, 0.002);
-    fxNoise(0.05, 0.22, 'bandpass', 1600, 2200, 3.0, t + 0.19, 0.002);
-    fxTone('triangle', 290, 420, 0.2, 0.13, t + 0.06, 0.05, 0, 1000, 1400, 2.2);
-    fxNoise(0.27, 0.25, 'bandpass', 1200, 2350, 3.2, t + 0.24, 0.075, 0.035);
-    fxNoise(0.2, 0.12, 'highpass', 2600, 4000, 1.2, t + 0.3, 0.06);
-    fxTone('sine', 58, 40, 0.46, 0.21, t + 0.04, 0.11, 0.06);
+    // 真实粗麻绳受力粘滑吱嘎 + 窒息倒吸气
+    stickSlipCreak(t + 0.01, 0.32, 22, 48, 420, 0.24, 0.5);
+    noiseBufAt(crackleBuf, 0.22, 0.16, 'bandpass', 1650, 2600, 2.6, t + 0.04, 0.04, 0.03, 0.4);
+    noiseBufAt(pinkBuf, 0.28, 0.24, 'bandpass', 1100, 2100, 3.0, t + 0.24, 0.07, 0.04, 0.45);
+    noiseBufAt(brownBuf, 0.44, 0.20, 'lowpass', 120, 52, 0.9, t + 0.04, 0.1, 0.05, 0.4);
   }
 
-  // qiao 敲门鬼：急促三下敲木门
   function preQiao(t) {
-    fxDoorKnock(t + 0.01, 0.6, 1.0);
-    fxDoorKnock(t + 0.125, 0.72, 0.97);
-    fxDoorKnock(t + 0.245, 0.88, 0.9);
-    fxTone('sine', 55, 42, 0.2, 0.046, t + 0.25, 0.015, 0.02);
+    fxDoorKnock(t + 0.01, 0.72, 1.0);
+    fxDoorKnock(t + 0.135, 0.85, 0.96);
+    fxDoorKnock(t + 0.265, 1.02, 0.91);
   }
 
-  // jing 镜鬼：镜面高频鸣响 + 玻璃细裂 + 一口气
   function preJing(t) {
-    fxTone('sine', 3160, 3090, 0.5, 0.083, t + 0.015, 0.06, 0.1);
-    fxTone('sine', 4270, 4180, 0.46, 0.068, t + 0.03, 0.08, 0.1);
-    fxTone('sine', 5570, 5480, 0.38, 0.048, t + 0.04, 0.09, 0.08);
-    fxTone('sine', 6940, 6820, 0.3, 0.03, t + 0.05, 0.1);
-    fxTone('triangle', 2680, 2530, 0.34, 0.027, t + 0.02, 0.12, 0.06);
-    fxGlassCrack(t + 0.13, 0.63);
-    fxGlassCrack(t + 0.25, 0.45);
-    fxGlassCrack(t + 0.34, 0.33);
-    fxNoise(0.32, 0.105, 'bandpass', 720, 1320, 1.4, t + 0.1, 0.07, 0.04);
-    fxNoise(0.2, 0.068, 'highpass', 2800, 4200, 1.0, t + 0.16, 0.05);
-    fxTone('sine', 54, 42, 0.45, 0.075, t + 0.03, 0.12);
+    // 冷镜面共鸣嗡响 + 三道细微玻璃裂纹 + 背后冷气
+    modalHit(t + 0.01, [2420, 3480, 4890], [0.045, 0.036, 0.022], [0.55, 0.48, 0.36], 0.01, 0.68);
+    fxGlassCrack(t + 0.12, 0.85);
+    fxGlassCrack(t + 0.24, 0.68);
+    fxGlassCrack(t + 0.34, 0.55);
+    noiseBufAt(pinkBuf, 0.36, 0.12, 'bandpass', 920, 1680, 1.8, t + 0.08, 0.08, 0.04, 0.55);
   }
 
-  // guiying 鬼婴：青黑婴儿的短促咯咯 + 湿冷地面的爬动
   function preGuiying(t) {
-    fxGiggle(t + 0.035, 4, 0.083, 780, 0.26);
-    fxCry(t + 0.4, 0.12, 560, 880, 520, 0.28, 1120, 9, 22, 0.02);
-    fxNoise(0.45, 0.1, 'bandpass', 430, 250, 1.8, t + 0.02, 0.08, 0.04);
-    var wt = [0.06, 0.14, 0.23, 0.31, 0.42];
+    // 湿冷地面手掌拍地爬行 + 喉咙发干的诡异短促咯咯（无卡通高频哨声）
+    var wt = [0.02, 0.11, 0.21, 0.31, 0.41];
     for (var i = 0; i < wt.length; i++) {
-      fxNoise(0.055, 0.085, 'bandpass', 720 - i * 70, 320, 3.2, t + wt[i], 0.008);
+      noiseBufAt(pinkBuf, 0.048, 0.16, 'bandpass', 620 - i * 45, 240, 1.8, t + wt[i], 0.003, 0, 0.5);
+      noiseBufAt(crackleBuf, 0.035, 0.11, 'bandpass', 1800, 820, 2.2, t + wt[i] + 0.004, 0.002, 0, 0.45);
     }
-    fxTone('sine', 190, 90, 0.09, 0.11, t + 0.08, 0.004);
-    fxTone('sine', 150, 70, 0.1, 0.095, t + 0.26, 0.004);
-    fxTone('sine', 64, 45, 0.45, 0.09, t + 0.03, 0.1);
+    for (var g = 0; g < 4; g++) {
+      vocalFormant(t + 0.05 + g * 0.085, 0.068, 490 + (g % 2) * 85, 680 + (g % 2) * 90, 420, 0.20, 0.72, 'ee', 11, 14, 0.62);
+    }
   }
 
-  // paijian 拍肩鬼：拍肩的闷响 + 近耳呼气
   function prePaijian(t) {
-    fxTone('sine', 84, 47, 0.23, 0.275, t + 0.015, 0.003, 0.01, 360, 120, 0.9);
-    fxNoise(0.13, 0.2, 'lowpass', 520, 150, 1.0, t + 0.015, 0.002, 0.01);
-    fxNoise(0.085, 0.092, 'bandpass', 850, 380, 1.8, t + 0.02, 0.004);
-    fxTone('triangle', 190, 110, 0.08, 0.055, t + 0.02, 0.003);
-    fxNoise(0.4, 0.092, 'bandpass', 520, 310, 1.9, t + 0.09, 0.1, 0.05);
-    fxNoise(0.32, 0.07, 'bandpass', 1300, 700, 1.5, t + 0.12, 0.09, 0.03);
-    fxNoise(0.3, 0.037, 'highpass', 2400, 1300, 1.0, t + 0.16, 0.08);
-    fxTone('sine', 58, 44, 0.42, 0.06, t + 0.04, 0.1);
+    // 沉重死手轻拍肩头闷响 + 紧贴耳畔的冰冷长呼气
+    visceralImpact(t + 0.015, 0.58, 0, 0, 0.35);
+    noiseBufAt(pinkBuf, 0.44, 0.17, 'bandpass', 580, 320, 2.2, t + 0.09, 0.10, 0.06, 0.42);
+    noiseBufAt(pinkBuf, 0.36, 0.11, 'bandpass', 1650, 820, 1.8, t + 0.12, 0.09, 0.04, 0.38);
   }
 
-  // jiaoming 鬼叫名：含混低语（无清晰词、只有念名的节奏）+ 耳鸣
   function preJiaoming(t) {
-    fxNoise(0.56, 0.085, 'bandpass', 1500, 900, 1.5, t + 0.02, 0.06);
-    fxMurmurSyllable(t + 0.015, 0.085, 0.17, 150, 1850);
-    fxMurmurSyllable(t + 0.115, 0.07, 0.147, 190, 2150);
-    fxMurmurSyllable(t + 0.205, 0.11, 0.2, 140, 1600);
-    fxMurmurSyllable(t + 0.335, 0.17, 0.232, 120, 1350);
-    fxNoise(0.2, 0.07, 'bandpass', 900, 500, 2.0, t + 0.32, 0.06);
-    fxTone('sine', 5300, 5100, 0.26, 0.07, t + 0.32, 0.04, 0.02);
-    fxTone('sine', 6500, 6300, 0.2, 0.034, t + 0.36, 0.06);
-    fxTone('sine', 58, 44, 0.5, 0.108, t + 0.03, 0.12);
+    // 贴耳沙哑念名四音节 + 细微耳鸣
+    noiseBufAt(pinkBuf, 0.55, 0.09, 'bandpass', 1400, 780, 1.6, t + 0.01, 0.06, 0.04, 0.5);
+    fxMurmurSyllable(t + 0.02, 0.09, 0.22, 148, 1780);
+    fxMurmurSyllable(t + 0.12, 0.08, 0.19, 178, 2050);
+    fxMurmurSyllable(t + 0.21, 0.11, 0.24, 136, 1520);
+    fxMurmurSyllable(t + 0.34, 0.16, 0.26, 118, 1280);
+    clockTone('sine', 4950, 4820, 0.32, 0.028, t + 0.32, 0.05, 0.04, 0, 0, 0.7, 0.3);
   }
 
-  // kesou 咳嗽鬼：两声干咳
   function preKesou(t) {
-    fxCough(t + 0.02, 1.16, 1.0);
-    fxCough(t + 0.22, 1.4, 0.9);
-    fxNoise(0.42, 0.054, 'bandpass', 800, 550, 1.2, t + 0.04, 0.12);
-    fxTone('sine', 58, 44, 0.44, 0.093, t + 0.05, 0.12);
+    fxCough(t + 0.02, 1.15, 1.0);
+    fxCough(t + 0.22, 1.38, 0.90);
+    noiseBufAt(pinkBuf, 0.42, 0.08, 'bandpass', 720, 440, 1.4, t + 0.05, 0.10, 0, 0.45);
   }
 
-  // guihua 鬼画：油画布摩擦 + 湿颜料滴落 + 低频压迫
   function preGuihua(t) {
-    fxNoise(0.36, 0.15, 'bandpass', 310, 720, 1.1, t + 0.01, 0.05, 0.04);
-    fxNoise(0.28, 0.098, 'bandpass', 900, 260, 2.0, t + 0.06, 0.06, 0.02);
-    fxTone('sawtooth', 88, 142, 0.3, 0.053, t + 0.03, 0.06, 0.02, 420, 780, 2.2);
-    fxTone('sine', 820, 230, 0.12, 0.165, t + 0.24, 0.003, 0.008);
-    fxNoise(0.03, 0.105, 'bandpass', 1500, 700, 2.2, t + 0.24, 0.0015);
-    fxTone('sine', 680, 190, 0.13, 0.128, t + 0.37, 0.003, 0.008);
-    fxNoise(0.035, 0.083, 'bandpass', 1300, 600, 2.4, t + 0.37, 0.0015);
-    fxTone('sine', 49, 34, 0.52, 0.195, t + 0.02, 0.14, 0.06);
-    fxNoise(0.5, 0.12, 'lowpass', 160, 55, 0.9, t + 0.03, 0.12, 0.06);
+    // 粗糙画布摩擦 + 真实浓稠颜料滴落（上挑气泡声）+ 压抑低频墙震
+    noiseBufAt(pinkBuf, 0.38, 0.18, 'bandpass', 360, 820, 1.6, t + 0.01, 0.05, 0.04, 0.5);
+    noiseBufAt(crackleBuf, 0.32, 0.14, 'bandpass', 1350, 620, 2.0, t + 0.04, 0.04, 0.02, 0.45);
+    realWaterDrop(t + 0.22, 620, 0.18, 0.62);
+    realWaterDrop(t + 0.36, 510, 0.15, 0.62);
+    noiseBufAt(brownBuf, 0.55, 0.26, 'lowpass', 120, 48, 1.0, t + 0.02, 0.14, 0.08, 0.55);
   }
 
-  // guicha 鬼差：铁链一响 + 纸页翻动
   function preGuicha(t) {
-    fxChainTick(t + 0.02, 1.18, 1.0);
-    fxChainTick(t + 0.095, 0.9, 1.12);
-    fxChainTick(t + 0.155, 0.68, 0.94);
-    fxTone('sine', 430, 380, 0.3, 0.1, t + 0.02, 0.006, 0.02);
-    fxNoise(0.3, 0.165, 'bandpass', 1500, 2900, 1.2, t + 0.22, 0.05, 0.04);
-    fxNoise(0.2, 0.11, 'highpass', 3000, 4200, 1.0, t + 0.3, 0.04);
-    fxNoise(0.16, 0.154, 'bandpass', 700, 1500, 1.6, t + 0.34, 0.04);
-    fxNoise(0.04, 0.132, 'bandpass', 2400, 1400, 1.8, t + 0.42, 0.003);
-    fxTone('sine', 58, 43, 0.46, 0.143, t + 0.06, 0.12);
+    // 沉重锈铁链拖地三响 + 干枯阴纸翻页
+    fxChainTick(t + 0.02, 1.15, 0.96);
+    fxChainTick(t + 0.10, 0.92, 1.08);
+    fxChainTick(t + 0.17, 0.75, 0.90);
+    noiseBufAt(crackleBuf, 0.24, 0.18, 'bandpass', 2400, 3800, 1.5, t + 0.24, 0.03, 0.03, 0.48);
+    noiseBufAt(pinkBuf, 0.22, 0.16, 'bandpass', 1100, 2200, 1.6, t + 0.26, 0.04, 0.02, 0.48);
   }
 
-  // chaidao 柴刀鬼：锈刀拖地尖锐摩擦 + 脚印媒介锁定低沉共鸣 + 举刀破风
   function preChaidao(t) {
-    fxNoise(0.42, 0.22, 'bandpass', 1900, 4400, 3.2, t + 0.01, 0.04, 0.08);
-    fxNoise(0.34, 0.11, 'highpass', 3400, 5600, 1.2, t + 0.04, 0.04, 0.05);
-    fxMetalRing(t + 0.03, [1860, 2640, 3720, 4980], [0.045, 0.036, 0.024, 0.014], [0.36, 0.30, 0.22, 0.16], 4600);
-    fxTone('sawtooth', 94, 58, 0.56, 0.12, t + 0.02, 0.06, 0.08, 460, 180, 2.2);
-    fxTone('sine', 64, 38, 0.62, 0.19, t + 0.04, 0.08, 0.10);
-    fxNoise(0.24, 0.14, 'bandpass', 420, 1100, 1.8, t + 0.30, 0.06, 0.03);
+    // 锈铁刀刃贴着水泥地拖出的砂砾刮擦 + 冷铁泛音 + 沉重举刀破风
+    noiseBufAt(crackleBuf, 0.44, 0.24, 'bandpass', 2100, 4600, 2.6, t + 0.01, 0.04, 0.08, 0.58);
+    noiseBufAt(pinkBuf, 0.40, 0.15, 'bandpass', 1450, 3200, 3.4, t + 0.03, 0.05, 0.06, 0.55);
+    modalHit(t + 0.04, [1740, 2580, 3640, 4910], [0.042, 0.034, 0.022, 0.014], [0.38, 0.30, 0.22, 0.15], 0.02, 0.62);
+    noiseBufAt(brownBuf, 0.55, 0.24, 'lowpass', 130, 52, 1.0, t + 0.03, 0.08, 0.10, 0.48);
+    noiseBufAt(pinkBuf, 0.24, 0.18, 'bandpass', 380, 1080, 1.5, t + 0.32, 0.06, 0.02, 0.45);
   }
 
-  // -------------------------------------------------------------------------
-  // 11 种鬼 · 命中 strike_<kind>（约 0.85 ~ 1.12 秒，比 pre 重、各鬼手段不同）
-  // -------------------------------------------------------------------------
-  // ying 无头鬼影：颈骨扭断 + 黑影吞没的低频下潜
+  // ---- 12 种鬼 · 真实恐怖命中 strike_<kind> ----
   function strikeYing(t) {
-    fxNoise(0.45, 0.16, 'bandpass', 5200, 700, 1.0, t, 0.06, 0.03);
-    fxNoise(0.35, 0.108, 'bandpass', 900, 2400, 1.4, t + 0.03, 0.05);
-    fxNoise(0.04, 0.253, 'highpass', 3000, 1400, 0.8, t + 0.05, 0.0012);
-    fxNoise(0.06, 0.235, 'bandpass', 1900, 1100, 2.2, t + 0.05, 0.0012);
-    fxTone('triangle', 1900, 620, 0.09, 0.155, t + 0.052, 0.0012);
-    fxTone('sawtooth', 210, 74, 0.38, 0.085, t + 0.09, 0.02, 0, 1100, 360, 2.2);
-    fxNoise(0.32, 0.136, 'bandpass', 1400, 380, 2.4, t + 0.09, 0.02);
-    fxNoise(0.022, 0.216, 'bandpass', 2500, 1400, 2.6, t + 0.18, 0.0012);
-    fxTone('triangle', 1350, 760, 0.05, 0.104, t + 0.18, 0.0012);
-    fxNoise(0.024, 0.188, 'bandpass', 2100, 1300, 2.8, t + 0.31, 0.0012);
-    fxTone('sine', 76, 28, 1.0, 0.21, t + 0.06, 0.09, 0.12);
-    fxTone('sine', 54, 24, 0.98, 0.076, t + 0.1, 0.16, 0.15);
-    fxNoise(0.95, 0.162, 'lowpass', 300, 48, 0.9, t + 0.08, 0.08, 0.14);
-    fxNoise(0.92, 0.06, 'bandpass', 180, 60, 1.3, t + 0.12, 0.18, 0.1);
-    fxTone('triangle', 120, 44, 0.9, 0.104, t + 0.08, 0.06, 0.1, 480, 90, 1.0);
+    duckConcussion(1.05, 480);
+    noiseBufAt(pinkBuf, 0.38, 0.26, 'bandpass', 3600, 480, 1.1, t, 0.04, 0.02, 0.55);
+    visceralImpact(t + 0.04, 1.15, 0.55, 1.25, 0.52);
+    visceralImpact(t + 0.19, 0.72, 0.35, 0.95, 0.48);
+    // 黑影吞没的胸腔窒息深低浪
+    noiseBufAt(brownBuf, 0.98, 0.36, 'lowpass', 175, 42, 1.1, t + 0.08, 0.08, 0.18, 0.65);
+    clockTone('sine', 54, 24, 0.95, 0.24, t + 0.08, 0.08, 0.14);
   }
 
-  // ku 哭坟鬼：哭声炸开 + 抽噎回响 + 耳鸣
   function strikeKu(t) {
-    fxCry(t + 0.015, 0.58, 320, 930, 390, 0.19, 860, 6.2, 14, 0.035);
-    fxCry(t + 0.065, 0.56, 255, 770, 350, 0.105, 980, 5.7, 11, 0.05);
-    fxNoise(0.42, 0.09, 'bandpass', 1100, 2300, 1.1, t + 0.02, 0.04, 0.05);
-    fxNoise(0.3, 0.055, 'lowpass', 620, 240, 0.9, t + 0.03, 0.05);
-    fxCry(t + 0.4, 0.42, 470, 760, 300, 0.088, 800, 6.8, 12, 0.045);
-    fxCry(t + 0.55, 0.28, 320, 520, 250, 0.044, 700, 5.5, 8, 0.04);
-    fxCry(t + 0.64, 0.36, 690, 880, 340, 0.048, 900, 6.0, 10, 0.06);
-    fxTone('sine', 4700, 4450, 0.9, 0.04, t + 0.06, 0.05, 0.2);
-    fxTone('sine', 6100, 5900, 0.8, 0.02, t + 0.1, 0.08, 0.14);
-    fxTone('sine', 4700, 4680, 0.85, 0.018, t + 0.14, 0.15);
-    fxTone('sine', 72, 34, 0.75, 0.165, t + 0.03, 0.04, 0.08);
-    fxNoise(0.7, 0.08, 'lowpass', 250, 60, 0.9, t + 0.03, 0.06, 0.1);
+    duckConcussion(1.15, 540);
+    visceralImpact(t + 0.02, 0.9, 0, 0, 0.5);
+    // 凄厉撕裂的女声丧哭在水泥走廊回荡 + 刺耳耳鸣
+    vocalFormant(t + 0.01, 0.64, 340, 740, 360, 0.36, 0.52, 'a', 6.4, 13, 0.85);
+    vocalFormant(t + 0.08, 0.58, 285, 610, 310, 0.22, 0.65, 'u', 5.8, 10, 0.88);
+    vocalFormant(t + 0.44, 0.42, 420, 590, 290, 0.16, 0.72, 'u', 6.2, 9, 0.85);
+    clockTone('sine', 4580, 4380, 0.95, 0.036, t + 0.06, 0.05, 0.22, 0, 0, 0.7, 0.35);
+    noiseBufAt(brownBuf, 0.82, 0.28, 'lowpass', 190, 48, 0.9, t + 0.03, 0.06, 0.12, 0.6);
   }
 
-  // sheng 鬼绳：绳勒紧 + 窒息抽气
   function strikeSheng(t) {
-    fxTone('sawtooth', 130, 260, 0.5, 0.056, t + 0.01, 0.03, 0.08, 800, 1500, 3.0);
-    fxNoise(0.5, 0.112, 'bandpass', 330, 900, 5.0, t + 0.01, 0.02, 0.08);
-    fxNoise(0.06, 0.11, 'bandpass', 1200, 2100, 3.4, t + 0.08, 0.002);
-    fxNoise(0.07, 0.125, 'bandpass', 1400, 2300, 3.4, t + 0.19, 0.002);
-    fxTone('triangle', 300, 470, 0.3, 0.047, t + 0.02, 0.04, 0.02, 1100, 1700, 2.0);
-    fxCry(t + 0.12, 0.24, 190, 150, 90, 0.22, 600, 4.8, 6, 0.03);
-    fxNoise(0.22, 0.086, 'bandpass', 950, 1500, 2.2, t + 0.18, 0.035, 0.03);
-    fxNoise(0.3, 0.1, 'bandpass', 1600, 650, 3.0, t + 0.46, 0.02, 0.03);
-    fxTone('sine', 66, 34, 0.95, 0.18, t + 0.04, 0.08, 0.1);
-    fxTone('sine', 49, 30, 0.92, 0.07, t + 0.1, 0.14, 0.12);
-    fxNoise(0.9, 0.086, 'lowpass', 260, 70, 0.9, t + 0.06, 0.08, 0.12);
-    fxTone('triangle', 110, 42, 0.85, 0.078, t + 0.05, 0.06, 0.08, 420, 90, 1.0);
+    duckConcussion(1.0, 460);
+    stickSlipCreak(t + 0.01, 0.48, 26, 62, 390, 0.30, 0.55);
+    visceralImpact(t + 0.05, 0.95, 0.45, 0.65, 0.45);
+    // 扼喉窒息抽气与喉骨压迫
+    vocalFormant(t + 0.12, 0.34, 175, 132, 86, 0.26, 0.84, 'gasp', 8.5, 9, 0.52);
+    noiseBufAt(pinkBuf, 0.36, 0.22, 'bandpass', 1450, 620, 2.8, t + 0.32, 0.03, 0.04, 0.48);
+    noiseBufAt(brownBuf, 0.92, 0.32, 'lowpass', 180, 46, 0.95, t + 0.05, 0.08, 0.14, 0.55);
   }
 
-  // qiao 敲门鬼：门板猛撞 + 门框木屑震响
   function strikeQiao(t) {
-    fxNoise(0.28, 0.055, 'bandpass', 320, 900, 2.4, t, 0.08);
-    fxDoorKnock(t + 0.035, 1.08, 0.83);
-    fxDoorKnock(t + 0.115, 0.44, 0.72);
-    fxDoorKnock(t + 0.185, 0.32, 0.9);
-    fxTone('sine', 58, 30, 0.9, 0.08, t + 0.04, 0.01, 0.08);
-    fxTone('sine', 42, 26, 0.92, 0.04, t + 0.06, 0.04, 0.1);
-    fxNoise(0.6, 0.09, 'lowpass', 500, 90, 0.9, t + 0.04, 0.008, 0.06);
-    fxNoise(0.3, 0.09, 'bandpass', 1400, 500, 1.5, t + 0.06, 0.01);
-    fxNoise(0.18, 0.05, 'highpass', 2500, 1200, 0.8, t + 0.075, 0.005);
-    fxTone('triangle', 190, 74, 0.5, 0.06, t + 0.07, 0.01, 0.05, 900, 200, 1.0);
+    duckConcussion(1.1, 500);
+    // 门板轰然撞裂 + 木屑崩飞 + 沉重震响
+    fxDoorKnock(t + 0.01, 1.35, 0.78);
+    visceralImpact(t + 0.02, 1.25, 0, 0.85, 0.6);
+    noiseBufAt(crackleBuf, 0.34, 0.34, 'bandpass', 1650, 520, 1.4, t + 0.04, 0.004, 0.03, 0.65);
+    fxDoorKnock(t + 0.14, 0.68, 0.72);
+    noiseBufAt(brownBuf, 0.86, 0.34, 'lowpass', 220, 48, 1.0, t + 0.03, 0.01, 0.12, 0.68);
   }
 
-  // jing 镜鬼：玻璃碎裂 + 镜像回响
   function strikeJing(t) {
-    fxGlassBurst(t + 0.015, 0.8);
-    fxGlassBurst(t + 0.19, 0.34);
-    fxGlassBurst(t + 0.34, 0.235);
-    fxNoise(0.65, 0.069, 'bandpass', 6200, 1100, 1.1, t + 0.03, 0.02, 0.12);
-    fxNoise(0.8, 0.05, 'highpass', 3600, 1800, 0.8, t + 0.22, 0.12, 0.12);
-    fxTone('sine', 5200, 3500, 0.55, 0.029, t + 0.22, 0.08, 0.1);
-    fxTone('sine', 4100, 2700, 0.7, 0.024, t + 0.34, 0.12, 0.12);
-    fxTone('sine', 680, 1450, 0.5, 0.037, t + 0.16, 0.06, 0.08);
-    fxTone('sine', 92, 38, 0.55, 0.175, t + 0.02, 0.01, 0.04);
-    fxNoise(0.45, 0.1, 'lowpass', 360, 80, 0.9, t + 0.02, 0.01, 0.05);
+    duckConcussion(1.0, 560);
+    fxGlassBurst(t + 0.01, 1.05);
+    fxGlassBurst(t + 0.18, 0.52);
+    visceralImpact(t + 0.02, 0.92, 0.55, 0, 0.55);
+    clockTone('sine', 5120, 4720, 0.72, 0.03, t + 0.12, 0.06, 0.15, 0, 0, 0.7, 0.45);
   }
 
-  // guiying 鬼婴：婴儿尖笑 + 抓咬撕扯
   function strikeGuiying(t) {
-    fxCry(t + 0.02, 0.42, 520, 1280, 740, 0.41, 1250, 8.8, 38, 0.025);
-    fxTone('triangle', 1320, 1820, 0.26, 0.06, t + 0.05, 0.02, 0.05);
-    fxNoise(0.3, 0.075, 'bandpass', 2500, 3900, 1.6, t + 0.03, 0.02, 0.03);
-    fxGiggle(t + 0.28, 5, 0.072, 900, 0.15);
-    fxNoise(0.3, 0.13, 'bandpass', 1900, 480, 2.1, t + 0.22, 0.015, 0.03);
-    fxNoise(0.16, 0.085, 'bandpass', 3100, 1100, 2.6, t + 0.31, 0.008);
-    fxNoise(0.045, 0.18, 'lowpass', 900, 260, 1.1, t + 0.36, 0.002);
-    fxTone('sine', 92, 46, 0.28, 0.2, t + 0.35, 0.004, 0.02);
-    fxNoise(0.2, 0.075, 'lowpass', 420, 100, 0.9, t + 0.36, 0.004);
-    for (var i = 0; i < 4; i++) {
-      fxNoise(0.012, 0.05, 'bandpass', 4200, 3200, 3.0, t + 0.3 + i * 0.035, 0.001);
+    duckConcussion(0.95, 520);
+    vocalFormant(t + 0.01, 0.42, 480, 960, 580, 0.34, 0.60, 'ee', 9.2, 24, 0.72);
+    visceralImpact(t + 0.14, 0.95, 1.05, 0.75, 0.5);
+    noiseBufAt(crackleBuf, 0.28, 0.28, 'bandpass', 2200, 620, 1.8, t + 0.18, 0.006, 0.03, 0.55);
+    for (var g = 0; g < 3; g++) {
+      vocalFormant(t + 0.30 + g * 0.085, 0.075, 540 + g * 45, 760, 460, 0.18, 0.75, 'ee', 10, 16, 0.68);
     }
-    fxTone('sine', 68, 36, 0.8, 0.13, t + 0.05, 0.08, 0.08);
+    noiseBufAt(brownBuf, 0.75, 0.26, 'lowpass', 160, 48, 0.9, t + 0.08, 0.06, 0.1, 0.52);
   }
 
-  // paijian 拍肩鬼：肩颈重拍 + 颈椎扭响
   function strikePaijian(t) {
-    fxTone('sine', 90, 40, 0.34, 0.32, t + 0.015, 0.004, 0.015, 380, 110, 0.9);
-    fxNoise(0.18, 0.275, 'lowpass', 560, 120, 1.0, t + 0.015, 0.002, 0.012);
-    fxNoise(0.1, 0.15, 'bandpass', 750, 300, 1.8, t + 0.02, 0.004);
-    fxTone('triangle', 200, 100, 0.1, 0.08, t + 0.02, 0.003);
-    fxNoise(0.03, 0.21, 'bandpass', 2400, 1500, 2.8, t + 0.075, 0.0012);
-    fxTone('triangle', 1320, 660, 0.07, 0.105, t + 0.076, 0.0012);
-    fxTone('sawtooth', 190, 66, 0.48, 0.085, t + 0.12, 0.025, 0, 1200, 340, 2.4);
-    fxNoise(0.45, 0.15, 'bandpass', 1500, 420, 2.6, t + 0.12, 0.025);
-    fxNoise(0.025, 0.14, 'bandpass', 2300, 1400, 2.8, t + 0.29, 0.0012);
-    fxTone('sine', 68, 33, 0.85, 0.19, t + 0.08, 0.07, 0.1);
-    fxTone('sine', 49, 30, 0.88, 0.075, t + 0.13, 0.12, 0.1);
-    fxNoise(0.85, 0.08, 'lowpass', 280, 70, 0.9, t + 0.1, 0.08, 0.12);
-    fxTone('sine', 3900, 3600, 0.55, 0.018, t + 0.1, 0.1);
+    duckConcussion(1.05, 480);
+    visceralImpact(t + 0.01, 1.32, 0.25, 1.15, 0.48);
+    // 颈椎强行扭转喀啦声 + 贴耳冷气
+    stickSlipCreak(t + 0.09, 0.28, 28, 54, 620, 0.24, 0.48);
+    noiseBufAt(pinkBuf, 0.45, 0.16, 'bandpass', 620, 290, 2.0, t + 0.12, 0.06, 0.06, 0.5);
+    noiseBufAt(brownBuf, 0.88, 0.34, 'lowpass', 185, 44, 0.95, t + 0.04, 0.04, 0.12, 0.55);
   }
 
-  // jiaoming 鬼叫名：回声扭曲的念名低语 + 尖锐耳鸣
   function strikeJiaoming(t) {
-    fxNoise(0.6, 0.095, 'bandpass', 1600, 700, 1.4, t, 0.04);
-    fxMurmurSyllable(t + 0.015, 0.12, 0.228, 160, 1750);
-    fxMurmurSyllable(t + 0.125, 0.09, 0.247, 200, 2000);
-    fxMurmurSyllable(t + 0.215, 0.15, 0.276, 140, 1500);
-    fxMurmurSyllable(t + 0.36, 0.22, 0.257, 105, 980);
-    fxMurmurSyllable(t + 0.54, 0.24, 0.18, 85, 760);
-    fxMurmurSyllable(t + 0.66, 0.22, 0.133, 78, 640);
-    fxTone('sawtooth', 130, 58, 0.68, 0.138, t + 0.32, 0.08, 0.08, 720, 260, 3.0);
-    fxTone('sine', 5600, 5200, 0.9, 0.08, t + 0.22, 0.03, 0.22);
-    fxTone('sine', 6840, 6420, 0.8, 0.038, t + 0.27, 0.05, 0.18);
-    fxTone('sine', 5600, 5560, 0.8, 0.03, t + 0.33, 0.15);
-    fxTone('sine', 72, 32, 0.85, 0.25, t + 0.03, 0.04, 0.1);
-    fxNoise(0.9, 0.135, 'lowpass', 280, 60, 0.9, t + 0.04, 0.05, 0.12);
-    fxNoise(0.34, 0.12, 'bandpass', 3600, 900, 1.4, t + 0.22, 0.12);
-    fxNoise(0.12, 0.115, 'bandpass', 950, 1600, 2.2, t + 0.47, 0.02);
+    duckConcussion(1.2, 460);
+    visceralImpact(t + 0.02, 1.0, 0, 0, 0.5);
+    fxMurmurSyllable(t + 0.01, 0.12, 0.28, 155, 1780);
+    fxMurmurSyllable(t + 0.12, 0.10, 0.30, 192, 2020);
+    fxMurmurSyllable(t + 0.22, 0.15, 0.32, 134, 1480);
+    fxMurmurSyllable(t + 0.37, 0.22, 0.28, 102, 980);
+    fxMurmurSyllable(t + 0.56, 0.24, 0.20, 86, 740);
+    // 灵异耳鸣穿透感
+    clockTone('sine', 5480, 5140, 1.0, 0.048, t + 0.18, 0.03, 0.26, 0, 0, 0.7, 0.32);
+    noiseBufAt(brownBuf, 0.95, 0.34, 'lowpass', 210, 44, 0.95, t + 0.04, 0.05, 0.14, 0.6);
   }
 
-  // kesou 咳嗽鬼：咳嗽喷发 + 一只冷手抓上来
   function strikeKesou(t) {
-    fxCough(t + 0.01, 1.4, 0.95);
-    fxCough(t + 0.14, 1.6, 1.05);
-    fxCough(t + 0.29, 1.8, 0.9);
-    fxNoise(0.7, 0.11, 'bandpass', 1400, 420, 1.2, t + 0.02, 0.02);
-    fxTone('sine', 95, 45, 0.28, 0.29, t + 0.46, 0.003, 0.012);
-    fxNoise(0.16, 0.24, 'lowpass', 600, 150, 1.0, t + 0.46, 0.002);
-    fxNoise(0.3, 0.15, 'bandpass', 1600, 420, 2.4, t + 0.48, 0.012, 0.03);
-    fxNoise(0.2, 0.11, 'bandpass', 2600, 700, 2.8, t + 0.56, 0.02);
-    var gt = [0.5, 0.54, 0.59, 0.65, 0.72];
-    for (var i = 0; i < gt.length; i++) {
-      fxNoise(0.03, 0.1, 'bandpass', 3400, 1900, 3.0, t + gt[i], 0.0015);
-    }
-    fxTone('sawtooth', 220, 80, 0.3, 0.095, t + 0.44, 0.03, 0.03, 700, 280, 2.6);
-    fxTone('sine', 60, 38, 0.62, 0.15, t + 0.42, 0.08, 0.08);
-    fxNoise(0.58, 0.08, 'lowpass', 300, 70, 0.9, t + 0.42, 0.08, 0.1);
+    duckConcussion(1.0, 500);
+    fxCough(t + 0.01, 1.38, 0.96);
+    fxCough(t + 0.14, 1.55, 1.04);
+    fxCough(t + 0.28, 1.72, 0.88);
+    visceralImpact(t + 0.44, 1.15, 0.72, 0.65, 0.52);
+    noiseBufAt(crackleBuf, 0.28, 0.22, 'bandpass', 2100, 680, 2.2, t + 0.46, 0.01, 0.03, 0.5);
   }
 
-  // guihua 鬼画：湿颜料泼溅 + 低沉的轰隆
   function strikeGuihua(t) {
-    fxNoise(0.06, 0.35, 'lowpass', 1100, 320, 1.1, t + 0.01, 0.003);
-    fxNoise(0.42, 0.38, 'bandpass', 1500, 280, 1.2, t + 0.02, 0.008, 0.03);
-    fxNoise(0.36, 0.24, 'bandpass', 3200, 900, 1.9, t + 0.04, 0.02, 0.02);
-    var pp = [0.03, 0.09, 0.15, 0.22, 0.3, 0.4];
-    for (var i = 0; i < pp.length; i++) {
-      fxTone('sine', 700 - i * 55, 150, 0.14, 0.17, t + pp[i], 0.003, 0.006);
-      fxNoise(0.04, 0.12, 'bandpass', 1300, 500, 2.5, t + pp[i], 0.0015);
-    }
-    fxTone('sine', 66, 30, 1.08, 0.215, t + 0.03, 0.07, 0.12);
-    fxTone('sine', 46, 26, 1.02, 0.075, t + 0.1, 0.14, 0.14);
-    fxTone('sawtooth', 52, 34, 1.0, 0.08, t + 0.04, 0.08, 0.12, 150, 70, 1.6);
-    fxNoise(1.0, 0.11, 'lowpass', 240, 50, 0.9, t + 0.04, 0.08, 0.16);
-    fxNoise(0.55, 0.06, 'bandpass', 420, 1100, 2.0, t + 0.38, 0.18, 0.05);
+    duckConcussion(1.15, 450);
+    // 浓稠湿冷颜料泼溅（粘稠粉噪 + 多颗上挑水滴）+ 沉重空间轰压
+    noiseBufAt(pinkBuf, 0.42, 0.38, 'bandpass', 1350, 290, 1.3, t + 0.01, 0.008, 0.03, 0.6);
+    noiseBufAt(crackleBuf, 0.36, 0.28, 'bandpass', 2600, 740, 1.8, t + 0.02, 0.012, 0.02, 0.58);
+    var pp = [0.04, 0.11, 0.19, 0.28, 0.39];
+    for (var i = 0; i < pp.length; i++) realWaterDrop(t + pp[i], 520 + i * 75, 0.18, 0.65);
+    visceralImpact(t + 0.02, 1.15, 0.85, 0, 0.65);
+    noiseBufAt(brownBuf, 1.05, 0.40, 'lowpass', 165, 38, 1.1, t + 0.04, 0.08, 0.18, 0.7);
   }
 
-  // guicha 鬼差：铁链抽击 + 沉闷“落印”
   function strikeGuicha(t) {
-    var ct = [0.01, 0.055, 0.1, 0.14, 0.18, 0.215];
-    for (var i = 0; i < ct.length; i++) {
-      fxChainTick(t + ct[i], 0.43 + 0.067 * i, 0.9 + 0.035 * i);
-    }
-    fxNoise(0.16, 0.15, 'bandpass', 2600, 5200, 1.1, t + 0.1, 0.05);
-    fxNoise(0.035, 0.25, 'highpass', 4800, 2400, 0.8, t + 0.225, 0.001);
-    fxNoise(0.06, 0.18, 'bandpass', 3100, 1700, 2.0, t + 0.225, 0.001);
-    fxTone('sine', 2100, 900, 0.08, 0.065, t + 0.228, 0.001);
-    fxTone('sine', 82, 34, 0.5, 0.275, t + 0.3, 0.004, 0.02, 260, 80, 1.0);
-    fxTone('sine', 54, 28, 0.82, 0.092, t + 0.31, 0.03, 0.1);
-    fxNoise(0.22, 0.24, 'lowpass', 620, 120, 1.1, t + 0.3, 0.003, 0.02);
-    fxNoise(0.78, 0.088, 'lowpass', 260, 55, 0.9, t + 0.31, 0.03, 0.14);
-    fxTone('triangle', 150, 48, 0.6, 0.054, t + 0.31, 0.006, 0.06, 600, 130, 1.0);
-    fxChainTick(t + 0.42, 0.26, 0.86);
-    fxChainTick(t + 0.57, 0.22, 0.94);
-    fxChainTick(t + 0.72, 0.165, 1.03);
-    fxChainTick(t + 0.86, 0.12, 0.9);
-    fxNoise(0.35, 0.045, 'bandpass', 1900, 900, 1.4, t + 0.48, 0.12);
+    duckConcussion(1.15, 440);
+    var ct = [0.01, 0.055, 0.10, 0.145, 0.19];
+    for (var i = 0; i < ct.length; i++) fxChainTick(t + ct[i], 0.55 + 0.11 * i, 0.9 + 0.04 * i);
+    // 铁链抽击破风 + 沉闷压制落印
+    noiseBufAt(pinkBuf, 0.16, 0.26, 'bandpass', 1800, 4200, 1.3, t + 0.12, 0.04, 0, 0.55);
+    visceralImpact(t + 0.24, 1.38, 0, 0.55, 0.65);
+    modalHit(t + 0.24, [132, 248, 412, 680], [0.15, 0.10, 0.06, 0.035], [0.65, 0.48, 0.32, 0.20], 0.015, 0.7);
+    fxChainTick(t + 0.44, 0.36, 0.88);
+    fxChainTick(t + 0.62, 0.26, 0.96);
   }
 
-  // chaidao 柴刀鬼：沉重锈刀隔空劈断媒介（锋刃破风 + 金属斩入 + 剧烈灵异震荡）
   function strikeChaidao(t) {
-    fxNoise(0.18, 0.28, 'bandpass', 360, 1650, 1.4, t, 0.025, 0.03);
-    fxNoise(0.045, 0.34, 'highpass', 3200, 1400, 0.8, t + 0.05, 0.001);
-    fxNoise(0.09, 0.28, 'bandpass', 2400, 820, 2.0, t + 0.05, 0.0015);
-    fxMetalRing(t + 0.052, [1420, 2260, 3440, 4820], [0.08, 0.06, 0.04, 0.022], [0.42, 0.34, 0.24, 0.16], 4800);
-    fxTone('sawtooth', 175, 42, 0.72, 0.16, t + 0.05, 0.008, 0.05, 920, 160, 1.8);
-    fxTone('sine', 84, 24, 0.98, 0.34, t + 0.05, 0.006, 0.10);
-    fxNoise(0.75, 0.18, 'lowpass', 480, 68, 0.9, t + 0.06, 0.01, 0.10);
-    fxTone('sine', 4900, 4420, 0.82, 0.036, t + 0.12, 0.04, 0.18);
-  }
-
-  // -------------------------------------------------------------------------
-  // 柴刀（v4.1）：出鞘 / 空挥 / 砍入媒介 / 重反噬
-  // 全部现场合成，经 clockOut() = outNode || master 出声，playAt 声像/音量照常生效。
-  // -------------------------------------------------------------------------
-  // 出鞘/握紧：一记握刀的闷响 + 刀身拖出刀鞘的金属摩擦 + 薄刀身余振 + 归位的轻“嗒”
-  function knifeDraw(t) {
-    fxTone('sine', 96, 54, 0.16, 0.24, t + 0.005, 0.004, 0.02, 320, 110, 0.9);
-    fxNoise(0.11, 0.16, 'lowpass', 480, 160, 1.0, t + 0.006, 0.003, 0.01);
-    fxNoise(0.07, 0.07, 'bandpass', 850, 420, 1.8, t + 0.012, 0.004);
-    fxNoise(0.3, 0.2, 'bandpass', 1700, 4300, 2.4, t + 0.035, 0.045, 0.05);
-    fxNoise(0.21, 0.09, 'highpass', 3200, 5200, 1.0, t + 0.06, 0.04, 0.03);
-    fxNoise(0.26, 0.1, 'bandpass', 900, 2600, 3.2, t + 0.03, 0.06, 0.03);
-    fxMetalRing(t + 0.07, [2380, 3160, 4270, 5680], [0.04, 0.032, 0.022, 0.013], [0.24, 0.2, 0.15, 0.11], 4800);
-    fxNoise(0.035, 0.1, 'bandpass', 2600, 1800, 2.2, t + 0.27, 0.0015);
-    fxTone('triangle', 980, 620, 0.06, 0.06, t + 0.272, 0.0015);
-    fxTone('sine', 135, 86, 0.11, 0.12, t + 0.272, 0.003, 0.01, 360, 140, 1.0);
-    fxNoise(0.17, 0.09, 'lowpass', 620, 220, 1.0, t + 0.274, 0.002);
-    fxTone('triangle', 610, 540, 0.2, 0.022, t + 0.29, 0.02, 0.02);
-    fxNoise(0.18, 0.035, 'bandpass', 1400, 700, 2.2, t + 0.3, 0.03);
-  }
-
-  // 空挥：短促低频破风 whoosh（滤波最高只到 1kHz 左右，不刺耳）
-  function knifeSwing(t) {
-    fxNoise(0.38, 0.34, 'bandpass', 210, 760, 1.3, t + 0.01, 0.085, 0.07);
-    fxNoise(0.37, 0.22, 'lowpass', 540, 150, 0.9, t + 0.015, 0.08, 0.07);
-    fxNoise(0.31, 0.085, 'bandpass', 900, 420, 1.8, t + 0.075, 0.06, 0.03);
-    fxTone('sine', 95, 42, 0.33, 0.2, t + 0.015, 0.085, 0.06);
-    fxTone('triangle', 150, 70, 0.29, 0.08, t + 0.03, 0.07, 0.04, 400, 140, 1.2);
-    fxNoise(0.26, 0.06, 'bandpass', 320, 180, 1.4, t + 0.2, 0.055, 0.05);
-  }
-
-  // 砍进鬼的媒介：湿冷金属切入 + 低沉撕裂 + 短促尖啸尾
-  function knifeCut(t) {
-    fxNoise(0.035, 0.255, 'highpass', 3000, 1400, 0.8, t + 0.008, 0.0012);
-    fxNoise(0.07, 0.235, 'bandpass', 2600, 950, 2.0, t + 0.008, 0.0015);
-    fxTone('triangle', 2500, 820, 0.08, 0.098, t + 0.01, 0.0012);
-    fxNoise(0.15, 0.182, 'bandpass', 1100, 360, 2.2, t + 0.02, 0.003, 0.025);
-    fxTone('sine', 300, 86, 0.13, 0.14, t + 0.02, 0.003, 0.006);
-    fxNoise(0.05, 0.098, 'bandpass', 1800, 700, 2.8, t + 0.045, 0.002);
-    fxNoise(0.68, 0.26, 'lowpass', 620, 110, 1.0, t + 0.02, 0.008, 0.03);
-    fxTone('sawtooth', 150, 46, 0.6, 0.098, t + 0.025, 0.012, 0.03, 620, 150, 1.2);
-    fxTone('sine', 76, 30, 0.78, 0.23, t + 0.03, 0.015, 0.06);
-    fxNoise(0.76, 0.14, 'lowpass', 200, 52, 0.9, t + 0.05, 0.02, 0.08);
-    fxCry(t + 0.21, 0.46, 700, 1600, 860, 0.19, 1450, 9.5, 32, 0.03);
-    fxNoise(0.36, 0.09, 'bandpass', 3600, 1500, 1.6, t + 0.22, 0.03);
-    fxTone('sine', 4200, 2800, 0.38, 0.028, t + 0.24, 0.04);
-    fxTone('triangle', 1900, 700, 0.1, 0.066, t + 0.012, 0.0015);
-  }
-
-  // 重反噬：胸口重击 + 第二下心跳 + 骤降的低频 + 耳鸣
-  function knifeBacklash(t) {
-    fxTone('sine', 92, 34, 0.44, 0.3, t + 0.01, 0.004, 0.03, 380, 95, 0.9);
-    fxNoise(0.2, 0.2, 'lowpass', 520, 100, 1.0, t + 0.012, 0.003, 0.015);
-    fxTone('triangle', 170, 62, 0.22, 0.08, t + 0.02, 0.006, 0.03, 600, 160, 1.1);
-    fxNoise(0.1, 0.09, 'bandpass', 760, 260, 1.8, t + 0.016, 0.004);
-    fxTone('sine', 72, 24, 0.92, 0.19, t + 0.05, 0.03, 0.1);
-    fxTone('sawtooth', 64, 26, 0.86, 0.07, t + 0.06, 0.05, 0.08, 180, 60, 1.4);
-    fxNoise(0.92, 0.105, 'lowpass', 260, 45, 0.9, t + 0.08, 0.04, 0.12);
-    fxTone('sine', 58, 38, 0.26, 0.17, t + 0.33, 0.02, 0.03, 300, 90, 0.9);
-    fxNoise(0.15, 0.075, 'lowpass', 400, 110, 1.0, t + 0.33, 0.01);
-    fxTone('sine', 58, 36, 0.28, 0.13, t + 0.58, 0.02, 0.03, 300, 90, 0.9);
-    fxNoise(0.17, 0.06, 'lowpass', 380, 100, 1.0, t + 0.58, 0.012);
-    fxTone('sine', 50, 28, 0.9, 0.1, t + 0.14, 0.1, 0.14);
-    fxNoise(0.9, 0.075, 'lowpass', 200, 42, 0.9, t + 0.12, 0.12, 0.15);
-    fxTone('sine', 5200, 4800, 0.95, 0.042, t + 0.06, 0.04, 0.18);
-    fxTone('sine', 6480, 6120, 0.78, 0.02, t + 0.12, 0.08, 0.1);
-    fxTone('sine', 5200, 5160, 0.85, 0.016, t + 0.14, 0.12);
-    fxNoise(0.3, 0.065, 'bandpass', 1800, 420, 1.6, t + 0.02, 0.02, 0.03);
-    fxTone('triangle', 900, 260, 0.26, 0.04, t + 0.02, 0.004, 0.02, 1800, 400, 1.0);
-  }
-
-  // -------------------------------------------------------------------------
-  // 环境随机单次声（短、克制，约 1 ~ 1.8 秒；经 play() 调用，同样受 playAt 声像影响）
-  // -------------------------------------------------------------------------
-  // 远处管道金属一响：闷敲 + 一串非谐余振 + 被距离吃掉高频的回声
-  function ambPipe(t) {
-    fxNoise(0.12, 0.09, 'bandpass', 820, 480, 2.2, t + 0.01, 0.004);
-    fxTone('triangle', 172, 112, 0.35, 0.085, t + 0.01, 0.004, 0.03, 700, 300, 0.9);
-    var fs = [236, 389, 562, 817, 1180, 1603, 2154];
-    var am = [0.07, 0.06, 0.05, 0.04, 0.028, 0.018, 0.011];
-    var du = [1.35, 1.2, 1.02, 0.86, 0.68, 0.52, 0.38];
-    fxMetalRing(t + 0.012, fs, am, du, 1500);
-    fxNoise(0.55, 0.04, 'bandpass', 1400, 500, 3.0, t + 0.02, 0.02);
-    var et = t + 0.3;
-    for (var i = 0; i < 5; i++) {
-      fxTone('sine', fs[i] * 0.995, fs[i] * 0.99, du[i] * 0.55, am[i] * 0.32,
-        et + i * 0.008, 0.012, 0, 1000, 0, 0.7);
-    }
-    fxNoise(0.5, 0.03, 'lowpass', 700, 260, 0.8, et + 0.02, 0.03);
-  }
-
-  // 一滴水落铁皮的回声：主滴 + 小回弹 + 渐远的三次回声 + 铁皮低鸣
-  function ambDrip(t) {
-    fxTone('sine', 1650, 520, 0.13, 0.16, t + 0.01, 0.002, 0.006);
-    fxNoise(0.022, 0.085, 'bandpass', 2800, 1600, 2.6, t + 0.01, 0.001);
-    fxTone('sine', 371, 342, 0.55, 0.045, t + 0.012, 0.003, 0.02);
-    fxTone('sine', 742, 694, 0.4, 0.03, t + 0.012, 0.003, 0.02);
-    fxTone('triangle', 2480, 2380, 0.16, 0.028, t + 0.012, 0.002);
-    fxTone('sine', 1980, 880, 0.07, 0.055, t + 0.085, 0.002, 0.005);
-    fxTone('sine', 1320, 560, 0.13, 0.045, t + 0.22, 0.004, 0.006, 2200, 900, 0.8);
-    fxTone('sine', 371, 342, 0.4, 0.02, t + 0.23, 0.008);
-    fxTone('sine', 1120, 520, 0.13, 0.022, t + 0.42, 0.008, 0.006, 1600, 700, 0.8);
-    fxTone('sine', 980, 470, 0.15, 0.01, t + 0.68, 0.012, 0.006, 1400, 600, 0.8);
-    fxNoise(0.4, 0.018, 'bandpass', 1200, 600, 2.0, t + 0.2, 0.03);
-    fxTone('sine', 58, 44, 0.4, 0.04, t + 0.03, 0.08);
-  }
-
-  // 日光灯镇流器嗡嗡一闪：接触不良的几次闪烁 + 一段持续嗡鸣 + 灯管细鸣
-  function ambBuzz(t) {
-    var starts = [0.01, 0.09, 0.18, 0.29, 0.385, 0.45];
-    var durs = [0.06, 0.07, 0.065, 0.07, 0.06, 0.42];
-    for (var i = 0; i < starts.length; i++) {
-      var at = t + starts[i], d = durs[i];
-    var v = i === starts.length - 1 ? 0.8 : 0.6 + 0.08 * (i % 3);
-      fxTone('sawtooth', 100, 98.5, d, 0.09 * v, at, 0.004, Math.max(0, d - 0.02), 1400, 950, 1.4);
-      fxTone('square', 50, 49.3, d, 0.045 * v, at, 0.005, Math.max(0, d - 0.02), 500, 350, 1.0);
-      fxTone('sine', 200, 198, d, 0.033 * v, at, 0.004);
-      fxNoise(d, 0.068 * v, 'bandpass', 2300, 1700, 2.0, at, 0.004, Math.max(0, d - 0.02));
-    }
-    fxNoise(0.018, 0.135, 'bandpass', 3600, 2600, 2.5, t + 0.048, 0.001);
-    fxNoise(0.014, 0.105, 'bandpass', 3000, 2400, 2.5, t + 0.245, 0.001);
-    fxTone('sine', 2980, 2960, 0.5, 0.018, t + 0.48, 0.06);
-  }
-
-  // 老厂房梁木/铁皮低哑一响：几段被重量挤出来的吱哑 + 铁皮轻颤
-  function ambCreak(t) {
-    fxNoise(0.5, 0.126, 'bandpass', 360, 200, 3.4, t + 0.02, 0.08, 0.1);
-    fxTone('sawtooth', 82, 58, 0.55, 0.098, t + 0.03, 0.1, 0.08, 440, 260, 2.2);
-    fxTone('sawtooth', 64, 47, 0.5, 0.077, t + 0.21, 0.09, 0.12, 360, 210, 2.4);
-    fxNoise(0.34, 0.098, 'bandpass', 470, 280, 4.0, t + 0.28, 0.08, 0.07);
-    fxTone('triangle', 148, 112, 0.6, 0.07, t + 0.04, 0.08, 0.08, 520, 240, 1.4);
-    fxTone('sine', 690, 610, 0.45, 0.035, t + 0.35, 0.08);
-    fxNoise(0.28, 0.049, 'bandpass', 1800, 900, 2.4, t + 0.45, 0.08);
-    fxTone('sine', 54, 39, 0.9, 0.098, t + 0.08, 0.22, 0.08);
-  }
-
-  // 很远处的旧广播：电流底噪、调谐啸叫、断续载波与爆裂 —— 没有人声、没有词句
-  function ambRadio(t) {
-    fxNoise(1.7, 0.075, 'bandpass', 1700, 1100, 1.6, t + 0.04, 0.12, 0.15);
-    fxNoise(0.5, 0.098, 'bandpass', 2400, 1700, 1.1, t + 0.2, 0.05, 0.08);
-    fxNoise(0.42, 0.105, 'bandpass', 1300, 1900, 1.3, t + 0.82, 0.06, 0.08);
-    fxNoise(0.3, 0.075, 'bandpass', 900, 1400, 2.0, t + 1.3, 0.07, 0.05);
-    fxTone('sine', 1480, 2240, 0.35, 0.045, t + 0.17, 0.08, 0.04);
-    fxTone('sine', 2540, 1760, 0.32, 0.036, t + 0.72, 0.06, 0.04);
-    fxTone('triangle', 720, 1080, 0.3, 0.03, t + 1.1, 0.08);
-    fxTone('sine', 100, 99, 1.65, 0.042, t + 0.05, 0.15, 0.2);
-    fxTone('sawtooth', 50, 49.5, 1.6, 0.027, t + 0.05, 0.15, 0.2, 300, 220, 1.0);
-    var ct = [0.11, 0.37, 0.63, 0.69, 1.08, 1.43, 1.55];
-    for (var i = 0; i < ct.length; i++) {
-      fxNoise(0.014, 0.105, 'highpass', 2600, 2000, 0.9, t + ct[i], 0.0012);
-    }
-    fxNoise(1.7, 0.068, 'lowpass', 260, 160, 1.0, t + 0.08, 0.2);
+    duckConcussion(1.25, 420);
+    // 锈刀破风劈落 + 重铁切肉斩骨 + 媒介断裂灵异震荡
+    noiseBufAt(pinkBuf, 0.16, 0.30, 'bandpass', 340, 1550, 1.4, t, 0.02, 0.02, 0.5);
+    visceralImpact(t + 0.05, 1.35, 1.1, 1.15, 0.6);
+    modalHit(t + 0.05, [1320, 2140, 3280, 4680], [0.085, 0.065, 0.042, 0.024], [0.46, 0.36, 0.25, 0.16], 0.02, 0.68, 3400, 0.32);
+    noiseBufAt(brownBuf, 0.95, 0.36, 'lowpass', 240, 46, 1.0, t + 0.06, 0.01, 0.14, 0.65);
+    clockTone('sine', 4820, 4350, 0.88, 0.034, t + 0.12, 0.04, 0.18, 0, 0, 0.7, 0.35);
   }
 
   // =========================================================================
-  // 环境天气层（与 setAmbience 并行叠加，不覆盖 day/night/other）
-  // setWeather('normal'|'power'|'rain'|'fog'|'help')，四层共用 master 前的
-  // weatherBus；每层一个增益节点，切换时 linearRamp 1.0s 渐入渐出，不截断别的声。
-  // 全部节点在 init 时一次性建好并常驻（未选中的层增益为 0），不使用计时器，
-  // 离线渲染与真实播放都能确定地听到；init 前调用 setWeather 会先记下，init 后应用。
+  // 柴刀（出鞘 / 空挥 / 斩中媒介 / 诅咒反噬）
+  // =========================================================================
+  function knifeDraw(t) {
+    // 握紧粗糙木柄 + 生锈铁刀擦出布套 + 冷暗钢鸣
+    visceralImpact(t + 0.005, 0.42, 0, 0, 0.25);
+    noiseBufAt(crackleBuf, 0.28, 0.22, 'bandpass', 1900, 4300, 2.2, t + 0.03, 0.04, 0.05, 0.45);
+    noiseBufAt(pinkBuf, 0.26, 0.16, 'bandpass', 950, 2700, 2.8, t + 0.03, 0.05, 0.03, 0.42);
+    modalHit(t + 0.06, [2180, 3040, 4190, 5520], [0.038, 0.030, 0.020, 0.012], [0.28, 0.22, 0.16, 0.11], 0.018, 0.55);
+    noiseBufAt(pinkBuf, 0.04, 0.14, 'bandpass', 1800, 950, 1.8, t + 0.27, 0.002, 0, 0.35);
+  }
+
+  function knifeSwing(t) {
+    // 重型铁刀抡圆劈开潮湿空气的低沉破风声
+    noiseBufAt(pinkBuf, 0.34, 0.36, 'bandpass', 180, 740, 1.2, t + 0.01, 0.075, 0.05, 0.38);
+    noiseBufAt(brownBuf, 0.32, 0.28, 'lowpass', 380, 120, 0.9, t + 0.015, 0.07, 0.05, 0.35);
+    noiseBufAt(pinkBuf, 0.22, 0.12, 'bandpass', 1100, 480, 2.0, t + 0.08, 0.04, 0.02, 0.38);
+  }
+
+  function knifeCut(t) {
+    // 重刃斩入湿冷厉鬼实体 + 锈铁颤鸣 + 灵异裂帛尖啸尾
+    visceralImpact(t + 0.008, 1.22, 1.15, 0.95, 0.55);
+    modalHit(t + 0.01, [1680, 2540, 3690, 4980], [0.068, 0.052, 0.034, 0.020], [0.34, 0.26, 0.18, 0.12], 0.02, 0.62, 3200, 0.28);
+    noiseBufAt(brownBuf, 0.72, 0.32, 'lowpass', 260, 52, 1.0, t + 0.03, 0.015, 0.08, 0.58);
+    // 被肢解厉鬼短促压抑的阴灵嘶鸣
+    vocalFormant(t + 0.16, 0.48, 520, 1120, 480, 0.20, 0.68, 'ee', 8.5, 22, 0.78);
+  }
+
+  function knifeBacklash(t) {
+    // 柴刀诅咒反噬：自己胸口/手臂同步受创 + 耳鸣脑震荡 + 沉重双心跳
+    duckConcussion(1.2, 460);
+    visceralImpact(t + 0.01, 1.28, 0.85, 0.75, 0.5);
+    noiseBufAt(brownBuf, 0.95, 0.34, 'lowpass', 210, 42, 0.95, t + 0.06, 0.04, 0.14, 0.55);
+    // 沉重血脉搏动
+    clockTone('sine', 56, 36, 0.22, 0.24, t + 0.34, 0.012, 0.02);
+    clockTone('sine', 52, 34, 0.24, 0.18, t + 0.60, 0.014, 0.02);
+    clockTone('sine', 5150, 4780, 0.95, 0.042, t + 0.06, 0.04, 0.22, 0, 0, 0.7, 0.32);
+  }
+
+  // =========================================================================
+  // 环境随机单次声（全部带真实走廊混响与材质细节）
+  // =========================================================================
+  function ambPipe(t) {
+    // 远处空心铁水管/暖气管冷不丁「当」一响 + 漫长空洞余振
+    noiseBufAt(crackleBuf, 0.06, 0.15, 'bandpass', 1100, 520, 1.8, t + 0.01, 0.002, 0, 0.75);
+    modalHit(t + 0.012, [218, 374, 589, 892, 1340, 1960],
+      [0.075, 0.065, 0.052, 0.036, 0.022, 0.012],
+      [1.45, 1.28, 1.08, 0.85, 0.62, 0.42], 0.03, 0.82);
+    noiseBufAt(brownBuf, 0.42, 0.12, 'lowpass', 240, 95, 0.9, t + 0.015, 0.006, 0.02, 0.75);
+  }
+
+  function ambDrip(t) {
+    // 真实潮湿走廊滴水：主滴 + 轻微二次溅滴 + 远回声（全为上挑 Minnaert 气泡声）
+    realWaterDrop(t + 0.01, 1040, 0.18, 0.78);
+    realWaterDrop(t + 0.11, 1480, 0.065, 0.72);
+    realWaterDrop(t + 0.28, 920, 0.038, 0.85);
+  }
+
+  function ambBuzz(t) {
+    // 老化日光灯镇流器 50Hz/100Hz 接触不良打火闪烁（低通柔和 + 真实火花噼啪）
+    var starts = [0.01, 0.095, 0.19, 0.30, 0.41, 0.49];
+    var durs = [0.055, 0.065, 0.06, 0.07, 0.05, 0.48];
+    for (var i = 0; i < starts.length; i++) {
+      var at = t + starts[i], d = durs[i], v = i === starts.length - 1 ? 0.78 : 0.55 + 0.1 * (i % 3);
+      clockTone('sawtooth', 100, 99.2, d, 0.065 * v, at, 0.004, Math.max(0, d - 0.02), 680, 420, 1.3, 0.45);
+      clockTone('sine', 50, 49.6, d, 0.05 * v, at, 0.005, Math.max(0, d - 0.02), 0, 0, 0.7, 0.45);
+      noiseBufAt(crackleBuf, d, 0.085 * v, 'bandpass', 2600, 1700, 2.2, at, 0.003, Math.max(0, d - 0.02), 0.45);
+    }
+    noiseBufAt(crackleBuf, 0.02, 0.18, 'highpass', 3400, 2400, 1.2, t + 0.045, 0.001, 0, 0.5);
+  }
+
+  function ambCreak(t) {
+    // 老房梁木/旧地板承重粘滑吱哑（绝无卡通锯齿波滑音）
+    stickSlipCreak(t + 0.02, 0.62, 16, 36, 260, 0.22, 0.72);
+    stickSlipCreak(t + 0.36, 0.44, 24, 14, 340, 0.15, 0.75);
+    noiseBufAt(brownBuf, 0.85, 0.15, 'lowpass', 120, 52, 0.9, t + 0.05, 0.18, 0.1, 0.65);
+  }
+
+  function ambRadio(t) {
+    // 远处旧收音机/老电视雪花底噪 + 断续短波载波 + 含糊失真阴灵残音
+    noiseBufAt(pinkBuf, 1.75, 0.095, 'bandpass', 1650, 1050, 1.8, t + 0.04, 0.14, 0.18, 0.75);
+    noiseBufAt(crackleBuf, 1.65, 0.12, 'bandpass', 2800, 1600, 1.6, t + 0.08, 0.12, 0.15, 0.72);
+    clockTone('sine', 1620, 2180, 0.28, 0.022, t + 0.22, 0.07, 0.04, 0, 0, 0.7, 0.65);
+    clockTone('sine', 2360, 1840, 0.25, 0.018, t + 0.78, 0.06, 0.03, 0, 0, 0.7, 0.65);
+    // 一闪而过的极模糊失真老广播叹息
+    vocalFormant(t + 0.45, 0.38, 168, 152, 128, 0.065, 0.85, 'u', 4.2, 5, 0.82);
+    vocalFormant(t + 1.02, 0.32, 146, 134, 112, 0.055, 0.88, 'gasp', 3.8, 4, 0.82);
+  }
+
+  // =========================================================================
+  // 天气声景层（粉/棕/颗粒噪声建模，潮湿写实）
   // =========================================================================
   var WEATHER_KINDS = { normal: 1, power: 1, rain: 1, fog: 1, help: 1 };
 
@@ -1245,173 +1207,128 @@ MR.Audio = (function () {
     return o;
   }
 
-  function wOsc(type, freq, gainVal, dest) {
+  function wOsc(type, freq, gainVal, destNode) {
     var o = ctx.createOscillator();
     o.type = type; o.frequency.value = freq;
     var g = ctx.createGain(); g.gain.value = gainVal;
-    o.connect(g); g.connect(dest);
+    o.connect(g); g.connect(destNode);
     o.start(0);
     return g;
   }
 
-  function wNoiseBed(type, freq, q, gainVal, dest) {
+  function wNoiseBed(buf, type, freq, q, gainVal, destNode) {
     var nz = ctx.createBufferSource();
-    nz.buffer = noiseBuf; nz.loop = true;
+    nz.buffer = buf || pinkBuf; nz.loop = true;
     var f = ctx.createBiquadFilter();
     f.type = type; f.frequency.value = freq; f.Q.value = q;
     var g = ctx.createGain(); g.gain.value = gainVal;
-    nz.connect(f); f.connect(g); g.connect(dest);
+    nz.connect(f); f.connect(g); g.connect(destNode);
     nz.start(0, Math.random() * 1.7);
     return { src: nz, filter: f, gain: g };
   }
 
-  // 屋檐滴水循环：4.4s 里七滴错落的“嗒”，每滴是一小段下潜正弦 + 一点水花 click。
+  // 真实屋檐滴水循环缓冲（全部使用上挑 Minnaert 气泡声）
   function makeDripBuffer() {
-    var sr = ctx.sampleRate, seconds = 4.4;
+    var sr = ctx.sampleRate, seconds = 4.6;
     var len = Math.floor(sr * seconds);
     var buf = ctx.createBuffer(1, len, sr);
     var d = buf.getChannelData(0);
     var evs = [
-      [0.32, 1760, 0.055, 0.19], [0.93, 1290, 0.038, 0.22], [1.51, 2200, 0.046, 0.14],
-      [2.06, 1580, 0.06, 0.2], [2.79, 2470, 0.032, 0.12], [3.24, 1390, 0.046, 0.24],
-      [3.85, 1930, 0.04, 0.16]
+      [0.34, 960, 0.065, 0.042], [0.98, 1220, 0.048, 0.036], [1.62, 860, 0.058, 0.046],
+      [2.18, 1380, 0.052, 0.034], [2.88, 1080, 0.042, 0.040], [3.42, 920, 0.060, 0.044],
+      [4.05, 1180, 0.046, 0.038]
     ];
     for (var e = 0; e < evs.length; e++) {
       var at = evs[e][0], f0 = evs[e][1], amp = evs[e][2], dur = evs[e][3];
       var start = Math.floor(at * sr), n = Math.floor(dur * sr), ph = 0;
       for (var i = 0; i < n && start + i < len; i++) {
         var tt = i / sr, u = tt / dur;
-        var f = f0 * Math.pow(0.5, Math.min(1, u * 1.8));
+        var f = f0 * Math.pow(2.35, Math.min(1, u * 1.35)); // 上挑气泡共振
         ph += 2 * Math.PI * f / sr;
-        var env = Math.exp(-tt / (dur * 0.24)) * Math.min(1, tt / 0.0018);
+        var env = Math.exp(-tt / (dur * 0.34)) * Math.min(1, tt / 0.002);
         d[start + i] += amp * env * Math.sin(ph);
       }
-      for (var c = 0; c < Math.min(Math.floor(0.012 * sr), len - start); c++) {
-        d[start + c] += amp * 0.55 * (Math.random() * 2 - 1) * Math.exp(-c / (0.0022 * sr));
+      for (var c = 0; c < Math.min(Math.floor(0.010 * sr), len - start); c++) {
+        d[start + c] += amp * 0.35 * (Math.random() * 2 - 1) * Math.exp(-c / (0.002 * sr));
       }
     }
     return buf;
   }
 
-  // 远处的人声气声循环：6.6s 里三次很轻的呼气（气声 + 一点点浊音低谷），
-  // 另有一记极轻的手电开关“嗒”；含糊、不构成字词。
   function makeBreathBuffer() {
-    var sr = ctx.sampleRate, seconds = 6.6;
+    var sr = ctx.sampleRate, seconds = 6.8;
     var len = Math.floor(sr * seconds);
     var buf = ctx.createBuffer(1, len, sr);
     var d = buf.getChannelData(0);
     var evs = [
-      [0.55, 1.25, 0.72, 172], [2.55, 1.05, 0.58, 158], [4.3, 1.45, 0.68, 146]
+      [0.6, 1.35, 0.65, 152], [2.7, 1.12, 0.54, 144], [4.55, 1.52, 0.62, 136]
     ];
     for (var e = 0; e < evs.length; e++) {
       var at = evs[e][0], dur = evs[e][1], amp = evs[e][2], f0 = evs[e][3];
       var start = Math.floor(at * sr), n = Math.floor(dur * sr), ph = 0;
       for (var i = 0; i < n && start + i < len; i++) {
         var tt = i / sr, u = tt / dur;
-        var env = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.72)), 1.25);
-        env *= 0.82 + 0.18 * Math.sin(2 * Math.PI * 2.1 * tt + e * 1.3);
-        ph += 2 * Math.PI * (f0 * (1 - 0.16 * u)) / sr;
-        var vo = 0.13 * Math.sin(ph) * Math.sin(Math.PI * Math.min(1, u * 1.2));
+        var env = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.72)), 1.35);
+        ph += 2 * Math.PI * (f0 * (1 - 0.14 * u)) / sr;
+        var vo = 0.09 * Math.sin(ph) * Math.sin(Math.PI * Math.min(1, u * 1.2));
         d[start + i] += ((Math.random() * 2 - 1) * amp + vo * amp) * env;
-      }
-      if (e === 0) {
-        // 手电开关极轻的一下“嗒”
-        var cs = Math.max(0, start - Math.floor(0.012 * sr));
-        for (var c = 0; c < Math.floor(0.012 * sr) && cs + c < len; c++) {
-          d[cs + c] += 0.16 * (Math.random() * 2 - 1) * Math.exp(-c / (0.0016 * sr));
-        }
       }
     }
     return buf;
   }
 
-  // 一次性把四层天气节点建好。各层内部电平压得很低，只做底噪；层增益由 applyWeather 控制。
   function startWeather() {
     weatherLayers = {};
     weatherBus = ctx.createGain();
     weatherBus.gain.value = 1;
-    weatherBus.connect(master);
+    weatherBus.connect(busIn || master);
 
-    // --- rain：细密雨声 + 屋檐滴水（filtered noise 为主） ---
+    // rain：真实湿润雨幕（粉噪中频雨帘 + 颗粒噪细雨打叶 + 上挑屋檐滴水）
     var rain = ctx.createGain(); rain.gain.value = 0; rain.connect(weatherBus); weatherLayers.rain = rain;
-    var rainMix = ctx.createGain(); rainMix.gain.value = 0.9; rainMix.connect(rain);
-    wLfo(0.067, 0.09, rainMix.gain);
-    wNoiseBed('highpass', 2900, 0.55, 0.03, rainMix);
-    wNoiseBed('bandpass', 1050, 0.6, 0.062, rainMix);
-    wNoiseBed('lowpass', 360, 0.75, 0.05, rainMix);
-    wNoiseBed('bandpass', 4500, 1.5, 0.018, rainMix);
+    var rainMix = ctx.createGain(); rainMix.gain.value = 0.92; rainMix.connect(rain);
+    wLfo(0.062, 0.11, rainMix.gain);
+    wNoiseBed(pinkBuf, 'bandpass', 1180, 0.55, 0.075, rainMix);
+    wNoiseBed(brownBuf, 'lowpass', 320, 0.75, 0.055, rainMix);
+    wNoiseBed(crackleBuf, 'bandpass', 3800, 1.1, 0.036, rainMix);
     var dripSrc = ctx.createBufferSource();
     dripSrc.buffer = makeDripBuffer(); dripSrc.loop = true;
-    var dripG = ctx.createGain(); dripG.gain.value = 0.72;
-    dripSrc.connect(dripG); dripG.connect(rainMix); dripSrc.start(0);
+    var dripG = ctx.createGain(); dripG.gain.value = 0.76;
+    dripSrc.connect(dripG); dripG.connect(rainMix);
+    if (revIn) { var drs = ctx.createGain(); drs.gain.value = 0.55; dripG.connect(drs); drs.connect(revIn); }
+    dripSrc.start(0);
 
-    // --- power：断电后的低电流嗡 + 偶尔机械低鸣（缓慢起伏，不用计时器） ---
+    // power：断电建筑沉寂 + 地下配电房低频交流嗡鸣 + 缓慢机械震颤
     var power = ctx.createGain(); power.gain.value = 0; power.connect(weatherBus); weatherLayers.power = power;
-    wNoiseBed('lowpass', 95, 0.75, 0.085, power);
-    wNoiseBed('bandpass', 1320, 2.2, 0.022, power);
-    var h50 = wOsc('sine', 50, 0.032, power);
-    wLfo(0.19, 0.004, h50.gain);
-    wOsc('triangle', 100, 0.008, power);
-    wOsc('sine', 150, 0.0025, power);
-    var moanLp = ctx.createBiquadFilter();
-    moanLp.type = 'lowpass'; moanLp.frequency.value = 115; moanLp.Q.value = 2.6;
-    var moanVca = ctx.createGain(); moanVca.gain.value = 0.42;
-    var moanLevel = ctx.createGain(); moanLevel.gain.value = 0.1;
-    moanLp.connect(moanVca); moanVca.connect(moanLevel); moanLevel.connect(power);
-    var m1 = ctx.createOscillator(); m1.type = 'sawtooth'; m1.frequency.value = 41.3;
-    var m1g = ctx.createGain(); m1g.gain.value = 0.28; m1.connect(m1g); m1g.connect(moanLp); m1.start(0);
-    var m2 = ctx.createOscillator(); m2.type = 'sawtooth'; m2.frequency.value = 43.7;
-    var m2g = ctx.createGain(); m2g.gain.value = 0.24; m2.connect(m2g); m2g.connect(moanLp); m2.start(0);
-    wLfo(0.107, 0.28, moanVca.gain);
-    wLfo(0.069, 0.12, moanVca.gain);
+    wNoiseBed(brownBuf, 'lowpass', 95, 0.75, 0.11, power);
+    wNoiseBed(pinkBuf, 'bandpass', 1240, 2.8, 0.018, power);
+    var h50 = wOsc('sine', 50, 0.026, power);
+    wLfo(0.17, 0.004, h50.gain);
+    wOsc('sine', 100, 0.007, power);
 
-    // --- fog：更闷的低频雾压 + 极轻的空风 ---
+    // fog：浓雾压迫低频气压 + 穿过旧楼道缝隙的幽风
     var fog = ctx.createGain(); fog.gain.value = 0; fog.connect(weatherBus); weatherLayers.fog = fog;
-    var fogSub = wOsc('sine', 38, 0.048, fog);
-    wLfo(0.057, 0.014, fogSub.gain);
-    var fogSub2 = wOsc('sine', 52, 0.018, fog);
-    wLfo(0.083, 0.005, fogSub2.gain);
-    wNoiseBed('lowpass', 120, 0.8, 0.12, fog);
-    wNoiseBed('lowpass', 240, 0.7, 0.035, fog);
-    var windF = ctx.createBiquadFilter();
-    windF.type = 'bandpass'; windF.frequency.value = 380; windF.Q.value = 2.6;
-    var windG = ctx.createGain(); windG.gain.value = 0.22;
-    var windVca = ctx.createGain(); windVca.gain.value = 0.4;
-    var wn1 = ctx.createBufferSource(); wn1.buffer = noiseBuf; wn1.loop = true;
+    wNoiseBed(brownBuf, 'lowpass', 110, 0.85, 0.14, fog);
+    var windF = ctx.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 340; windF.Q.value = 3.2;
+    var windG = ctx.createGain(); windG.gain.value = 0.18;
+    var windVca = ctx.createGain(); windVca.gain.value = 0.42;
+    var wn1 = ctx.createBufferSource(); wn1.buffer = pinkBuf; wn1.loop = true;
     wn1.connect(windF); windF.connect(windG); windG.connect(windVca); windVca.connect(fog);
     wn1.start(0, Math.random() * 1.7);
-    wLfo(0.038, 85, windF.frequency);
-    wLfo(0.063, 0.3, windVca.gain);
-    var wind2F = ctx.createBiquadFilter();
-    wind2F.type = 'bandpass'; wind2F.frequency.value = 620; wind2F.Q.value = 3.4;
-    var wind2G = ctx.createGain(); wind2G.gain.value = 0.12;
-    var wind2Vca = ctx.createGain(); wind2Vca.gain.value = 0.26;
-    var wn2 = ctx.createBufferSource(); wn2.buffer = noiseBuf; wn2.loop = true;
-    wn2.connect(wind2F); wind2F.connect(wind2G); wind2G.connect(wind2Vca); wind2Vca.connect(fog);
-    wn2.start(0, Math.random() * 1.7);
-    wLfo(0.052, 70, wind2F.frequency);
-    wLfo(0.047, 0.18, wind2Vca.gain);
+    wLfo(0.036, 90, windF.frequency);
+    wLfo(0.058, 0.28, windVca.gain);
 
-    // --- help：远处极轻的手电气声 / 不清晰的人声呼气 + 手电高频细鸣 ---
+    // help：极远处含糊人声呼气 + 微微静电嘶声
     var help = ctx.createGain(); help.gain.value = 0; help.connect(weatherBus); weatherLayers.help = help;
     var breathSrc = ctx.createBufferSource();
     breathSrc.buffer = makeBreathBuffer(); breathSrc.loop = true;
-    var hLp = ctx.createBiquadFilter(); hLp.type = 'lowpass'; hLp.frequency.value = 430; hLp.Q.value = 0.8;
-    var hLg = ctx.createGain(); hLg.gain.value = 0.09;
-    breathSrc.connect(hLp); hLp.connect(hLg); hLg.connect(help);
-    var hHp = ctx.createBiquadFilter(); hHp.type = 'highpass'; hHp.frequency.value = 280;
-    var hBp = ctx.createBiquadFilter(); hBp.type = 'bandpass'; hBp.frequency.value = 1000; hBp.Q.value = 0.8;
+    var hBp = ctx.createBiquadFilter(); hBp.type = 'bandpass'; hBp.frequency.value = 880; hBp.Q.value = 1.1;
     var hBg = ctx.createGain(); hBg.gain.value = 0.14;
-    breathSrc.connect(hHp); hHp.connect(hBp); hBp.connect(hBg); hBg.connect(help);
+    breathSrc.connect(hBp); hBp.connect(hBg); hBg.connect(help);
+    if (revIn) { var hrs = ctx.createGain(); hrs.gain.value = 0.65; hBg.connect(hrs); hrs.connect(revIn); }
     breathSrc.start(0);
-    var hw = wOsc('sine', 2880, 0.0042, help);
-    wLfo(0.27, 0.0012, hw.gain);
-    var hw2 = wOsc('sine', 4310, 0.0015, help);
-    wLfo(0.19, 0.0004, hw2.gain);
-    wNoiseBed('bandpass', 3300, 5.0, 0.03, help);
+    wNoiseBed(crackleBuf, 'bandpass', 2900, 3.2, 0.022, help);
   }
 
-  // 天气层交叉淡入淡出：1.0 秒线性 ramp；只动天气层自身，不碰 ambGain/drone/tension。
   function applyWeather(kind, smooth) {
     if (!weatherLayers || !ctx) return;
     var t = now();
@@ -1424,17 +1341,11 @@ MR.Audio = (function () {
           g.gain.cancelScheduledValues(t);
           g.gain.setValueAtTime(v, t);
         } else {
-          if (g.gain.cancelAndHoldAtTime) {
-            g.gain.cancelAndHoldAtTime(t);
-          } else {
-            g.gain.cancelScheduledValues(t);
-            g.gain.setValueAtTime(g.gain.value, t);
-          }
+          if (g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(t);
+          else { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); }
           g.gain.linearRampToValueAtTime(v, t + 1.0);
         }
-      } catch (e) {
-        try { g.gain.value = v; } catch (e2) {}
-      }
+      } catch (e) { try { g.gain.value = v; } catch (e2) {} }
     }
   }
 
@@ -1446,367 +1357,243 @@ MR.Audio = (function () {
   }
 
   // =========================================================================
-  // v4.3 成体系背景音乐：12 个场景主题（含 hub）+ 11 个鬼主题 + 11 个鬼追逐层
-  // + 11 个短 attack stinger + 烛火护身层 + ending 尾声。全部 WebAudio 现场合成。
-  // 复音经临时 outNode 进入各自 voice gain → 层总和 → 独立 music.bus → master，
-  // 不改现有 SFX/时钟/环境/天气路径。首次激活预排 10.5s；实时只用一个 200ms
-  // 定时器做 2.5s lookahead（离线渲染不依赖定时器推进）。
+  // 中式阴暗恐怖声景配乐（《港诡实录 / 纸嫁衣》风）
+  // 彻底废除 8-bit 16步循环电子小调，改为：
+  //   - 极克制、留白深广的走廊混响暗黑氛围
+  //   - 哀怨微走音拉弦（二胡/水琴/大提琴松香摩擦）、远寺引磬/古琴泛音、打更木梆、丧鼓
+  //   - 追逐时切入震撼实感丧鼓/铁门闷撞/刺耳金属拉弦（waterphone），绝无电子舞曲感
   // =========================================================================
   var MUSIC_MODES = { off: 1, hub: 1, explore: 1, hunt: 1, attack: 1, ending: 1 };
   var MUSIC_SCENES = { mill: 1, mall: 1, community: 1, school: 1, hospital: 1, hotel: 1, funeral: 1, qizhong: 1, huanggang: 1, gujie: 1, subway: 1, hub: 1 };
   var MUSIC_GHOSTS = { ying: 1, ku: 1, sheng: 1, qiao: 1, jing: 1, guiying: 1, paijian: 1, jiaoming: 1, kesou: 1, guihua: 1, guicha: 1, chaidao: 1 };
-  var MUSIC_LOOK = 2.5, MUSIC_PRIME = 10.5;
-  var GHOST_STEP = { ying: 0.44, ku: 0.55, sheng: 0.36, qiao: 0.34, jing: 0.48, guiying: 0.27, paijian: 0.5, jiaoming: 0.35, kesou: 0.46, guihua: 0.44, guicha: 0.37, chaidao: 0.52 };
-  var HUNT_STEP = { ying: 0.29, ku: 0.36, sheng: 0.25, qiao: 0.23, jing: 0.3, guiying: 0.21, paijian: 0.28, jiaoming: 0.26, kesou: 0.24, guihua: 0.34, guicha: 0.27, chaidao: 0.30 };
-  var GHOST_GAIN = { ying: 1.0, ku: 1.5, sheng: 1.7, qiao: 2.5, jing: 1.0, guiying: 1.4, paijian: 2.8, jiaoming: 2.0, kesou: 2.1, guihua: 1.4, guicha: 1.25, chaidao: 1.5 };
+  var MUSIC_LOOK = 2.6, MUSIC_PRIME = 10.5;
+  var GHOST_STEP = { ying: 0.72, ku: 0.85, sheng: 0.64, qiao: 0.58, jing: 0.74, guiying: 0.42, paijian: 0.78, jiaoming: 0.66, kesou: 0.72, guihua: 0.76, guicha: 0.64, chaidao: 0.78 };
+  var HUNT_STEP = { ying: 0.34, ku: 0.40, sheng: 0.32, qiao: 0.28, jing: 0.36, guiying: 0.26, paijian: 0.34, jiaoming: 0.32, kesou: 0.30, guihua: 0.38, guicha: 0.30, chaidao: 0.34 };
+  var GHOST_GAIN = { ying: 1.0, ku: 1.35, sheng: 1.4, qiao: 1.8, jing: 1.0, guiying: 1.25, paijian: 1.8, jiaoming: 1.5, kesou: 1.5, guihua: 1.25, guicha: 1.2, chaidao: 1.35 };
 
-  // 12 个场景主题：调式 / 速度 / 主奏音色 / 低音 / 节奏 / 和声垫各不同。
+  // 12 个场景暗黑声景配置（节奏放慢至 36~52 BPM，大段留白，真实中式民乐与环境共鸣）
   var SCENES = {
-    mill: { bpm: 72, root: 73.42, scale: [0, 3, 5, 7, 10, 12, 15, 17],
-      lead: 'guqin', leadLo: 2, leadDur: 1.35, leadGain: 0.048,
-      leadPat: [3, null, 4, null, 2, null, 0, null, 3, null, 5, null, 4, null, null, null],
-      bass: 'bow', bassLo: 1, bassDur: 1.8, bassGain: 0.055,
-      bassPat: [0, null, null, 0, null, null, 3, null, 0, null, null, 2, null, null, 0, null],
-      percGain: 0.032, percPat: [null, null, 'clank', null, null, null, null, null, 'drum', null, null, null, null, 'clank', null, 'drum'],
-      pad: { inst: 'bowed', lo: 1, notes: [0, 7], every: 16, dur: 6.0, gain: 0.012 } },
-    mall: { bpm: 92, root: 87.31, scale: [0, 2, 4, 7, 9, 12, 14, 16],
-      lead: 'box', leadLo: 4, leadDur: 0.85, leadGain: 0.032,
-      leadPat: [0, 2, 4, 2, 5, 4, 2, 4, 0, 2, 4, 5, 7, 5, 4, 2],
-      bass: 'sine', bassLo: 1, bassDur: 1.25, bassGain: 0.044,
-      bassPat: [0, null, null, 0, null, null, 3, null, 0, null, null, 2, null, null, 1, null],
-      percGain: 0.022, percPat: [null, null, 'rim', null, 'brush', null, null, null, null, null, 'rim', null, 'brush', null, null, null] },
-    community: { bpm: 68, root: 98, scale: [0, 2, 3, 5, 7, 9, 10, 12],
-      lead: 'flute', leadLo: 2, leadDur: 1.6, leadGain: 0.038,
-      leadPat: [4, null, 3, null, 2, 3, 4, null, 5, null, 4, 3, 2, null, 0, null],
-      bass: 'pluck', bassLo: 1, bassDur: 1.5, bassGain: 0.048,
-      bassPat: [0, null, null, 0, null, null, 3, null, 0, null, null, 2, null, null, 0, null],
-      percGain: 0.018, percPat: [null, null, null, 'brush', null, null, null, null, 'brush', null, null, null, null, null, 'brush', null] },
-    school: { bpm: 100, root: 110, scale: [0, 2, 3, 5, 7, 8, 10, 12],
-      lead: 'reed', leadLo: 2, leadDur: 0.56, leadGain: 0.032,
-      leadPat: [0, 2, 4, 2, 3, 1, 0, null, 0, 2, 4, 5, 4, 3, 2, null],
-      bass: 'pluck', bassLo: 1, bassDur: 0.9, bassGain: 0.045,
-      bassPat: [0, null, 0, null, 2, null, 1, null],
-      percGain: 0.027, percPat: [null, null, 'wood', null, null, 'wood', null, 'rim'] },
-    hospital: { bpm: 60, root: 130.81, scale: [0, 1, 5, 7, 8, 12, 13, 17],
-      lead: 'glass', leadLo: 4, leadDur: 2.3, leadGain: 0.022,
-      leadPat: [0, null, null, null, 3, null, null, null, 2, null, null, null, 4, null, 5, null],
-      bass: 'bow', bassLo: 0.5, bassDur: 2.8, bassGain: 0.052,
-      bassPat: [0, null, null, null, null, null, 0, null, 3, null, null, null, null, null, 2, null],
-      percGain: 0.028, percPat: [null, null, null, null, 'drum', null, null, null, null, null, null, null, 'drum', null, 'brush', null],
-      pad: { inst: 'organ', lo: 2, notes: [0, 7, 13], every: 16, dur: 6.0, gain: 0.009 } },
-    hotel: { bpm: 66, root: 82.41, scale: [0, 1, 4, 5, 7, 8, 11, 12],
-      lead: 'bowed', leadLo: 4, leadDur: 2.0, leadGain: 0.034,
-      leadPat: [0, null, 3, null, 2, null, 4, null, 3, null, 2, null],
-      bass: 'sine', bassLo: 1, bassDur: 1.6, bassGain: 0.048,
-      bassPat: [0, null, null, 3, null, null, 2, null, null, 0, null, null],
-      percGain: 0.022, percPat: [null, null, 'brush', null, null, 'brush', null, null, 'brush', null, 'rim', null],
-      pad: { inst: 'cello', lo: 2, notes: [0, 7], every: 12, dur: 5.0, gain: 0.016 } },
-    funeral: { bpm: 54, root: 73.42, scale: [0, 1, 3, 5, 7, 8, 10, 12],
-      lead: 'gong', leadLo: 2, leadDur: 3.2, leadGain: 0.048,
-      leadPat: [0, null, null, null, 3, null, null, null, 2, null, null, null, 0, null, null, null],
-      bass: 'bow', bassLo: 1, bassDur: 2.6, bassGain: 0.052,
-      bassPat: [0, null, null, null, 0, null, null, null, 3, null, null, null, 2, null, 1, null],
-      percGain: 0.03, percPat: ['drum', null, null, null, null, null, 'bell', null, 'drum', null, null, null, null, 'bell', null, null],
-      pad: { inst: 'organ', lo: 2, notes: [0, 7, 12], every: 8, dur: 4.4, gain: 0.012 } },
-    qizhong: { bpm: 84, root: 61.74, scale: [0, 1, 3, 5, 7, 8, 10, 12],
-      lead: 'brass', leadLo: 4, leadDur: 0.62, leadGain: 0.028,
-      leadPat: [0, null, 3, 1, 0, 4, 3, 1, 0, null, 5, 3, 4, 3, 1, 0],
-      bass: 'saw', bassLo: 1, bassDur: 0.72, bassGain: 0.058,
-      bassPat: [0, null, 0, 1, 0, null, 2, 1],
-      percGain: 0.031, percPat: ['drum', null, 'clank', null, 'drum', 'clank', null, 'clank'] },
-    huanggang: { bpm: 58, root: 82.41, scale: [0, 2, 5, 7, 9, 12, 14, 17],
-      lead: 'cello', leadLo: 2, leadDur: 2.4, leadGain: 0.036,
-      leadPat: [0, null, null, 3, null, null, 2, null, 1, null, 0, null],
-      bass: 'sine', bassLo: 1, bassDur: 2.2, bassGain: 0.048,
-      bassPat: [0, null, null, null, 0, null, 2, null, null, null, 1, null],
-      percGain: 0.016, percPat: [null, null, null, null, 'brush', null, null, null, null, null, null, null, null, null, 'brush', null],
-      pad: { inst: 'bowed', lo: 2, notes: [0, 7], every: 12, dur: 5.5, gain: 0.014 } },
-    gujie: { bpm: 80, root: 98, scale: [0, 2, 5, 7, 9, 12, 14, 17],
-      lead: 'pluck', leadLo: 4, leadDur: 0.85, leadGain: 0.038,
-      leadPat: [0, 2, 3, 2, 4, 3, 2, 0, 3, 4, 5, 4, 3, 2, 0, null],
-      bass: 'pluck', bassLo: 1, bassDur: 0.85, bassGain: 0.044,
-      bassPat: [0, null, 0, null, 2, null, 1, null],
-      percGain: 0.021, percPat: [null, null, 'wood', null, null, 'wood', null, null, 'bell', null, null, null, null, 'wood', null, null] },
-    subway: { bpm: 104, root: 55, scale: [0, 3, 5, 7, 10, 12, 15, 17],
-      lead: 'organ', leadLo: 4, leadDur: 1.8, leadGain: 0.028,
-      leadPat: [0, null, null, null, null, null, 3, null, null, null, 2, null, null, null, 1, null],
-      bass: 'saw', bassLo: 1, bassDur: 0.6, bassGain: 0.056,
-      bassPat: [0, 0, null, 0, 1, null, 0, null],
-      percGain: 0.03, percPat: ['kick', null, 'rim', null, 'kick', 'rim', null, 'rim'],
-      pad: { inst: 'organ', lo: 2, notes: [0, 7, 12], every: 8, dur: 2.2, gain: 0.012 } },
-    hub: { bpm: 62, root: 87.31, scale: [0, 2, 4, 6, 7, 9, 11, 12],
-      lead: 'pluck', leadLo: 4, leadDur: 1.6, leadGain: 0.03,
-      leadPat: [0, null, 2, null, 4, null, 2, null, 3, null, 2, null, 0, null, null, null],
-      bass: 'sine', bassLo: 1, bassDur: 2.2, bassGain: 0.044,
-      bassPat: [0, null, null, null, null, null, 2, null, 0, null, null, null, 3, null, null, null],
-      percGain: 0.016, percPat: [null, null, null, null, null, null, 'bell', null, null, null, null, null, 'rim', null, null, null],
-      pad: { inst: 'organ', lo: 2, notes: [0, 7, 11], every: 16, dur: 6.0, gain: 0.009 } }
+    mill:      { bpm: 44, root: 73.42, scale: [0, 1, 5, 7, 8, 12], lead: 'guqin', leadLo: 2, leadDur: 2.8, leadGain: 0.042,
+      leadPat: [0, null, null, null, null, 3, null, null, null, 1, null, null, null, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.2, bassGain: 0.048, bassPat: [0, null, null, null, null, null, null, null, 3, null, null, null, null, null, null, null],
+      percGain: 0.028, percPat: [null, null, null, null, null, 'clank', null, null, null, null, null, null, 'drum', null, null, null],
+      pad: { inst: 'erhu', lo: 2, notes: [0, 7], every: 16, dur: 7.5, gain: 0.016 } },
+    mall:      { bpm: 42, root: 82.41, scale: [0, 2, 3, 7, 8, 12], lead: 'waterphone', leadLo: 4, leadDur: 3.2, leadGain: 0.024,
+      leadPat: [0, null, null, null, null, null, 3, null, null, null, null, null, 4, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.5, bassGain: 0.044, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
+      percGain: 0.022, percPat: [null, null, null, null, 'brush', null, null, null, null, null, null, null, null, null, 'qing', null] },
+    community: { bpm: 40, root: 73.42, scale: [0, 2, 3, 7, 10, 12], lead: 'erhu', leadLo: 4, leadDur: 3.4, leadGain: 0.032,
+      leadPat: [2, null, null, null, null, 1, null, null, null, null, 0, null, null, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.6, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, null, null, 3, null, null, null, null, null],
+      percGain: 0.020, percPat: [null, null, null, null, null, null, 'clapper', null, null, null, null, null, null, null, null, null] },
+    school:    { bpm: 46, root: 87.31, scale: [0, 1, 3, 7, 8, 12], lead: 'box', leadLo: 4, leadDur: 1.6, leadGain: 0.022,
+      leadPat: [0, null, null, 2, null, null, 1, null, null, null, null, null, 3, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 3.8, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
+      percGain: 0.022, percPat: [null, null, null, null, 'clapper', null, null, null, null, null, null, null, null, 'brush', null, null] },
+    hospital:  { bpm: 38, root: 65.41, scale: [0, 1, 6, 7, 8, 12], lead: 'waterphone', leadLo: 4, leadDur: 3.8, leadGain: 0.024,
+      leadPat: [0, null, null, null, null, null, null, 2, null, null, null, null, null, null, 1, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 5.0, bassGain: 0.052, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
+      percGain: 0.026, percPat: [null, null, null, null, null, null, 'drum', null, null, null, null, null, null, null, null, null],
+      pad: { inst: 'drone', lo: 2, notes: [0, 6], every: 16, dur: 8.5, gain: 0.015 } },
+    hotel:     { bpm: 40, root: 82.41, scale: [0, 1, 4, 7, 8, 12], lead: 'erhu', leadLo: 4, leadDur: 3.2, leadGain: 0.030,
+      leadPat: [0, null, null, null, null, 2, null, null, null, null, 1, null, null, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.5, bassGain: 0.044, bassPat: [0, null, null, null, null, null, null, null, 3, null, null, null, null, null, null, null],
+      percGain: 0.020, percPat: [null, null, null, null, null, null, 'qing', null, null, null, null, null, 'brush', null, null, null],
+      pad: { inst: 'drone', lo: 2, notes: [0, 7], every: 16, dur: 8.0, gain: 0.014 } },
+    funeral:   { bpm: 36, root: 65.41, scale: [0, 1, 3, 7, 8, 12], lead: 'gong', leadLo: 2, leadDur: 4.6, leadGain: 0.046,
+      leadPat: [0, null, null, null, null, null, null, null, 3, null, null, null, null, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 5.2, bassGain: 0.050, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
+      percGain: 0.032, percPat: ['drum', null, null, null, null, null, null, 'qing', null, null, null, null, null, null, 'qing', null],
+      pad: { inst: 'erhu', lo: 2, notes: [0, 7], every: 16, dur: 9.0, gain: 0.016 } },
+    qizhong:   { bpm: 48, root: 61.74, scale: [0, 1, 6, 7, 8, 12], lead: 'waterphone', leadLo: 4, leadDur: 2.6, leadGain: 0.028,
+      leadPat: [0, null, null, null, 2, null, null, null, null, 1, null, null, null, null, 4, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 3.6, bassGain: 0.055, bassPat: [0, null, null, null, null, null, 1, null, 0, null, null, null, null, null, null, null],
+      percGain: 0.030, percPat: ['drum', null, null, null, null, 'clank', null, null, null, null, null, 'clank', null, null, null, null] },
+    huanggang: { bpm: 38, root: 73.42, scale: [0, 2, 5, 7, 10, 12], lead: 'erhu', leadLo: 4, leadDur: 3.8, leadGain: 0.034,
+      leadPat: [0, null, null, null, null, null, 3, null, null, null, null, 2, null, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 5.0, bassGain: 0.048, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
+      percGain: 0.026, percPat: [null, null, null, 'clapper', null, null, null, null, null, null, null, null, 'drum', null, null, null],
+      pad: { inst: 'drone', lo: 2, notes: [0, 7], every: 16, dur: 8.5, gain: 0.015 } },
+    gujie:     { bpm: 42, root: 82.41, scale: [0, 2, 5, 7, 9, 12], lead: 'guqin', leadLo: 2, leadDur: 2.6, leadGain: 0.038,
+      leadPat: [0, null, null, 2, null, null, null, 3, null, null, null, null, 1, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.4, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
+      percGain: 0.026, percPat: [null, null, null, null, 'clapper', null, null, null, null, null, 'qing', null, null, null, null, null],
+      pad: { inst: 'erhu', lo: 2, notes: [0, 7], every: 16, dur: 8.0, gain: 0.014 } },
+    subway:    { bpm: 46, root: 55.0, scale: [0, 1, 6, 7, 10, 12], lead: 'waterphone', leadLo: 4, leadDur: 3.0, leadGain: 0.026,
+      leadPat: [0, null, null, null, null, null, 2, null, null, null, null, null, 1, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.0, bassGain: 0.056, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
+      percGain: 0.028, percPat: ['drum', null, null, null, null, 'clank', null, null, null, null, null, null, 'clank', null, null, null],
+      pad: { inst: 'drone', lo: 2, notes: [0, 7], every: 16, dur: 7.5, gain: 0.016 } },
+    hub:       { bpm: 38, root: 73.42, scale: [0, 2, 5, 7, 10, 12], lead: 'guqin', leadLo: 2, leadDur: 3.2, leadGain: 0.034,
+      leadPat: [0, null, null, null, 3, null, null, null, null, 2, null, null, null, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 5.0, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
+      percGain: 0.020, percPat: [null, null, null, null, null, null, 'qing', null, null, null, null, null, null, null, null, null],
+      pad: { inst: 'drone', lo: 2, notes: [0, 7], every: 16, dur: 8.5, gain: 0.012 } }
   };
 
-  // 11 个鬼的追逐/战斗底层节奏（root/semitone 取模板、kick、不协和弦、主奏音色均不同）。
+  // 追逐/压迫层：丧鼓/铁撞 + 不协和金属拉弦 + 低频震压（绝非电子舞曲）
   var HUNT_CFG = {
-    ying:     { root: 55, bass: [0, null, 0, 6, 0, null, 1, null], kick: [2, 0, 0, 1, 0, 0, 1, 0], stab: [null, null, 6, null, null, null, 7, null], inst: 'bowed' },
-    ku:       { root: 61.74, bass: [0, 0, 0, 1, 0, 0, 3, 1], kick: [2, 0, 1, 0, 0, 1, 0, 0], stab: [null, 6, null, null, 7, null, null, 6], inst: 'cello' },
-    sheng:    { root: 49, bass: [0, null, 0, 0, 7, null, 0, 1], kick: [1, 0, 0, 1, 0, 0, 1, 0], stab: [null, null, 7, null, null, null, 6, null], inst: 'reed' },
-    qiao:     { root: 58.27, bass: [0, 0, 0, 1, 0, 0, 0, 6], kick: [2, 1, 0, 1, 2, 0, 1, 0], stab: [null, 6, null, null, 1, null, null, null], inst: 'brass' },
-    jing:     { root: 65.41, bass: [0, null, 6, null, 0, null, 7, null], kick: [1, 0, 0, 0, 1, 0, 1, 0], stab: [null, null, 6, 7, null, null, 1, null], inst: 'glass' },
-    guiying:  { root: 69.3, bass: [0, 0, 1, 0, 0, 6, 0, 1], kick: [1, 0, 1, 0, 1, 0, 1, 1], stab: [null, 7, null, 6, null, 7, null, null], inst: 'box' },
-    paijian:  { root: 55, bass: [0, null, null, 0, 1, null, 0, null], kick: [2, 0, 0, 0, 2, 0, 0, 1], stab: [null, null, null, 6, null, null, 7, null], inst: 'bowed' },
-    jiaoming: { root: 73.42, bass: [0, 0, null, 6, 0, 1, null, 0], kick: [1, 0, 0, 1, 0, 1, 0, 0], stab: [null, 7, 6, null, null, null, 7, null], inst: 'organ' },
-    kesou:    { root: 65.41, bass: [0, 0, 0, 1, 0, 0, 7, 0], kick: [1, 0, 1, 0, 0, 1, 0, 1], stab: [null, null, 6, null, 7, null, null, 1], inst: 'reed' },
-    guihua:   { root: 51.91, bass: [0, null, 0, 3, 0, null, 6, 0], kick: [2, 0, 0, 0, 1, 0, 0, 0], stab: [null, null, 1, 7, null, null, null, 6], inst: 'organ' },
-    guicha:   { root: 49, bass: [0, 0, 6, 0, 7, 0, 0, 1], kick: [2, 1, 0, 1, 2, 1, 0, 1], stab: [null, 6, null, 7, null, 6, null, 1], inst: 'brass' },
-    chaidao:  { root: 46.25, bass: [0, null, 0, 1, null, 0, 6, null], kick: [2, 0, 0, 1, 2, 0, 1, 0], stab: [null, null, 6, null, null, 1, null, 7], inst: 'gong' }
+    ying:     { root: 55.0,  drum: [2, 0, 0, 1, 0, 0, 1, 0], scrape: [null, null, 6, null, null, null, 1, null], inst: 'waterphone' },
+    ku:       { root: 61.74, drum: [2, 0, 1, 0, 0, 1, 0, 0], scrape: [null, 6, null, null, 7, null, null, 1],    inst: 'erhu' },
+    sheng:    { root: 49.0,  drum: [1, 0, 0, 2, 0, 0, 1, 0], scrape: [null, null, 7, null, null, null, 6, null], inst: 'waterphone' },
+    qiao:     { root: 58.27, drum: [2, 1, 0, 1, 2, 0, 1, 0], scrape: [null, 6, null, null, 1, null, null, null], inst: 'gong' },
+    jing:     { root: 65.41, drum: [1, 0, 0, 0, 2, 0, 1, 0], scrape: [null, null, 6, 7, null, null, 1, null],    inst: 'waterphone' },
+    guiying:  { root: 69.3,  drum: [1, 0, 1, 0, 2, 0, 1, 1], scrape: [null, 6, null, 1, null, 7, null, null],    inst: 'box' },
+    paijian:  { root: 55.0,  drum: [2, 0, 0, 0, 2, 0, 0, 1], scrape: [null, null, null, 6, null, null, 1, null], inst: 'erhu' },
+    jiaoming: { root: 73.42, drum: [1, 0, 0, 2, 0, 1, 0, 0], scrape: [null, 7, 6, null, null, null, 1, null],    inst: 'waterphone' },
+    kesou:    { root: 65.41, drum: [1, 0, 1, 0, 0, 2, 0, 1], scrape: [null, null, 6, null, 1, null, null, 7],    inst: 'erhu' },
+    guihua:   { root: 51.91, drum: [2, 0, 0, 0, 1, 0, 0, 0], scrape: [null, null, 1, 6, null, null, null, 7],    inst: 'gong' },
+    guicha:   { root: 49.0,  drum: [2, 1, 0, 1, 2, 1, 0, 1], scrape: [null, 6, null, 7, null, 6, null, 1],       inst: 'gong' },
+    chaidao:  { root: 46.25, drum: [2, 0, 0, 1, 2, 0, 1, 0], scrape: [null, null, 6, null, null, 1, null, 7],    inst: 'gong' }
   };
 
   function mHz(base, semis) { return base * Math.pow(2, (semis || 0) / 12); }
 
-  // 主奏音色库：每个音色频谱/包络/起音都不同。
+  // 中式写实恐怖器乐声源（全部接入走廊混响，柔化高频刺耳毛刺）
   function mNote(inst, t, f, dur, gain) {
-    gain = gain == null ? 0.04 : gain;
+    gain = gain == null ? 0.032 : gain;
     switch (inst) {
-      case 'guqin':
-        fxTone('triangle', f, f * 0.995, dur, gain, t, 0.008, Math.min(0.12, dur * 0.2), 1700, 600, 1.3);
-        fxTone('sine', f * 0.5, f * 0.5, dur * 1.15, gain * 0.4, t + 0.004, 0.012);
-        fxNoise(0.025, gain * 0.25, 'bandpass', f * 3.2, f * 1.7, 2.4, t, 0.002);
+      case 'erhu': // 阴冷二胡拉弦：双共振峰木筒共鸣 + 慢滑音颤吟 + 弓毛松香噪声
+        vocalFormant(t, dur, f * 0.992, f * 1.006, f * 0.986, gain * 1.65, 0.36, 'a', 4.6, f * 0.014, 0.72);
+        noiseBufAt(pinkBuf, dur * 0.9, gain * 0.28, 'bandpass', f * 3.1, f * 2.4, 3.5, t + 0.05, dur * 0.25, dur * 0.2, 0.68);
         break;
-      case 'pluck':
-        fxTone('triangle', f, f * 0.992, dur, gain, t, 0.004, 0.04, 2600, 900, 1.2);
-        fxTone('sine', f * 2, f * 1.99, dur * 0.45, gain * 0.22, t, 0.003);
-        fxNoise(0.02, gain * 0.2, 'bandpass', f * 4, f * 2.4, 2.8, t, 0.0015);
+      case 'guqin': // 暗沉古琴散音/泛音：指甲擦弦起音 + 温润木腔衰减
+        noiseBufAt(crackleBuf, 0.022, gain * 0.65, 'bandpass', f * 3.5, f * 1.8, 2.2, t, 0.002, 0, 0.65);
+        clockTone('triangle', f, f * 0.992, dur, gain, t, 0.008, Math.min(0.14, dur * 0.16), 1150, 340, 1.2, 0.7);
+        clockTone('sine', f * 0.5, f * 0.498, dur * 1.15, gain * 0.45, t + 0.006, 0.015, 0, 0, 0, 0.7, 0.68);
         break;
-      case 'flute':
-        fxTone('sine', f, f * 0.997, dur, gain, t, 0.09, dur * 0.25);
-        fxTone('triangle', f * 2, f * 1.996, dur, gain * 0.14, t + 0.03, 0.12);
-        fxNoise(dur * 0.8, gain * 0.22, 'bandpass', f * 2.1, f * 2.4, 2.4, t + 0.03, 0.1, dur * 0.2);
+      case 'waterphone': // 恐怖片标志性金属水琴擦弦：非谐高Q泛音慢起慢落
+        modalHit(t, [f * 1.0, f * 1.414, f * 2.17, f * 2.89], [gain * 0.75, gain * 0.52, gain * 0.32, gain * 0.18],
+          [dur, dur * 0.88, dur * 0.72, dur * 0.55], 0.012, 0.82);
+        noiseBufAt(pinkBuf, dur * 0.75, gain * 0.32, 'bandpass', f * 2.2, f * 3.6, 5.5, t + 0.04, dur * 0.32, dur * 0.12, 0.8);
         break;
-      case 'reed':
-        fxTone('square', f, f * 0.997, dur, gain, t, 0.025, dur * 0.25, 1400, 700, 1.4);
-        fxTone('triangle', f * 0.5, f * 0.5, dur, gain * 0.4, t + 0.01, 0.04, 0, 600, 400, 1.0);
+      case 'gong': // 远寺/灵堂大铜锣：非谐金属集群 + 沉闷低频推浪
+        modalHit(t, [f, f * 1.47, f * 2.13, f * 2.86, f * 3.74],
+          [gain * 1.0, gain * 0.58, gain * 0.36, gain * 0.20, gain * 0.10],
+          [dur, dur * 0.92, dur * 0.75, dur * 0.58, dur * 0.42], 0.01, 0.85);
+        noiseBufAt(brownBuf, Math.min(0.85, dur * 0.4), gain * 0.55, 'lowpass', 240, 85, 0.9, t, 0.02, 0.06, 0.75);
         break;
-      case 'box':
-        fxTone('sine', f, f * 0.998, dur, gain, t, 0.003, 0.02);
-        fxTone('sine', f * 2.76, f * 2.75, dur * 0.55, gain * 0.25, t + 0.002, 0.003);
-        fxTone('triangle', f * 4.2, f * 4.18, dur * 0.3, gain * 0.1, t + 0.002, 0.002);
-        fxNoise(0.02, gain * 0.15, 'bandpass', f * 3.4, f * 2.2, 3.0, t, 0.0015);
+      case 'box': // 锈蚀微走音旧铁片八音盒
+        noiseBufAt(crackleBuf, 0.012, gain * 0.4, 'highpass', 3600, 2600, 1.0, t, 0.001, 0, 0.65);
+        modalHit(t, [f, f * 2.756, f * 5.4], [gain * 0.82, gain * 0.22, gain * 0.08], [dur, dur * 0.45, dur * 0.2], 0.006, 0.75);
         break;
-      case 'glass':
-        fxTone('sine', f, f * 0.998, dur, gain, t, Math.min(0.12, dur * 0.35), dur * 0.2);
-        fxTone('sine', f * 2.76, f * 2.75, dur * 0.7, gain * 0.3, t + 0.005, 0.06);
-        fxTone('sine', f * 5.4, f * 5.38, dur * 0.4, gain * 0.12, t + 0.01, 0.05);
-        break;
-      case 'bowed':
-        fxTone('sawtooth', f, f * 0.996, dur, gain, t, 0.12, dur * 0.3, 900, 650, 1.6);
-        fxTone('triangle', f * 0.5, f * 0.5, dur, gain * 0.35, t + 0.02, 0.15);
-        break;
-      case 'cello':
-        fxTone('sawtooth', f, f * 0.996, dur, gain, t, 0.1, dur * 0.35, 1100, 700, 1.2);
-        fxTone('sine', f * 0.5, f * 0.5, dur * 1.05, gain * 0.4, t + 0.02, 0.12);
-        fxTone('triangle', f * 1.005, f * 1.001, dur, gain * 0.25, t + 0.03, 0.12);
-        break;
-      case 'organ':
-        fxTone('sine', f, f, dur, gain, t, 0.06, dur * 0.35);
-        fxTone('sine', f * 2, f * 2, dur, gain * 0.35, t + 0.01, 0.07);
-        fxTone('triangle', f * 1.5, f * 1.5, dur, gain * 0.28, t + 0.02, 0.08);
-        fxTone('sine', f * 3, f * 3, dur, gain * 0.12, t + 0.02, 0.08);
-        break;
-      case 'gong':
-        fxTone('sine', f, f * 0.99, dur, gain, t, 0.01, 0.04);
-        fxTone('sine', f * 1.48, f * 1.47, dur * 0.9, gain * 0.45, t + 0.004, 0.015);
-        fxTone('triangle', f * 2.13, f * 2.1, dur * 0.7, gain * 0.3, t + 0.006, 0.02);
-        fxNoise(0.25, gain * 0.3, 'lowpass', 700, 200, 1.0, t, 0.01);
-        break;
-      case 'brass':
-        fxTone('sawtooth', f, f * 0.997, dur, gain, t, 0.045, dur * 0.3, 1250, 700, 1.8);
-        fxTone('triangle', f * 0.5, f * 0.5, dur, gain * 0.4, t + 0.01, 0.06);
-        fxTone('square', f * 2, f * 2, dur * 0.75, gain * 0.12, t + 0.02, 0.05);
+      case 'drone': // 暗沉管腔长鸣
+        clockTone('sine', f, f * 0.996, dur, gain * 0.85, t, dur * 0.28, dur * 0.25, 0, 0, 0.7, 0.75);
+        clockTone('triangle', f * 1.5, f * 1.494, dur, gain * 0.32, t + 0.04, dur * 0.32, dur * 0.2, 620, 320, 1.0, 0.75);
         break;
       default:
-        fxTone('sine', f, f, dur, gain, t, 0.01);
+        clockTone('sine', f, f * 0.995, dur, gain, t, 0.04, 0, 0, 0, 0.7, 0.65);
     }
   }
 
   function mBass(kind, t, f, dur, gain) {
-    switch (kind) {
-      case 'saw':
-        fxTone('sawtooth', f, f * 0.995, dur, gain * 0.55, t, 0.015, 0.03, 260, 120, 1.2);
-        fxTone('sine', f, f, dur, gain, t, 0.012, 0.02);
-        break;
-      case 'pluck':
-        fxTone('triangle', f, f * 0.99, dur, gain, t, 0.006, 0.04, 700, 300, 1.1);
-        fxTone('sine', f * 0.5, f * 0.5, dur, gain * 0.5, t, 0.01);
-        break;
-      case 'bow':
-        fxTone('sawtooth', f, f * 0.997, dur, gain * 0.5, t, 0.08, dur * 0.3, 360, 180, 1.4);
-        fxTone('sine', f, f, dur, gain, t, 0.06, dur * 0.2);
-        break;
-      default:
-        fxTone('sine', f, f * 0.998, dur, gain, t, 0.02, 0.03);
-        fxTone('triangle', f * 2, f * 2, dur * 0.6, gain * 0.18, t + 0.005, 0.02);
-    }
+    clockTone('sine', f, f * 0.995, dur, gain * 0.9, t, 0.12, dur * 0.25, 0, 0, 0.7, 0.4);
+    noiseBufAt(brownBuf, dur * 0.85, gain * 0.55, 'lowpass', Math.max(85, f * 2.4), 55, 0.9, t, 0.14, dur * 0.2, 0.45);
   }
 
   function mPerc(kind, t, gain, pitch) {
-    var p = pitch || 1;
+    var p = jit(pitch || 1, 0.04);
     switch (kind) {
-      case 'clank':
-        fxNoise(0.045, gain * 0.8, 'bandpass', 2100 * p, 1200 * p, 2.6, t, 0.0015);
-        fxTone('triangle', 780 * p, 520 * p, 0.22, gain, t, 0.002);
-        fxTone('sine', 1320 * p, 1180 * p, 0.16, gain * 0.5, t + 0.002, 0.002);
-        fxTone('sine', 320 * p, 260 * p, 0.12, gain * 0.5, t, 0.003);
+      case 'drum': // 沉闷皮面大丧鼓（深沉胸腔共振）
+        clockTone('sine', 78 * p, 36 * p, 0.34, gain * 1.5, t, 0.004, 0.018, 0, 0, 0.7, 0.72);
+        noiseBufAt(brownBuf, 0.22, gain * 1.2, 'lowpass', 240 * p, 70 * p, 1.0, t, 0.003, 0.012, 0.72);
+        noiseBufAt(pinkBuf, 0.06, gain * 0.6, 'bandpass', 420 * p, 220 * p, 1.5, t, 0.002, 0, 0.6);
         break;
-      case 'wood':
-        fxTone('triangle', 980 * p, 720 * p, 0.07, gain, t, 0.002, 0.008);
-        fxNoise(0.03, gain * 0.6, 'bandpass', 1900 * p, 1300 * p, 2.4, t, 0.0015);
-        fxTone('sine', 240 * p, 180 * p, 0.08, gain * 0.35, t, 0.002);
+      case 'clapper': // 深夜打更空心木梆（港诡/中式民俗极有氛围）
+        noiseBufAt(crackleBuf, 0.018, gain * 0.85, 'bandpass', 2200 * p, 1200 * p, 2.0, t, 0.001, 0, 0.75);
+        modalHit(t, [680 * p, 1185 * p, 1940 * p], [gain * 1.1, gain * 0.55, gain * 0.24], [0.09, 0.06, 0.035], 0.02, 0.78);
         break;
-      case 'rim':
-        fxNoise(0.025, gain * 0.7, 'bandpass', 3000 * p, 1900 * p, 2.8, t, 0.0012);
-        fxTone('triangle', 1500 * p, 1100 * p, 0.05, gain * 0.9, t, 0.0015);
+      case 'qing': // 寺庙/灵堂引磬（清冷细长铜钵余音）
+        modalHit(t, [1180 * p, 2860 * p, 4920 * p], [gain * 0.95, gain * 0.42, gain * 0.18], [1.6, 1.05, 0.55], 0.008, 0.85, 3800, gain * 0.35);
         break;
-      case 'brush':
-        fxNoise(0.12, gain, 'bandpass', 1500 * p, 700 * p, 1.4, t, 0.006);
+      case 'clank': // 远处铁门/铁链闷响
+        fxChainTick(t, gain * 16, p * 0.82);
         break;
-      case 'drum':
-        fxTone('sine', 88 * p, 48 * p, 0.22, gain, t, 0.003, 0.012, 280, 90, 0.9);
-        fxNoise(0.09, gain * 0.45, 'lowpass', 420, 130, 0.9, t + 0.002, 0.002);
-        break;
-      case 'thud':
-        fxTone('sine', 70 * p, 36 * p, 0.3, gain, t, 0.006, 0.02);
-        fxNoise(0.12, gain * 0.4, 'lowpass', 280, 90, 0.9, t, 0.004);
-        break;
-      case 'bell':
-        fxTone('sine', 1260 * p, 1250 * p, 0.5, gain, t, 0.002);
-        fxTone('sine', 1890 * p, 1880 * p, 0.36, gain * 0.4, t + 0.002, 0.002);
-        break;
-      case 'kick':
-        fxTone('sine', 95 * p, 42 * p, 0.2, gain, t, 0.002, 0.012);
-        fxNoise(0.05, gain * 0.35, 'lowpass', 300, 100, 0.9, t, 0.002);
-        break;
-      case 'glass':
-        fxTone('sine', 2800 * p, 2760 * p, 0.25, gain, t, 0.002);
-        fxTone('sine', 4300 * p, 4200 * p, 0.16, gain * 0.4, t + 0.001, 0.002);
+      case 'brush': // 暗处衣角/扫帚拂过
+        noiseBufAt(pinkBuf, 0.28, gain * 0.8, 'bandpass', 1100 * p, 480 * p, 1.6, t, 0.05, 0.04, 0.65);
         break;
       default:
-        fxNoise(0.08, gain, 'bandpass', 900 * p, 500 * p, 1.6, t, 0.004);
+        noiseBufAt(brownBuf, 0.16, gain * 0.8, 'lowpass', 200 * p, 70 * p, 0.9, t, 0.006, 0, 0.6);
     }
   }
 
   function mPad(pad, t, root) {
     for (var i = 0; i < pad.notes.length; i++) {
-      mNote(pad.inst, t + i * 0.03, mHz(root * (pad.lo || 1), pad.notes[i]), pad.dur, pad.gain);
+      mNote(pad.inst, t + i * 0.06, mHz(root * (pad.lo || 1), pad.notes[i]), pad.dur, pad.gain);
     }
   }
 
   function mSceneStep(name, t, step) {
     var c = SCENES[name];
     if (!c) return;
-    var i;
-    var lp = c.leadPat, lv = lp[step % lp.length];
+    var lv = c.leadPat[step % c.leadPat.length];
     if (lv != null) mNote(c.lead, t, mHz(c.root * (c.leadLo || 2), c.scale[lv % c.scale.length]), c.leadDur, c.leadGain);
-    var bp = c.bassPat, bv = bp[step % bp.length];
-    if (bv != null) mBass(c.bass, t, mHz(c.root * (c.bassLo || 1), c.scale[bv % c.scale.length]), c.bassDur || 1.4, c.bassGain);
-    var pp = c.percPat, pv = pp[step % pp.length];
-    if (pv) mPerc(pv, t, c.percGain || 0.025, c.percPitch || 1);
+    var bv = c.bassPat[step % c.bassPat.length];
+    if (bv != null) mBass(c.bass, t, mHz(c.root * (c.bassLo || 1), c.scale[bv % c.scale.length]), c.bassDur || 3.8, c.bassGain);
+    var pv = c.percPat[step % c.percPat.length];
+    if (pv) mPerc(pv, t, c.percGain || 0.024, c.percPitch || 1);
     if (c.pad && step % c.pad.every === 0) mPad(c.pad, t, c.root);
   }
 
-  // 11 个鬼的探索主题：每个鬼的音色、节奏、动机都不同（hard=true 时更急更响，供追逐层复用）。
+  // 12 个鬼的环境压迫动机（稀疏、阴寒、物理质感，不再循环卡通节拍）
   function mGhostStep(ghost, t, step, hard) {
     switch (ghost) {
-      case 'ying': // 无头鬼影：低弓滑音 + 衣料/冷气
-        if (step % 6 === 0) mNote('bowed', t, hard ? 73.42 : 61.74, hard ? 0.9 : 2.6, hard ? 0.06 : 0.052);
-        if (step % 6 === 3) mNote('bowed', t, mHz(61.74, hard ? 1 : 3), hard ? 0.8 : 2.2, hard ? 0.045 : 0.04);
-        if (step % 4 === 1) fxNoise(hard ? 0.22 : 0.6, hard ? 0.045 : 0.036, 'bandpass', 1600, 560, 1.5, t, 0.12);
-        if (step % 8 === 5) { fxTone('sine', 55, 44, 1.8, 0.042, t, 0.25); fxNoise(0.5, 0.028, 'lowpass', 220, 90, 0.9, t, 0.15); }
+      case 'ying':
+        if (step % 6 === 0) mNote('waterphone', t, hard ? 146.8 : 110, hard ? 1.1 : 2.8, hard ? 0.036 : 0.024);
+        if (step % 4 === 2) noiseBufAt(pinkBuf, hard ? 0.25 : 0.65, hard ? 0.05 : 0.035, 'bandpass', 1400, 480, 1.8, t, 0.14, 0, 0.68);
         break;
-      case 'ku': // 哭坟鬼：压着的女声哀泣，一高一低
-        if (step % (hard ? 3 : 5) === 0) fxCry(t, hard ? 0.62 : 1.25, hard ? 390 : 320, hard ? 660 : 520, hard ? 330 : 290, hard ? 0.085 : 0.062, 820, 5.4, 10, 0.08);
-        if (step % 8 === 6) fxCry(t, 0.7, 300, 430, 250, 0.038, 700, 4.8, 7, 0.08);
-        if (step % 6 === 2) fxNoise(0.4, 0.024, 'bandpass', 900, 1400, 1.6, t, 0.12);
+      case 'ku':
+        if (step % (hard ? 4 : 7) === 0) vocalFormant(t, hard ? 0.72 : 1.35, hard ? 340 : 280, hard ? 540 : 420, hard ? 290 : 240, hard ? 0.075 : 0.048, 0.72, 'u', 5.2, 8, 0.85);
         break;
-      case 'sheng': // 鬼绳：麻绳绷紧的拨弦 + 双心跳 + 纤维吱嘎
-        if (step % (hard ? 2 : 4) === 0) mNote('pluck', t, mHz(146.83, [0, 3, 7, 5][(step / (hard ? 2 : 4)) % 4 | 0]), hard ? 0.3 : 0.55, hard ? 0.062 : 0.052);
-        if (step % (hard ? 4 : 8) === 0) { fxTone('sine', 64, 40, 0.22, 0.065, t, 0.004, 0.015); fxTone('sine', 58, 38, 0.2, 0.045, t + 0.32, 0.01, 0.02); }
-        if (step % 6 === 2) fxNoise(0.45, 0.026, 'bandpass', 380, 640, 5.2, t, 0.08);
+      case 'sheng':
+        if (step % (hard ? 3 : 6) === 0) stickSlipCreak(t, hard ? 0.28 : 0.48, 18, 38, 380, hard ? 0.075 : 0.048, 0.68);
+        if (step % (hard ? 4 : 8) === 2) mPerc('drum', t, hard ? 0.055 : 0.032, 0.78);
         break;
-      case 'qiao': // 敲门鬼：木鱼/木门三连敲
+      case 'qiao':
         if (step % (hard ? 4 : 8) === 0) {
-          mPerc('wood', t, hard ? 0.075 : 0.062, 1.05);
-          mPerc('wood', t + 0.13, hard ? 0.07 : 0.055, 1.0);
-          mPerc('wood', t + 0.26, hard ? 0.08 : 0.062, 0.94);
+          fxDoorKnock(t, hard ? 0.36 : 0.22, 0.96);
+          fxDoorKnock(t + 0.15, hard ? 0.32 : 0.20, 0.92);
+          fxDoorKnock(t + 0.31, hard ? 0.40 : 0.24, 0.88);
         }
-        if (step % (hard ? 4 : 8) === 3) mPerc('thud', t + 0.12, hard ? 0.075 : 0.052, 0.9);
         break;
-      case 'jing': // 镜鬼：玻璃泛音簇 + 倒放式长起音 + 玻璃细响
-        if (step % (hard ? 2 : 4) === 0) {
-          var gs = [0, 7, 12, 18];
-          for (var gi = 0; gi < 4; gi++) mNote('glass', t + gi * 0.06, mHz(523.25, gs[(step / (hard ? 2 : 4) + gi) % 4 | 0]), hard ? 0.6 : 1.6, hard ? 0.032 : 0.026);
+      case 'jing':
+        if (step % (hard ? 3 : 6) === 0) mNote('waterphone', t, mHz(392, [0, 6, 1, 7][(step / (hard ? 3 : 6)) % 4 | 0]), hard ? 0.8 : 2.0, hard ? 0.028 : 0.020);
+        if (step % 6 === 3) fxGlassCrack(t, hard ? 0.35 : 0.18);
+        break;
+      case 'guiying':
+        var gm = [0, null, 3, null, 1, null, 6, null, 0, null, 3, 2, null, null, 1, null];
+        var gv = gm[step % gm.length];
+        if (gv != null) {
+          var gdet = [-0.24, 0.21, 0.31, -0.19][step % 4];
+          mNote('box', t, mHz(440, gv + gdet), hard ? 0.45 : 0.95, hard ? 0.036 : 0.026);
         }
-        if (step % 6 === 3) mPerc('glass', t, hard ? 0.038 : 0.024, 0.9);
-        if (step % 8 === 4) fxNoise(1.0, 0.026, 'highpass', 4000, 6000, 1.0, t, 0.4);
         break;
-      case 'guiying': // 鬼婴：走音八音盒童谣（每个音都偏 10~20 cents）
-        var gm = [0, 2, 4, 2, 5, 4, 2, 0, 3, 4, 5, 7, 5, 4, 2, 0];
-        var gix = step % gm.length;
-        if (gix !== 15) {
-          var gdet = [-0.22, 0.18, 0.28, -0.16][gix % 4];
-          mNote('box', t, mHz(523.25, gm[gix] + gdet), hard ? 0.16 : 0.25, hard ? 0.048 : 0.042);
+      case 'paijian':
+        if (step % (hard ? 3 : 6) === 0) noiseBufAt(pinkBuf, hard ? 0.38 : 0.72, hard ? 0.065 : 0.042, 'bandpass', 540, 290, 2.2, t, 0.14, 0.06, 0.62);
+        if (step % (hard ? 4 : 8) === 2) mPerc('drum', t, hard ? 0.06 : 0.035, 0.84);
+        break;
+      case 'jiaoming':
+        if (step % (hard ? 5 : 10) === 0) {
+          fxMurmurSyllable(t, 0.11, hard ? 0.08 : 0.055, 144, 1720);
+          fxMurmurSyllable(t + 0.15, 0.13, hard ? 0.085 : 0.058, 128, 1460);
         }
-        if (step % 8 === 6) mPerc('thud', t, hard ? 0.055 : 0.032, 0.9);
-        if (step % 4 === 1) fxNoise(0.05, 0.018, 'bandpass', 2600, 1800, 2.5, t, 0.002);
         break;
-      case 'paijian': // 拍肩鬼：近耳呼吸 + 闷拍
-        if (step % (hard ? 2 : 4) === 0) {
-          fxNoise(hard ? 0.35 : 0.7, hard ? 0.048 : 0.04, 'bandpass', 560, 320, 1.9, t, 0.12);
-          fxNoise(0.3, 0.024, 'bandpass', 1200, 700, 1.5, t + 0.1, 0.1);
+      case 'kesou':
+        if (step % (hard ? 4 : 8) === 0) { fxCough(t, hard ? 0.46 : 0.30, 0.98); fxCough(t + 0.24, hard ? 0.42 : 0.26, 0.9); }
+        break;
+      case 'guihua':
+        if (step % (hard ? 4 : 8) === 0) {
+          mNote('erhu', t, 110, hard ? 1.0 : 2.6, hard ? 0.038 : 0.026);
+          realWaterDrop(t + 0.32, 540, hard ? 0.08 : 0.05, 0.78);
         }
-        if (step % (hard ? 4 : 8) === 2) mPerc('thud', t, hard ? 0.078 : 0.058, 0.95);
-        if (step % 8 === 5) fxTone('sine', 58, 42, 0.6, 0.032, t, 0.2);
         break;
-      case 'jiaoming': // 鬼叫名：四音节含混低语 + 高频耳鸣
-        var j0 = step % (hard ? 6 : 12);
-        if (j0 === 0) {
-          var jfs = [150, 180, 130, 115];
-          for (var ji = 0; ji < 4; ji++) fxMurmurSyllable(t + ji * (hard ? 0.13 : 0.17), 0.12, hard ? 0.078 : 0.064, jfs[ji], 1750 - ji * 180);
-        }
-        if (j0 === 2 || j0 === 4) fxTone('sine', 5400 + j0 * 180, 5100, hard ? 0.5 : 0.8, 0.016, t, 0.06);
-        if (step % 8 === 5) { fxTone('sine', 70, 45, 0.7, 0.036, t, 0.15); fxNoise(0.3, 0.026, 'bandpass', 1000, 600, 2.0, t, 0.08); }
+      case 'guicha':
+        if (step % (hard ? 3 : 6) === 0) fxChainTick(t, hard ? 0.48 : 0.30, 0.92);
+        if (step % (hard ? 4 : 8) === 2) mPerc('drum', t, hard ? 0.065 : 0.042, 0.72);
         break;
-      case 'kesou': // 咳嗽鬼：两声干咳脉冲 + 灰尘气声
-        if (step % (hard ? 4 : 8) === 0) { fxCough(t, hard ? 0.6 : 0.46, 1.0); fxCough(t + (hard ? 0.2 : 0.26), hard ? 0.54 : 0.4, 0.9); }
-        if (step % 8 === 5) fxNoise(0.7, 0.028, 'bandpass', 1200, 500, 1.2, t, 0.15);
-        if (step % 8 === 3) fxTone('sine', 58, 38, 0.6, 0.036, t, 0.08);
-        break;
-      case 'guihua': // 鬼画：旧画框管风琴 + 扭曲圆舞曲低音
-        var gw = step % (hard ? 4 : 8);
-        if (gw === 0) {
-          mNote('organ', t, 110, hard ? 0.9 : 2.2, hard ? 0.042 : 0.036);
-          mNote('organ', t + 0.03, 130.81, hard ? 0.8 : 1.8, 0.024);
-          mNote('organ', t + 0.06, 164.81, hard ? 0.8 : 1.8, 0.022);
-        }
-        if (gw === 2 && !hard) mBass('pluck', t, 110 * 0.75, 0.7, 0.042);
-        if (gw === 4 && !hard) mBass('pluck', t, 110 * 0.667, 0.7, 0.038);
-        if (gw === 3) mPerc('bell', t, 0.018, 0.8);
-        if (hard && gw === 2) mPerc('kick', t, 0.06, 0.9);
-        break;
-      case 'guicha': // 鬼差：黑管/铜管低音 + 铁链 + 名册官印
-        var q0 = step % (hard ? 4 : 8);
-        if (q0 === 0) { mNote('reed', t, 98, hard ? 0.35 : 0.55, hard ? 0.056 : 0.05); mNote('brass', t + 0.02, 65.4, 0.45, 0.04); }
-        if (q0 === 2) fxChainTick(t, hard ? 0.62 : 0.44, 1.0);
-        if (q0 === 3 && !hard) fxChainTick(t + 0.1, 0.3, 1.12);
-        if (step % (hard ? 4 : 8) === 4) mPerc('thud', t, hard ? 0.08 : 0.062, 0.82);
-        if (hard && q0 === 2) mPerc('kick', t, 0.055, 0.8);
-        break;
-      case 'chaidao': // 柴刀鬼：沉重步履闷响 + 生铁拖地细刮声 + 极克制的深低音
-        var cd0 = step % (hard ? 4 : 8);
-        if (cd0 === 0) mPerc('thud', t, hard ? 0.085 : 0.065, 0.72);
-        if (cd0 === 2) {
-          fxNoise(hard ? 0.24 : 0.45, hard ? 0.042 : 0.032, 'bandpass', 1800, 3200, 3.6, t, 0.06);
-          mPerc('clank', t + 0.08, hard ? 0.048 : 0.032, 0.78);
-        }
-        if (cd0 === 4 && !hard) mPerc('thud', t, 0.055, 0.68);
-        if (cd0 === 6) mNote('gong', t, 55, hard ? 0.8 : 1.8, hard ? 0.04 : 0.03);
+      case 'chaidao':
+        if (step % (hard ? 3 : 6) === 0) mPerc('drum', t, hard ? 0.068 : 0.044, 0.66);
+        if (step % (hard ? 4 : 8) === 2) noiseBufAt(crackleBuf, hard ? 0.26 : 0.46, hard ? 0.065 : 0.042, 'bandpass', 2100, 3800, 3.0, t, 0.06, 0.04, 0.68);
         break;
       default: break;
     }
@@ -1816,85 +1603,57 @@ MR.Audio = (function () {
     var c = HUNT_CFG[ghost];
     if (!c) return;
     var i = step % 8, dur = HUNT_STEP[ghost];
-    if (c.kick[i]) mPerc(c.kick[i] === 2 ? 'thud' : 'kick', t, c.kick[i] === 2 ? 0.08 : 0.065, 0.88);
-    if (c.bass[i] != null) mBass('saw', t, mHz(c.root, c.bass[i]), dur * 1.8, 0.058);
-    if (c.stab[i] != null) {
-      mNote(c.inst, t, mHz(c.root * 4, c.stab[i]), dur * 1.3, 0.034);
-      mNote(c.inst, t + 0.015, mHz(c.root * 4, c.stab[i] + 1), dur * 1.2, 0.022);
+    if (c.drum[i]) mPerc('drum', t, c.drum[i] === 2 ? 0.072 : 0.046, c.drum[i] === 2 ? 0.78 : 0.96);
+    if (c.scrape[i] != null) {
+      mNote(c.inst, t, mHz(c.root * 4, c.scrape[i]), dur * 2.2, 0.026);
     }
-    if (i === 7) fxTone('sine', 5200, 4800, dur * 1.4, 0.012, t, 0.08);
+    if (i === 0) mBass('sub', t, c.root, dur * 3.8, 0.052);
     mGhostStep(ghost, t, step, true);
   }
 
-  // 烛火护身层：暖色管风琴/钟/低频共振 + 火苗噼啪（有仪式感，压住鬼与追击）。
+  // 烛火护身层：沉静肃穆的护身氛围（微弱铜磬余韵 + 暖暗低鸣，去掉欢快风琴琶音）
   function mCandleStep(t, step) {
     var s = step % 16;
-    // 前半句 C 小调（C-Eb-G），后半句降 A（Ab-C-Eb）：16 步 ≈ 6.7 秒一循环
-    if (s === 0) {
-      mNote('organ', t, 146.83, 3.2, 0.032); mNote('organ', t + 0.04, 220, 3.1, 0.02); mNote('organ', t + 0.08, 293.66, 3.0, 0.016);
-      mNote('sine', t, 73.42, 3.2, 0.046, 0.06); mNote('sine', t, 110, 3.0, 0.026, 0.06);
-    }
-    if (s === 8) {
-      mNote('organ', t, 103.83, 3.2, 0.03); mNote('organ', t + 0.04, 155.56, 3.1, 0.02); mNote('organ', t + 0.08, 207.65, 3.0, 0.016);
-      mNote('sine', t, 51.91, 3.2, 0.046, 0.06); mNote('sine', t, 77.78, 3.0, 0.024, 0.06);
-    }
-    if (s === 2) mNote('bell', t, 587.33, 2.2, 0.028);
-    if (s === 4) mNote('bell', t, 880, 1.8, 0.018);
-    if (s === 6) mNote('bell', t, 698.46, 1.9, 0.022);
-    if (s === 10) mNote('bell', t, 523.25, 2.0, 0.026);
-    if (s === 12) mNote('bell', t, 830.61, 1.8, 0.018);
-    if (s === 14) mNote('bell', t, 1046.5, 1.5, 0.014);
-    // 火苗：每步一粒细碎噼啪；每 4 步一声小爆
-    fxNoise(0.03 + (step % 3) * 0.012, 0.02, 'bandpass', 2400 + (step * 173) % 1800, 900 + (step * 97) % 600, 2.8, t + 0.05, 0.002);
-    if (step % 4 === 2) { fxNoise(0.05, 0.03, 'bandpass', 1200, 500, 1.6, t, 0.002); fxTone('sine', 190, 110, 0.07, 0.026, t, 0.002); }
+    if (s === 0) mNote('drone', t, 73.42, 5.2, 0.028);
+    if (s === 8) mNote('drone', t, 65.41, 5.2, 0.026);
+    if (s === 2) mPerc('qing', t, 0.018, 0.78);
+    if (s === 10) mPerc('qing', t, 0.015, 0.68);
   }
-  // 点燃那一瞬的起势：管风琴和弦 + 远钟 + 一口火风（进 sums.candle）
+
   function mCandleStinger() {
     if (!ctx || !music || !music.sums.candle) return;
-    var t = now() + 0.03, prevOut = outNode;
+    var t = now() + 0.02, prevOut = outNode;
     var g = ctx.createGain(); g.gain.value = 1; g.connect(music.sums.candle);
     outNode = g;
     try {
-      mNote('organ', t, 73.42, 3.6, 0.05);
-      mNote('organ', t + 0.05, 146.83, 3.4, 0.05);
-      mNote('organ', t + 0.10, 220, 3.3, 0.036);
-      mNote('organ', t + 0.16, 293.66, 3.1, 0.03);
-      mNote('gong', t, 65.41, 3.0, 0.06);
-      mNote('bell', t + 0.42, 587.33, 2.4, 0.05);
-      mNote('bell', t + 0.9, 880, 2.0, 0.03);
-      fxNoise(0.9, 0.07, 'bandpass', 500, 1.2, 0.8, t, 1800);
+      mNote('gong', t, 73.42, 3.4, 0.042);
+      mPerc('qing', t + 0.25, 0.028, 0.76);
     } catch (e) {}
     outNode = prevOut;
-    setTimeout(function () { try { g.disconnect(); } catch (e) {} }, 5200);
+    setTimeout(function () { try { g.disconnect(); } catch (e) {} }, 4600);
   }
 
-  // 结局尾声：一记远钟+低音收束，随后 3.2s 一轮安静循环（低音管风琴 + 稀疏钟）。
   function mEndingStep(t, step) {
-    var s = step % 8;
+    var s = step % 12;
     if (step === 0) {
-      mNote('gong', t, 65.41, 4.2, 0.055);
-      mNote('bell', t + 0.3, 392, 3.2, 0.03);
+      mNote('gong', t, 65.41, 4.8, 0.052);
+      mPerc('qing', t + 0.45, 0.026, 0.75);
     }
-    if (s === 0) { mNote('organ', t, 65.41, 3.2, 0.032); mNote('organ', t, 98, 3.2, 0.018); }
-    if (s === 2) mNote('bell', t, 293.66, 2.4, 0.022);
-    if (s === 4) mNote('bell', t, 440, 2.4, 0.018);
-    if (s === 6) mNote('bell', t, 392, 2.2, 0.02);
-    if (s === 5) fxNoise(1.0, 0.012, 'lowpass', 180, 80, 0.8, t, 0.3);
+    if (s === 0) mNote('drone', t, 65.41, 4.8, 0.026);
+    if (s === 4) mNote('guqin', t, 196, 3.2, 0.024);
+    if (s === 8) mPerc('qing', t, 0.018, 0.72);
   }
 
-  // 进入 attack 的一次性短促 stinger（0.7~1.1s）；每鬼不同；经 attackSum → bus。
   function mAttackStinger(ghost) {
     if (!ctx || !music || !music.sums.attack) return;
-    var t = now() + 0.02;
-    var g = ctx.createGain();
-    g.gain.value = 0;
-    g.connect(music.sums.attack);
+    var t = now() + 0.015;
+    var g = ctx.createGain(); g.gain.value = 0; g.connect(music.sums.attack);
     try {
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.82, t + 0.012);
-      g.gain.setValueAtTime(0.82, t + 0.82);
+      g.gain.linearRampToValueAtTime(0.75, t + 0.012);
+      g.gain.setValueAtTime(0.75, t + 0.75);
       g.gain.linearRampToValueAtTime(0.0001, t + 1.15);
-    } catch (e) { g.gain.value = 0.82; }
+    } catch (e) { g.gain.value = 0.75; }
     if (music.lastAttackGain) {
       try { music.lastAttackGain.gain.cancelScheduledValues(now()); music.lastAttackGain.gain.setTargetAtTime(0.0001, now(), 0.04); } catch (e) {}
     }
@@ -1902,130 +1661,28 @@ MR.Audio = (function () {
     var prevOut = outNode;
     outNode = g;
     try {
-      switch (ghost) {
-        case 'ying':
-          fxNoise(0.5, 0.12, 'bandpass', 5200, 700, 1.0, t, 0.05, 0.03);
-          fxTone('sine', 80, 28, 0.85, 0.22, t + 0.03, 0.06, 0.1);
-          fxNoise(0.04, 0.24, 'highpass', 3000, 1400, 0.8, t + 0.08, 0.0012);
-          fxNoise(0.06, 0.22, 'bandpass', 1900, 1100, 2.2, t + 0.08, 0.0012);
-          fxTone('triangle', 1900, 620, 0.09, 0.12, t + 0.082, 0.0012);
-          fxNoise(0.6, 0.12, 'lowpass', 300, 48, 0.9, t + 0.1, 0.06, 0.1);
-          break;
-        case 'ku':
-          fxCry(t, 0.6, 380, 940, 380, 0.26, 880, 6.2, 14, 0.03);
-          fxCry(t + 0.08, 0.5, 280, 760, 340, 0.14, 980, 5.7, 11, 0.04);
-          fxTone('sine', 70, 34, 0.75, 0.18, t + 0.03, 0.04, 0.08);
-          fxTone('sine', 4800, 4500, 0.7, 0.035, t + 0.06, 0.05, 0.15);
-          fxNoise(0.6, 0.08, 'lowpass', 250, 60, 0.9, t + 0.03, 0.05);
-          break;
-        case 'sheng':
-          fxTone('sawtooth', 130, 265, 0.48, 0.055, t + 0.01, 0.03, 0.08, 800, 1500, 3.0);
-          fxNoise(0.48, 0.13, 'bandpass', 330, 920, 5.0, t + 0.01, 0.02, 0.08);
-          fxCry(t + 0.12, 0.24, 190, 150, 90, 0.22, 600, 4.8, 6, 0.03);
-          fxTone('sine', 66, 34, 0.85, 0.2, t + 0.04, 0.08, 0.1);
-          fxNoise(0.5, 0.1, 'bandpass', 1600, 650, 3.0, t + 0.46, 0.02, 0.03);
-          break;
-        case 'qiao':
-          fxDoorKnock(t + 0.02, 0.95, 0.85);
-          fxDoorKnock(t + 0.13, 0.78, 0.76);
-          fxDoorKnock(t + 0.24, 0.98, 0.9);
-          fxTone('sine', 58, 30, 0.8, 0.22, t + 0.03, 0.01, 0.06);
-          fxNoise(0.55, 0.14, 'lowpass', 500, 90, 0.9, t + 0.03, 0.008, 0.05);
-          break;
-        case 'jing':
-          fxGlassBurst(t, 0.5);
-          fxGlassBurst(t + 0.16, 0.26);
-          fxNoise(0.55, 0.07, 'bandpass', 6200, 1100, 1.1, t + 0.03, 0.02, 0.1);
-          fxTone('sine', 5200, 3500, 0.55, 0.032, t + 0.22, 0.08, 0.1);
-          fxTone('sine', 92, 38, 0.55, 0.16, t + 0.02, 0.01, 0.04);
-          break;
-        case 'guiying':
-          fxCry(t + 0.01, 0.38, 520, 1260, 740, 0.3, 1250, 8.8, 38, 0.025);
-          fxGiggle(t + 0.24, 4, 0.072, 900, 0.13);
-          fxNoise(0.28, 0.15, 'bandpass', 1900, 480, 2.1, t + 0.22, 0.015, 0.03);
-          fxTone('sine', 92, 46, 0.26, 0.22, t + 0.34, 0.004, 0.02);
-          fxTone('sine', 68, 36, 0.7, 0.12, t + 0.05, 0.08, 0.08);
-          break;
-        case 'paijian':
-          fxTone('sine', 90, 40, 0.34, 0.3, t + 0.02, 0.004, 0.015, 380, 110, 0.9);
-          fxNoise(0.17, 0.26, 'lowpass', 560, 120, 1.0, t + 0.02, 0.002, 0.012);
-          fxNoise(0.38, 0.085, 'bandpass', 560, 310, 1.9, t + 0.1, 0.09, 0.04);
-          fxTone('sawtooth', 190, 66, 0.42, 0.07, t + 0.13, 0.025, 0, 1200, 340, 2.4);
-          fxTone('sine', 68, 33, 0.8, 0.18, t + 0.09, 0.07, 0.1);
-          fxNoise(0.5, 0.1, 'lowpass', 280, 70, 0.9, t + 0.1, 0.08, 0.1);
-          break;
-        case 'jiaoming':
-          fxMurmurSyllable(t + 0.01, 0.11, 0.2, 160, 1750);
-          fxMurmurSyllable(t + 0.13, 0.09, 0.22, 200, 2000);
-          fxMurmurSyllable(t + 0.23, 0.14, 0.23, 140, 1500);
-          fxMurmurSyllable(t + 0.39, 0.2, 0.2, 105, 980);
-          fxTone('sine', 5600, 5200, 0.85, 0.055, t + 0.22, 0.03, 0.2);
-          fxTone('sine', 6840, 6420, 0.7, 0.028, t + 0.27, 0.05, 0.16);
-          fxTone('sine', 72, 32, 0.8, 0.2, t + 0.03, 0.04, 0.1);
-          fxNoise(0.7, 0.1, 'lowpass', 280, 60, 0.9, t + 0.04, 0.05, 0.1);
-          break;
-        case 'kesou':
-          fxCough(t + 0.01, 1.05, 0.95);
-          fxCough(t + 0.14, 1.15, 1.05);
-          fxCough(t + 0.29, 1.2, 0.9);
-          fxNoise(0.5, 0.09, 'bandpass', 1400, 420, 1.2, t + 0.02, 0.02);
-          fxTone('sine', 60, 38, 0.72, 0.16, t + 0.36, 0.06, 0.08);
-          fxNoise(0.5, 0.09, 'lowpass', 300, 70, 0.9, t + 0.36, 0.06, 0.08);
-          break;
-        case 'guihua':
-          fxNoise(0.52, 0.18, 'bandpass', 1500, 280, 1.2, t + 0.02, 0.008, 0.03);
-          fxNoise(0.45, 0.11, 'bandpass', 3200, 900, 1.9, t + 0.04, 0.02, 0.02);
-          mNote('organ', t + 0.02, 55, 1.0, 0.13);
-          mNote('organ', t + 0.05, 65.41, 0.95, 0.085);
-          mNote('organ', t + 0.08, 82.41, 0.9, 0.065);
-          fxTone('sine', 66, 30, 1.0, 0.18, t + 0.03, 0.07, 0.1);
-          fxNoise(0.9, 0.11, 'lowpass', 240, 50, 0.9, t + 0.04, 0.08, 0.14);
-          break;
-        case 'guicha':
-          fxChainTick(t, 0.68, 0.92);
-          fxChainTick(t + 0.06, 0.58, 1.0);
-          fxChainTick(t + 0.12, 0.72, 1.08);
-          fxNoise(0.16, 0.12, 'bandpass', 2600, 5200, 1.1, t + 0.1, 0.05);
-          fxNoise(0.035, 0.22, 'highpass', 4800, 2400, 0.8, t + 0.18, 0.001);
-          fxDoorKnock(t + 0.18, 0.95, 0.82);
-          fxTone('sine', 82, 34, 0.5, 0.24, t + 0.24, 0.004, 0.02, 260, 80, 1.0);
-          fxTone('sine', 54, 28, 0.8, 0.09, t + 0.25, 0.03, 0.1);
-          fxNoise(0.7, 0.1, 'lowpass', 260, 55, 0.9, t + 0.25, 0.03, 0.12);
-          fxChainTick(t + 0.5, 0.3, 0.86);
-          fxChainTick(t + 0.68, 0.22, 0.94);
-          break;
-        case 'chaidao':
-          fxNoise(0.16, 0.26, 'bandpass', 420, 1800, 1.4, t, 0.02, 0.03);
-          fxNoise(0.045, 0.32, 'highpass', 3200, 1500, 0.8, t + 0.05, 0.001);
-          fxMetalRing(t + 0.05, [1520, 2380, 3560], [0.07, 0.05, 0.03], [0.4, 0.3, 0.22], 4600);
-          fxTone('sine', 82, 26, 0.9, 0.3, t + 0.05, 0.006, 0.08);
-          break;
-        default: break;
-      }
-      // 共同的余震拖尾：每鬼 stinger 可听时长稳定在约 0.75~1.0s
-      fxTone('sine', 58, 30, 1.0, 0.085, t + 0.16, 0.06, 0.22);
-      fxNoise(0.94, 0.05, 'lowpass', 260, 70, 0.9, t + 0.2, 0.06, 0.24);
-      fxTone('sine', 4200, 3500, 0.72, 0.015, t + 0.26, 0.06, 0.16);
-      fxNoise(0.66, 0.025, 'bandpass', 1800, 600, 1.6, t + 0.25, 0.08, 0.1);
+      // 一声沉重的丧鼓/金属水琴低鸣定音（由对应 strike_<kind> 承担主冲击，这里只做恐怖和声托底）
+      mPerc('drum', t, 0.14, 0.72);
+      mNote('waterphone', t + 0.02, ghost === 'ku' ? 293.6 : ghost === 'jing' ? 440 : 196, 1.0, 0.055);
+      noiseBufAt(brownBuf, 0.95, 0.18, 'lowpass', 180, 46, 0.95, t + 0.02, 0.04, 0.18, 0.65);
     } catch (e) {}
     outNode = prevOut;
-    setTimeout(function () { try { g.disconnect(); } catch (e) {} }, 1900);
+    setTimeout(function () { try { g.disconnect(); } catch (e) {} }, 1800);
   }
 
-  // ---- 音乐图 / 声部调度 --------------------------------------------------
+  // ---- 音乐图 / 声部调度 ----
   function startMusic() {
     music = { bus: null, sums: {}, voices: {}, timer: null, toneLow: null, toneHigh: null, lastAttackGain: null };
     var bus = ctx.createGain();
-    bus.gain.value = 1.1;
-    bus.connect(master);
+    bus.gain.value = 1.05;
+    bus.connect(busIn || master);
     music.bus = bus;
     var names = ['scene', 'ghost', 'hunt', 'candle', 'ending', 'attack'];
     for (var i = 0; i < names.length; i++) {
       var g = ctx.createGain(); g.gain.value = 0; g.connect(bus); music.sums[names[i]] = g;
     }
-    // 仅场景层走白天/夜晚音色：白天少低频更亮，夜晚冷一点。
-    var lo = ctx.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 190; lo.gain.value = 0;
-    var hi = ctx.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 2200; hi.gain.value = 0;
+    var lo = ctx.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 180; lo.gain.value = 0;
+    var hi = ctx.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 2400; hi.gain.value = -2.0;
     try { music.sums.scene.disconnect(); } catch (e) {}
     music.sums.scene.connect(lo); lo.connect(hi); hi.connect(bus);
     music.toneLow = lo; music.toneHigh = hi;
@@ -2064,14 +1721,12 @@ MR.Audio = (function () {
 
   function mStartVoice(slot, sumNode, stepDur, fn, fadeIn) {
     if (!ctx || !music) return null;
-    if (music.voices[slot]) mStopVoice(slot, 0.28);
-    var g = ctx.createGain();
-    g.gain.value = 0;
-    g.connect(sumNode);
+    if (music.voices[slot]) mStopVoice(slot, 0.32);
+    var g = ctx.createGain(); g.gain.value = 0; g.connect(sumNode);
     var t = now();
     try {
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(1, t + (fadeIn == null ? 0.42 : fadeIn));
+      g.gain.linearRampToValueAtTime(1, t + (fadeIn == null ? 0.55 : fadeIn));
     } catch (e) { g.gain.value = 1; }
     var v = { gain: g, name: '', seq: { next: t + 0.06, step: 0, dur: stepDur, fn: fn } };
     music.voices[slot] = v;
@@ -2084,8 +1739,7 @@ MR.Audio = (function () {
     var v = music.voices[slot];
     if (!v) return;
     delete music.voices[slot];
-    var t = now();
-    var f = fade == null ? 0.35 : fade;
+    var t = now(), f = fade == null ? 0.42 : fade;
     try {
       if (v.gain.gain.cancelAndHoldAtTime) v.gain.gain.cancelAndHoldAtTime(t);
       else { v.gain.gain.cancelScheduledValues(t); v.gain.gain.setValueAtTime(v.gain.gain.value, t); }
@@ -2102,7 +1756,6 @@ MR.Audio = (function () {
     }
   }
 
-  // 按状态变化更新声部与层增益；幂等（同状态重复调用不重启任何声部）。
   function applyMusic(prev) {
     if (!music || !ctx) return;
     var mode = musicState.mode, ghost = musicState.ghost, near = musicNear, candle = !!musicState.candle, day = !!musicState.day;
@@ -2116,18 +1769,18 @@ MR.Audio = (function () {
     if (sceneActive) {
       if (!music.voices.scene || music.voices.scene.name !== sceneKey) {
         var vsc = mStartVoice('scene', music.sums.scene, 30 / SCENES[sceneKey].bpm,
-          (function (key) { return function (t, step) { mSceneStep(key, t, step); }; })(sceneKey), 0.45);
+          (function (key) { return function (t, step) { mSceneStep(key, t, step); }; })(sceneKey), 0.55);
         if (vsc) vsc.name = sceneKey;
       }
-    } else if (music.voices.scene) mStopVoice('scene', 0.4);
+    } else if (music.voices.scene) mStopVoice('scene', 0.45);
 
     if (ghostActive) {
       if (!music.voices.ghost || music.voices.ghost.name !== ghost) {
         var vgh = mStartVoice('ghost', music.sums.ghost, GHOST_STEP[ghost],
-          (function (g) { return function (t, step) { mGhostStep(g, t, step, false); }; })(ghost), 0.45);
+          (function (g) { return function (t, step) { mGhostStep(g, t, step, false); }; })(ghost), 0.55);
         if (vgh) vgh.name = ghost;
       }
-    } else if (music.voices.ghost) mStopVoice('ghost', 0.4);
+    } else if (music.voices.ghost) mStopVoice('ghost', 0.45);
 
     if (huntActive) {
       if (!music.voices.hunt || music.voices.hunt.name !== ghost) {
@@ -2138,35 +1791,35 @@ MR.Audio = (function () {
     } else if (music.voices.hunt) mStopVoice('hunt', 0.35);
 
     if (candleActive) {
-      if (!music.voices.candle) mStartVoice('candle', music.sums.candle, 0.42, mCandleStep, 0.5);
+      if (!music.voices.candle) mStartVoice('candle', music.sums.candle, 0.56, mCandleStep, 0.55);
     } else if (music.voices.candle) mStopVoice('candle', 0.5);
 
     if (endingActive) {
-      if (!music.voices.ending) mStartVoice('ending', music.sums.ending, 0.4, mEndingStep, 0.5);
+      if (!music.voices.ending) mStartVoice('ending', music.sums.ending, 0.55, mEndingStep, 0.55);
     } else if (music.voices.ending) mStopVoice('ending', 0.5);
 
     if (prev && !prev.candle && candleActive) mCandleStinger();
     var sceneT = 0, ghostT = 0, huntT = 0, candleT = 0, endingT = 0, attackT = 0;
-    if (mode === 'hub') sceneT = 1.0;
-    else if (mode === 'explore') sceneT = (candle ? 0.4 : 1.0) * (1 - 0.05 * near);
+    if (mode === 'hub') sceneT = 0.95;
+    else if (mode === 'explore') sceneT = (candle ? 0.38 : 0.95) * (1 - 0.1 * near);
     else if (mode === 'hunt') sceneT = candle ? 0.10 : 0.22;
-    else if (mode === 'attack') sceneT = candle ? 0.08 : 0.17;
-    if (mode === 'explore' && ghost) ghostT = (candle ? 0.06 : 1.0) * GHOST_GAIN[ghost] * (0.5 + 1.0 * near);
-    if (huntActive) huntT = candle ? 0.13 : 1.25;
-    if (candleActive) candleT = 1.2;
-    if (endingActive) endingT = 1.05;
+    else if (mode === 'attack') sceneT = candle ? 0.08 : 0.16;
+    if (mode === 'explore' && ghost) ghostT = (candle ? 0.08 : 1.0) * GHOST_GAIN[ghost] * (0.45 + 0.95 * near);
+    if (huntActive) huntT = candle ? 0.14 : 1.18;
+    if (candleActive) candleT = 1.05;
+    if (endingActive) endingT = 1.0;
     if (mode === 'attack') attackT = 1;
-    else if (candle && (mode === 'hunt' || mode === 'explore')) attackT = 0.3;
+    else if (candle && (mode === 'hunt' || mode === 'explore')) attackT = 0.25;
 
-    mSetSum('scene', sceneT, 0.45);
-    mSetSum('ghost', ghostT, 0.35);
+    mSetSum('scene', sceneT, 0.5);
+    mSetSum('ghost', ghostT, 0.4);
     mSetSum('hunt', huntT, 0.3);
-    mSetSum('candle', candleT, 0.5);
-    mSetSum('ending', endingT, 0.5);
+    mSetSum('candle', candleT, 0.55);
+    mSetSum('ending', endingT, 0.55);
     mSetSum('attack', attackT, 0.3);
 
-    mSetParam(music.toneLow.gain, day ? -5.5 : 0, 0.4);
-    mSetParam(music.toneHigh.gain, day ? 2.5 : -1.5, 0.4);
+    mSetParam(music.toneLow.gain, day ? -4.5 : 0.5, 0.45);
+    mSetParam(music.toneHigh.gain, day ? 1.0 : -2.5, 0.45);
 
     if (prev && mode === 'attack' && ghost && (prev.mode !== 'attack' || prev.ghost !== ghost)) {
       mAttackStinger(ghost);
@@ -2185,7 +1838,7 @@ MR.Audio = (function () {
     if ('near' in opts) {
       var nn = Number(opts.near);
       if (!isFinite(nn)) nn = 0;
-      nn = Math.max(0, Math.min(1, nn));
+      nn = clampV(nn, 0, 1);
       near = Math.round(nn * 20) / 20;
     }
     if (mode === base.mode && scene === base.scene && ghost === base.ghost && candle === base.candle && day === base.day && near === musicNear) {
@@ -2202,267 +1855,335 @@ MR.Audio = (function () {
     return { mode: musicState.mode, scene: musicState.scene, ghost: musicState.ghost, candle: musicState.candle, day: musicState.day };
   }
 
+  // =========================================================================
+  // 真实双阶段物理脚步声（鞋跟落地 → 42ms 后鞋掌碾压材质，带轻微随机与房间混响）
+  // =========================================================================
+  function footstep(mat, t) {
+    var r = 0.24;
+    if (mat === 'wet') {
+      // 湿鞋踩地 / 踩水洼：低闷靴底 + 湿水溅开 + 粘腻水声
+      noiseBufAt(brownBuf, 0.055, 0.14, 'lowpass', 240, 90, 0.9, t, 0.002, 0, r);
+      noiseBufAt(pinkBuf, 0.085, 0.16, 'bandpass', jit(1850, 0.14), 720, 1.3, t + 0.005, 0.004, 0.01, 0.38);
+      noiseBufAt(crackleBuf, 0.075, 0.14, 'bandpass', jit(3600, 0.15), 1900, 1.8, t + 0.025, 0.003, 0, 0.35);
+      realWaterDrop(t + 0.045, jit(1150, 0.18), 0.045, 0.45);
+    } else if (mat === 'tile') {
+      // 硬瓷砖：清脆冷硬鞋跟敲击 + 短促走廊反射 + 轻鞋底擦声
+      noiseBufAt(crackleBuf, 0.022, 0.13, 'bandpass', jit(2900, 0.12), 1800, 1.6, t, 0.001, 0, 0.36);
+      noiseBufAt(pinkBuf, 0.042, 0.11, 'bandpass', jit(1180, 0.1), 540, 1.5, t, 0.002, 0, 0.34);
+      noiseBufAt(brownBuf, 0.048, 0.10, 'lowpass', 220, 95, 0.85, t, 0.002, 0, 0.28);
+      noiseBufAt(pinkBuf, 0.036, 0.068, 'bandpass', jit(1680, 0.12), 920, 1.8, t + 0.044, 0.003, 0, 0.30);
+    } else if (mat === 'wood') {
+      // 旧木地板：空心木腔闷响 + 偶发真实木板粘滑轻吱
+      noiseBufAt(brownBuf, 0.075, 0.16, 'bandpass', jit(135, 0.1), 85, 1.8, t, 0.003, 0, 0.32);
+      noiseBufAt(pinkBuf, 0.055, 0.12, 'bandpass', jit(460, 0.12), 230, 1.6, t, 0.002, 0, 0.30);
+      noiseBufAt(pinkBuf, 0.048, 0.075, 'bandpass', jit(680, 0.12), 340, 1.8, t + 0.046, 0.004, 0, 0.28);
+      if (Math.random() < 0.26) stickSlipCreak(t + 0.02, 0.16, 18, 34, jit(320, 0.15), 0.075, 0.42);
+    } else if (mat === 'carpet') {
+      // 地毯/蹲伏轻步：极轻的厚织物闷压 + 微弱裤脚摩擦
+      noiseBufAt(brownBuf, 0.052, 0.075, 'lowpass', 180, 72, 0.75, t, 0.004, 0, 0.14);
+      noiseBufAt(pinkBuf, 0.048, 0.042, 'bandpass', jit(620, 0.12), 340, 1.2, t + 0.035, 0.006, 0, 0.12);
+    } else {
+      // 水泥地：鞋底实心闷落 + 细碎灰尘砂砾碾磨
+      noiseBufAt(brownBuf, 0.062, 0.14, 'lowpass', 210, 82, 0.85, t, 0.002, 0, 0.30);
+      noiseBufAt(pinkBuf, 0.048, 0.11, 'bandpass', jit(920, 0.14), 420, 1.3, t, 0.002, 0, 0.28);
+      noiseBufAt(crackleBuf, 0.045, 0.082, 'bandpass', jit(2450, 0.16), 1350, 1.8, t + 0.038, 0.003, 0, 0.26);
+    }
+  }
+
+  function step(mat) {
+    if (!ctx) return;
+    play(mat === 'wet' ? 'step_wet' : mat === 'carpet' ? 'step_carpet' : mat === 'tile' ? 'step_tile' : mat === 'wood' ? 'step_wood' : mat === 'conc' ? 'step_conc' : 'step');
+  }
+
+  // =========================================================================
+  // 全部游戏音效分发（零卡通电子音，全写实物理材质）
+  // =========================================================================
   function play(name) {
     if (!ctx) return;
     var t = now();
     switch (name) {
-      case 'step':      footstep('conc', t); break;
+      case 'step':        footstep('conc', t); break;
       case 'step_carpet': footstep('carpet', t); break;
       case 'step_tile':   footstep('tile', t); break;
       case 'step_wood':   footstep('wood', t); break;
       case 'step_conc':   footstep('conc', t); break;
-      case 'jump':        noise(0.14, 0.085, 'bandpass', 300, 1.2, t, 560); tone('sine', 120, 80, 0.1, 0.05, t); break;
-      case 'land':        tone('sine', 92, 46, 0.13, 0.24, t); noise(0.07, 0.16, 'lowpass', 300, 0.8, t); break;
-      case 'paper':       noise(0.22, 0.07, 'bandpass', 2200, 0.9, t, 3800); noise(0.16, 0.05, 'highpass', 3400, 0.7, t + 0.05); break;
-      case 'stamp':       tone('sine', 160, 52, 0.15, 0.5, t); noise(0.07, 0.22, 'bandpass', 900, 1.2, t); break;
-      case 'blip':      tone('sine', 660, 520, 0.09, 0.09, t); break;
-      case 'ui_tick':    tone('sine', 900, 760, 0.045, 0.032, t); noise(0.018, 0.03, 'highpass', 3600, 0.8, t); break;
-      case 'click':     noise(0.035, 0.2, 'highpass', 2400, 0.8, t); break;
+      case 'step_wet':    footstep('wet', t); break;
+      case 'jump':
+        // 起跳：布料发力摩擦 + 鞋底蹬地轻推
+        noiseBufAt(pinkBuf, 0.14, 0.11, 'bandpass', 420, 920, 1.3, t, 0.015, 0.02, 0.22);
+        noiseBufAt(brownBuf, 0.09, 0.12, 'lowpass', 180, 70, 0.9, t, 0.004, 0, 0.2);
+        break;
+      case 'land':
+        // 落地：双靴实心落地震动 + 砂砾布料闷响
+        noiseBufAt(brownBuf, 0.14, 0.34, 'lowpass', 220, 58, 0.9, t, 0.002, 0.012, 0.36);
+        noiseBufAt(pinkBuf, 0.09, 0.19, 'bandpass', 640, 240, 1.3, t, 0.002, 0, 0.32);
+        noiseBufAt(crackleBuf, 0.06, 0.11, 'bandpass', 2200, 1100, 1.6, t + 0.01, 0.002, 0, 0.28);
+        break;
+      case 'paper':
+        // 泛黄档案纸翻页沙沙声
+        noiseBufAt(pinkBuf, 0.18, 0.11, 'bandpass', 1900, 3400, 1.2, t, 0.018, 0.02, 0.22);
+        noiseBufAt(crackleBuf, 0.16, 0.085, 'highpass', 2800, 1900, 0.9, t + 0.04, 0.012, 0, 0.22);
+        break;
+      case 'stamp':
+        // 总部木质/橡胶朱砂印章重重盖在档案纸上
+        noiseBufAt(brownBuf, 0.12, 0.38, 'lowpass', 240, 75, 0.9, t, 0.002, 0.008, 0.35);
+        noiseBufAt(pinkBuf, 0.06, 0.24, 'bandpass', 880, 380, 1.5, t, 0.002, 0, 0.32);
+        noiseBufAt(crackleBuf, 0.025, 0.14, 'bandpass', 2400, 1400, 1.8, t + 0.004, 0.001, 0, 0.28);
+        break;
+      case 'blip':
+        // 质感档案木质/铜扣轻触（彻底替换卡通正弦滴声）
+        noiseBufAt(crackleBuf, 0.016, 0.10, 'bandpass', 2600, 1500, 1.8, t, 0.001, 0, 0.16);
+        noiseBufAt(pinkBuf, 0.024, 0.085, 'bandpass', 820, 460, 2.4, t, 0.001, 0, 0.16);
+        break;
+      case 'ui_tick':
+        // 怀表/铜齿轮微细一格拨动
+        noiseBufAt(crackleBuf, 0.012, 0.095, 'highpass', 3400, 2200, 1.1, t, 0.001, 0, 0.14);
+        modalHit(t, [2420, 3960], [0.022, 0.012], [0.022, 0.015], 0.03, 0.14);
+        break;
+      case 'click':
+        // 老式黄铜墙壁开关/铁锁咔哒一拨
+        noiseBufAt(crackleBuf, 0.022, 0.22, 'bandpass', 2800, 1500, 1.4, t, 0.001, 0, 0.32);
+        modalHit(t, [1420, 2680], [0.042, 0.026], [0.032, 0.022], 0.03, 0.30);
+        break;
+      case 'warn':
+        // 冷冽低沉警讯（继电器咔嗒 + 胸口沉闷提醒，彻底替换 880Hz 电子方波滴滴）
+        noiseBufAt(crackleBuf, 0.018, 0.14, 'bandpass', 2400, 1400, 1.8, t, 0.001, 0, 0.32);
+        noiseBufAt(brownBuf, 0.14, 0.22, 'lowpass', 180, 68, 1.0, t, 0.003, 0.01, 0.35);
+        modalHit(t + 0.01, [540, 825], [0.036, 0.022], [0.16, 0.11], 0.01, 0.42);
+        break;
       case 'torch_click':
-        // 手电尾盖机械开关清脆两段咔哒
-        noise(0.018, 0.24, 'highpass', 3200, 0.9, t);
-        tone('triangle', 1850, 1240, 0.028, 0.08, t);
-        noise(0.016, 0.16, 'bandpass', 2400, 1.8, t + 0.022);
+        // 金属手电尾盖两段机械弹簧开关
+        noiseBufAt(crackleBuf, 0.014, 0.26, 'highpass', 3200, 1900, 1.0, t, 0.001, 0, 0.25);
+        modalHit(t, [2350, 4120], [0.045, 0.024], [0.024, 0.016], 0.02, 0.25);
+        noiseBufAt(crackleBuf, 0.016, 0.20, 'bandpass', 2500, 1400, 1.6, t + 0.026, 0.001, 0, 0.25);
+        modalHit(t + 0.026, [1860, 3380], [0.038, 0.02], [0.028, 0.018], 0.02, 0.25);
         break;
       case 'torch_slap':
-        // 拍打金属手电筒身 + 钨丝接触重亮滋啦声
-        tone('sine', 138, 64, 0.11, 0.42, t);
-        noise(0.045, 0.34, 'bandpass', 880, 1.2, t);
-        tone('sine', 142, 68, 0.09, 0.32, t + 0.12);
-        noise(0.04, 0.28, 'bandpass', 960, 1.3, t + 0.12);
-        noise(0.18, 0.12, 'bandpass', 2600, 2.4, t + 0.16, 1600);
+        // 拍打老式铝合金手电筒身两下 + 钨丝接触滋啦重亮
+        noiseBufAt(brownBuf, 0.08, 0.32, 'lowpass', 280, 95, 1.0, t, 0.002, 0, 0.32);
+        modalHit(t, [620, 1340, 2480], [0.07, 0.045, 0.025], [0.06, 0.045, 0.03], 0.03, 0.35, 1600, 0.24);
+        noiseBufAt(brownBuf, 0.075, 0.26, 'lowpass', 290, 100, 1.0, t + 0.13, 0.002, 0, 0.32);
+        modalHit(t + 0.13, [650, 1390, 2540], [0.06, 0.038, 0.022], [0.055, 0.04, 0.028], 0.03, 0.35, 1700, 0.20);
+        noiseBufAt(crackleBuf, 0.18, 0.14, 'bandpass', 2900, 1600, 2.0, t + 0.18, 0.01, 0.02, 0.32);
         break;
       case 'glass_step':
-        // 踩碎地面玻璃渣的清脆刺耳声
-        noise(0.055, 0.28, 'highpass', 4200, 0.9, t);
-        tone('sine', 6400, 5800, 0.07, 0.05, t);
-        tone('sine', 7900, 7200, 0.055, 0.04, t + 0.015);
-        noise(0.09, 0.18, 'bandpass', 5200, 2.2, t + 0.025, 2800);
+        // 靴底碾碎地面玻璃渣（多片错落清脆爆裂）
+        noiseBufAt(crackleBuf, 0.075, 0.34, 'highpass', 3600, 1900, 0.9, t, 0.001, 0.008, 0.55);
+        for (var gs = 0; gs < 5; gs++) fxGlassCrack(t + gs * 0.018 + Math.random() * 0.01, 0.65 - gs * 0.08);
+        noiseBufAt(pinkBuf, 0.09, 0.16, 'bandpass', 2400, 950, 1.6, t + 0.01, 0.004, 0, 0.45);
         break;
       case 'eye_on':
-        // 鬼眼睁开：阴冷心跳闷震 + 潮湿渗骨低频颤鸣 + 尖细耳鸣
-        tone('sine', 78, 42, 0.38, 0.34, t);
-        noise(0.42, 0.16, 'bandpass', 320, 2.4, t, 1180);
-        tone('triangle', 196, 184, 0.46, 0.07, t + 0.02);
-        tone('sine', 1840, 1790, 0.38, 0.025, t + 0.04);
+        // 鬼眼初睁：潮湿眼眶渗血闷震 + 阴寒低频压耳 + 细微耳鸣
+        noiseBufAt(brownBuf, 0.48, 0.34, 'lowpass', 145, 48, 1.1, t, 0.018, 0.06, 0.48);
+        noiseBufAt(pinkBuf, 0.32, 0.16, 'bandpass', 420, 1180, 2.4, t + 0.01, 0.04, 0.03, 0.52);
+        clockTone('sine', 64, 38, 0.42, 0.28, t, 0.01, 0.04);
+        clockTone('sine', 2280, 2180, 0.45, 0.018, t + 0.04, 0.06, 0.08, 0, 0, 0.7, 0.4);
         break;
       case 'eye_up':
-        // 鬼眼叠加：多睁一只眼——更沉的血肉搏动 + 不协和三全音阴寒共鸣
-        tone('sine', 96, 36, 0.34, 0.40, t);
-        tone('sawtooth', 146.8, 138.6, 0.38, 0.09, t + 0.01);
-        tone('sine', 207.6, 198, 0.42, 0.075, t + 0.02);
-        noise(0.32, 0.18, 'bandpass', 580, 2.8, t, 1850);
+        // 鬼眼叠层：更沉的血肉搏动 + 不协和低沉压迫浪 + 湿冷空间收紧
+        noiseBufAt(brownBuf, 0.52, 0.42, 'lowpass', 170, 44, 1.2, t, 0.012, 0.08, 0.55);
+        clockTone('sine', 78, 34, 0.38, 0.36, t, 0.008, 0.04);
+        noiseBufAt(pinkBuf, 0.36, 0.20, 'bandpass', 580, 1750, 2.6, t + 0.01, 0.035, 0.04, 0.58);
+        modalHit(t + 0.02, [146.8, 207.6], [0.055, 0.042], [0.46, 0.42], 0.008, 0.62);
         break;
       case 'eye_off':
-        noise(0.30, 0.10, 'bandpass', 960, 1.8, t, 160);
-        tone('sine', 260, 74, 0.32, 0.12, t);
+        // 鬼眼闭合：低沉气压骤然松弛回落
+        noiseBufAt(pinkBuf, 0.34, 0.14, 'bandpass', 880, 180, 1.6, t, 0.02, 0.02, 0.42);
+        noiseBufAt(brownBuf, 0.36, 0.20, 'lowpass', 160, 46, 0.9, t, 0.02, 0.03, 0.38);
         break;
       case 'blink':
-        // 四层鬼域·缩地成寸：猩红空间折叠瞬移
-        tone('sine', 120, 42, 0.24, 0.38, t);
-        noise(0.22, 0.22, 'bandpass', 1800, 2.2, t, 280);
-        tone('triangle', 420, 140, 0.18, 0.12, t + 0.01);
+        // 四层鬼域·缩地成寸：空气骤然真空内爆 + 空间折返低浪（绝无激光嗡声）
+        noiseBufAt(pinkBuf, 0.22, 0.26, 'bandpass', 1900, 220, 1.8, t, 0.006, 0.01, 0.58);
+        noiseBufAt(brownBuf, 0.28, 0.38, 'lowpass', 260, 44, 1.1, t, 0.004, 0.02, 0.55);
+        clockTone('sine', 96, 32, 0.22, 0.34, t, 0.003, 0.01);
         break;
       case 'heartbeat':
-        tone('sine', 62, 40, 0.16, 0.55, t);
-        tone('sine', 56, 36, 0.18, 0.4, t + 0.24);
+        // 真实深沉闷糊的胸腔血脉双搏（低通棕噪包裹，绝不发空）
+        clockTone('sine', 54, 34, 0.14, 0.42, t, 0.012, 0.012);
+        noiseBufAt(brownBuf, 0.13, 0.28, 'lowpass', 120, 48, 1.0, t, 0.008, 0.01, 0.12);
+        clockTone('sine', 49, 31, 0.16, 0.30, t + 0.25, 0.014, 0.012);
+        noiseBufAt(brownBuf, 0.14, 0.20, 'lowpass', 110, 44, 1.0, t + 0.25, 0.01, 0.01, 0.12);
         break;
       case 'whisper':
-        // 贴耳阴冷低语：双层带通气声 + 冰冷耳鸣底音
-        noise(0.95, 0.11, 'bandpass', 560, 4.2, t, 1480);
-        noise(0.75, 0.075, 'bandpass', 1920, 4.8, t + 0.12, 680);
-        tone('sine', 2480, 2360, 0.68, 0.018, t + 0.06);
+        // 贴耳潮湿阴冷气声耳语（双层共振峰气声 + 走廊远回音）
+        fxMurmurSyllable(t + 0.02, 0.32, 0.16, 138, 1520);
+        fxMurmurSyllable(t + 0.34, 0.42, 0.14, 118, 1180);
+        noiseBufAt(pinkBuf, 0.92, 0.09, 'bandpass', 620, 1380, 3.6, t, 0.12, 0.1, 0.68);
         break;
       case 'vanish':
-        noise(0.5, 0.08, 'bandpass', 900, 2.2, t, 220);
-        tone('sine', 240, 90, 0.4, 0.07, t);
+        // 厉鬼凭空散去：冷风倒抽 + 衣摆消散
+        noiseBufAt(pinkBuf, 0.52, 0.16, 'bandpass', 1250, 210, 1.8, t, 0.04, 0.04, 0.65);
+        noiseBufAt(brownBuf, 0.48, 0.18, 'lowpass', 190, 48, 0.9, t + 0.02, 0.05, 0.04, 0.6);
         break;
       case 'windup':
-        tone('sawtooth', 130, 420, 0.32, 0.16, t);
-        noise(0.32, 0.12, 'bandpass', 500, 1.2, t, 1700);
+        // 袭击前兆：空气猛然倒吸真空 + 胸口发沉（彻底替换上滑锯齿激光音）
+        noiseBufAt(pinkBuf, 0.36, 0.24, 'bandpass', 240, 1680, 1.8, t, 0.26, 0.03, 0.55);
+        noiseBufAt(brownBuf, 0.38, 0.28, 'lowpass', 95, 220, 1.1, t, 0.25, 0.03, 0.5);
         break;
       case 'stab':
-        // 棺材钉：沉重铁钉贯体闷击 + 生铁锐鸣 + 灵异死机低频余震
-        tone('sine', 112, 34, 0.42, 0.65, t);
-        noise(0.055, 0.46, 'highpass', 2400, 0.7, t);
-        tone('triangle', 1480, 420, 0.18, 0.14, t);
-        tone('sine', 2140, 1890, 0.34, 0.055, t + 0.02);
-        noise(0.14, 0.24, 'bandpass', 620, 1.3, t + 0.01, 220);
+        // 棺材钉：沉重锈铁长钉狠狠贯入躯体 + 钝铁闷鸣 + 灵异死机真空沉降
+        visceralImpact(t, 1.28, 0.9, 0.85, 0.52);
+        modalHit(t + 0.005, [385, 792, 1360, 2140], [0.10, 0.075, 0.05, 0.028], [0.48, 0.36, 0.25, 0.16], 0.018, 0.65, 2400, 0.30);
+        noiseBufAt(brownBuf, 0.62, 0.32, 'lowpass', 220, 42, 1.0, t + 0.02, 0.01, 0.1, 0.55);
         break;
       case 'box_hold':
-        // 黄金盒蓄力扣盖：厚重纯金盒盖摩擦按压声
-        noise(0.24, 0.15, 'bandpass', 540, 2.2, t, 860);
-        tone('sine', 148, 122, 0.26, 0.14, t);
-        tone('triangle', 460, 410, 0.18, 0.05, t + 0.03);
-        break;
-      case 'item_cloak':
-        // 血衣：厚重湿冷布料甩开披身 + 压抑低频包覆
-        noise(0.34, 0.24, 'bandpass', 420, 1.1, t, 920);
-        noise(0.42, 0.14, 'lowpass', 320, 0.9, t + 0.08, 150);
-        tone('sine', 105, 62, 0.45, 0.18, t + 0.04);
-        break;
-      case 'item_coin':
-        // 古铜钱：弹指掷出 + 落地三连清脆金属弹跳叮当
-        noise(0.04, 0.12, 'highpass', 3400, 0.8, t);
-        tone('sine', 3420, 3360, 0.22, 0.09, t + 0.09);
-        tone('triangle', 5180, 5020, 0.14, 0.045, t + 0.09);
-        tone('sine', 3480, 3410, 0.17, 0.07, t + 0.22);
-        tone('triangle', 5260, 5140, 0.10, 0.035, t + 0.22);
-        tone('sine', 3440, 3390, 0.13, 0.045, t + 0.31);
-        break;
-      case 'item_skin':
-        // 人皮纸：干枯羊皮卷沙沙展开 + 阴冷渗墨低频蠕动
-        noise(0.32, 0.16, 'bandpass', 2100, 1.1, t, 3600);
-        noise(0.24, 0.10, 'highpass', 3200, 0.8, t + 0.12);
-        noise(0.65, 0.08, 'bandpass', 480, 3.8, t + 0.14, 1280);
-        tone('sine', 168, 124, 0.55, 0.09, t + 0.16);
-        break;
-      case 'item_charm':
-        // 镇魂符：黄纸“啪”贴合闷拍 + 阴火嗤燃定身震颤
-        noise(0.04, 0.42, 'bandpass', 1400, 1.0, t);
-        tone('sine', 150, 58, 0.22, 0.34, t);
-        noise(0.36, 0.18, 'highpass', 2200, 1.2, t + 0.04, 900);
-        tone('triangle', 640, 520, 0.32, 0.08, t + 0.05);
-        break;
-      case 'item_incense':
-        // 引魂香：火星点香细碎噼啪 + 青烟阴风升腾
-        noise(0.08, 0.28, 'highpass', 3200, 0.9, t);
-        noise(0.14, 0.14, 'bandpass', 1900, 1.4, t + 0.06, 2800);
-        noise(0.95, 0.11, 'bandpass', 380, 2.8, t + 0.12, 920);
-        tone('sine', 246, 218, 0.75, 0.055, t + 0.14);
-        break;
-      case 'item_white_candle':
-        // 白鬼烛：阴冷倒吸黑火骤燃 + 远处群鬼共鸣低嗡
-        noise(0.26, 0.36, 'bandpass', 1200, 1.5, t, 260);
-        tone('sawtooth', 92, 54, 0.85, 0.16, t + 0.05);
-        tone('sine', 66, 48, 1.1, 0.26, t + 0.08);
-        noise(0.75, 0.12, 'lowpass', 520, 1.2, t + 0.12, 180);
-        break;
-      case 'item_musicbox':
-        // 八音盒：发条拧紧咔哒 + 略微走音的冰冷金属音梳六音起调
-        noise(0.03, 0.24, 'highpass', 2800, 0.9, t);
-        tone('sine', 1046.5, 1040, 0.42, 0.085, t + 0.07);
-        tone('sine', 1244.5, 1236, 0.42, 0.08, t + 0.25);
-        tone('sine', 1568.0, 1556, 0.48, 0.08, t + 0.43);
-        tone('sine', 1480.0, 1468, 0.44, 0.075, t + 0.63);
-        tone('sine', 1244.5, 1235, 0.52, 0.075, t + 0.81);
-        tone('sine', 987.8, 976, 0.85, 0.085, t + 1.01);
-        tone('triangle', 2093, 2070, 0.24, 0.025, t + 0.07);
-        tone('triangle', 3136, 3100, 0.24, 0.02, t + 0.43);
-        break;
-      case 'item_porcelain':
-        // 鬼瓷替伤：青花瓷胎清脆开裂“咔嚓” + 高频瓷片震颤
-        noise(0.03, 0.45, 'highpass', 3600, 0.7, t);
-        tone('triangle', 2860, 2240, 0.16, 0.11, t);
-        tone('sine', 4120, 3680, 0.26, 0.075, t + 0.02);
-        noise(0.08, 0.22, 'bandpass', 4800, 2.0, t + 0.04, 2400);
-        tone('sine', 1940, 1620, 0.18, 0.055, t + 0.07);
-        break;
-      case 'item_doll':
-        // 替死娃娃：干裂木偶/布偶撕碎 + 沉闷气爆震退厉鬼
-        noise(0.18, 0.34, 'bandpass', 1100, 1.4, t, 460);
-        tone('sawtooth', 260, 92, 0.34, 0.16, t);
-        tone('sine', 88, 36, 0.55, 0.44, t + 0.04);
-        noise(0.45, 0.16, 'lowpass', 620, 1.2, t + 0.08, 160);
-        break;
-      case 'candle':
-        noise(0.08, 0.22, 'highpass', 2100, 0.8, t);
-        tone('sine', 392, 392, 0.9, 0.07, t + 0.05);
-        tone('sine', 587, 587, 1.1, 0.05, t + 0.12);
-        break;
-      case 'ignite':
-        // 红鬼烛点燃：火柴擦燃（嚓）+ 幽绿阴火骤然窜起（呼）+ 阴森小二度低鸣（去掉欢快大三和弦感）
-        noise(0.08, 0.52, 'highpass', 2800, 0.8, t);
-        noise(0.32, 0.36, 'bandpass', 280, 1.5, t + 0.05, 1420);
-        noise(0.95, 0.13, 'bandpass', 740, 1.1, t + 0.14, 420);
-        tone('sine', 146.8, 138.6, 0.72, 0.11, t + 0.07);
-        tone('triangle', 311.1, 293.7, 0.65, 0.045, t + 0.14);
-        break;
-      case 'candle_out':
-        // 吹灭：一口气 + 余烟
-        noise(0.4, 0.3, 'bandpass', 520, 1.1, t, 220);
-        noise(0.22, 0.12, 'highpass', 1900, 0.8, t + 0.06);
-        break;
-      case 'ward':
-        // 鬼烛护体：火苗爆开 + 钟鸣
-        noise(0.4, 0.24, 'bandpass', 480, 1.4, t, 1900);
-        tone('sine', 523, 523, 0.6, 0.12, t);
-        tone('sine', 784, 784, 0.9, 0.09, t + 0.05);
-        tone('sine', 135, 60, 0.4, 0.35, t);
-        break;
-      case 'clock_start':
-        // 五层停时：低频冲击 + 金属余响 + 上弦 + 擒纵加速；随后由 updateClockAudio 每秒报时。
-        clockStart(t);
-        break;
-      case 'clock_tick':
-        clockStrike(t, { pitch: 1720, low: 176, vol: 0.245, snap: 0.25, thump: 0.185, body: 0.15, ring: 0.085, echoAt: 0.032 });
-        break;
-      case 'clock_tock':
-        clockStrike(t, { pitch: 1080, low: 132, vol: 0.275, snap: 0.225, thump: 0.21, body: 0.2, ring: 0.11, echoAt: 0.038 });
-        break;
-      case 'clock_tick_final':
-        clockTickFinal(t);
-        break;
-      case 'clock_end':
-        clockEnd(t);
-        break;
-      case 'clock_rewind_self':
-        // 回溯自身：约 1.45 秒的倒拨擒纵 + 下行回卷 + 落锁。
-        clockRewindSelf(t);
-        break;
-      case 'clock_rewind_big':
-        // 大回溯：约 2 秒的重型倒卷擒纵 + 下行回卷 + 重落锁。
-        clockRewindBig(t);
-        break;
-      case 'mcreak':
-        // 假人挪动：塑料/木头 嘎吱
-        tone('sawtooth', 760, 520, 0.09, 0.05, t);
-        noise(0.1, 0.06, 'bandpass', 950, 3.5, t);
-        break;
-      case 'tear':
-        noise(1.6, 0.16, 'bandpass', 300, 2.5, t, 2200);
-        tone('sine', 220, 660, 1.4, 0.12, t);
+        // 黄金盒蓄力扣盖：厚重沉闷纯金盒身摩擦按压（纯金声闷而沉，绝不发亮叮）
+        noiseBufAt(pinkBuf, 0.26, 0.18, 'bandpass', 480, 760, 2.2, t, 0.03, 0.04, 0.42);
+        noiseBufAt(crackleBuf, 0.22, 0.12, 'bandpass', 1350, 920, 2.4, t + 0.02, 0.02, 0.02, 0.4);
+        modalHit(t, [212, 368, 590], [0.075, 0.045, 0.022], [0.22, 0.16, 0.10], 0.015, 0.42);
         break;
       case 'seal':
-        // 黄金盒落锁焊封：沉重金属盖合死 + 锁扣咔哒 + 灵异真空收敛
-        tone('sine', 120, 44, 0.36, 0.48, t);
-        noise(0.045, 0.32, 'bandpass', 1800, 1.2, t);
-        tone('triangle', 580, 410, 0.18, 0.11, t + 0.08);
-        noise(0.035, 0.28, 'highpass', 2900, 0.9, t + 0.11);
-        tone('sine', 330, 220, 0.65, 0.09, t + 0.14);
-        tone('sine', 495, 488, 0.75, 0.055, t + 0.18);
+        // 黄金盒合盖焊封：沉重纯金盖砸合 + 双道重锁咔哒落栓 + 盒内沉闷压制余震
+        visceralImpact(t, 1.05, 0, 0, 0.55);
+        modalHit(t, [196, 342, 588, 920], [0.12, 0.08, 0.045, 0.024], [0.58, 0.42, 0.28, 0.16], 0.012, 0.62, 1900, 0.26);
+        noiseBufAt(crackleBuf, 0.024, 0.26, 'bandpass', 2600, 1500, 1.6, t + 0.10, 0.001, 0, 0.48);
+        modalHit(t + 0.10, [1180, 1920], [0.055, 0.032], [0.09, 0.06], 0.02, 0.48);
+        noiseBufAt(crackleBuf, 0.026, 0.28, 'bandpass', 2900, 1700, 1.5, t + 0.19, 0.001, 0, 0.5);
+        modalHit(t + 0.19, [980, 1680], [0.06, 0.035], [0.12, 0.08], 0.02, 0.5);
+        // 盒内厉鬼闷撞一下旋即死寂
+        noiseBufAt(brownBuf, 0.35, 0.26, 'lowpass', 160, 52, 1.1, t + 0.28, 0.01, 0.04, 0.58);
+        break;
+      case 'item_cloak':
+        // 血衣：湿重旧布料甩开披身 + 压抑低沉包覆
+        noiseBufAt(pinkBuf, 0.36, 0.26, 'bandpass', 380, 880, 1.1, t, 0.04, 0.05, 0.45);
+        noiseBufAt(brownBuf, 0.45, 0.24, 'lowpass', 260, 110, 0.9, t + 0.07, 0.06, 0.06, 0.48);
+        break;
+      case 'item_coin':
+        // 古铜钱弹指掷出 + 水泥地三连真实铜钱弹跳叮当
+        noiseBufAt(crackleBuf, 0.022, 0.15, 'highpass', 3400, 2200, 0.9, t, 0.001, 0, 0.45);
+        var cp = [0.09, 0.22, 0.32];
+        for (var ci = 0; ci < cp.length; ci++) {
+          var cv = 1 - ci * 0.24;
+          modalHit(t + cp[ci], [3120, 4890, 7140], [0.07 * cv, 0.045 * cv, 0.022 * cv], [0.24 * cv, 0.16 * cv, 0.09 * cv], 0.015, 0.58, 4200, 0.12 * cv);
+        }
+        break;
+      case 'item_skin':
+        // 人皮纸：干枯暗黄羊皮卷沙沙展开 + 阴冷渗墨低鸣
+        noiseBufAt(pinkBuf, 0.36, 0.18, 'bandpass', 1750, 3200, 1.3, t, 0.03, 0.05, 0.45);
+        noiseBufAt(crackleBuf, 0.32, 0.14, 'bandpass', 2800, 1600, 1.8, t + 0.08, 0.02, 0.04, 0.42);
+        noiseBufAt(brownBuf, 0.62, 0.18, 'lowpass', 180, 68, 1.1, t + 0.14, 0.12, 0.08, 0.52);
+        break;
+      case 'item_charm':
+        // 镇魂符：黄符啪地贴合 + 纸面阴火嗤燃定身
+        noiseBufAt(pinkBuf, 0.045, 0.38, 'bandpass', 1250, 520, 1.1, t, 0.001, 0.004, 0.48);
+        visceralImpact(t, 0.65, 0, 0, 0.42);
+        noiseBufAt(crackleBuf, 0.38, 0.20, 'bandpass', 2600, 980, 1.4, t + 0.04, 0.015, 0.06, 0.52);
+        modalHit(t + 0.05, [480, 735], [0.048, 0.028], [0.42, 0.30], 0.01, 0.6);
+        break;
+      case 'item_incense':
+        // 引魂香：火折细碎点火星 + 细烟缭绕阴风
+        noiseBufAt(crackleBuf, 0.12, 0.24, 'highpass', 3000, 1800, 1.0, t, 0.004, 0.01, 0.42);
+        noiseBufAt(pinkBuf, 0.92, 0.13, 'bandpass', 420, 1020, 2.8, t + 0.08, 0.16, 0.14, 0.65);
+        mPerc('qing', t + 0.12, 0.025, 0.88);
+        break;
+      case 'item_white_candle':
+        // 白鬼烛：黑烟倒吸骤燃 + 远处群鬼响应低沉共振
+        noiseBufAt(pinkBuf, 0.28, 0.34, 'bandpass', 1450, 240, 1.5, t, 0.015, 0.04, 0.6);
+        noiseBufAt(brownBuf, 1.05, 0.32, 'lowpass', 190, 48, 1.1, t + 0.05, 0.08, 0.16, 0.68);
+        vocalFormant(t + 0.18, 0.72, 195, 165, 124, 0.10, 0.82, 'u', 4.4, 5, 0.82);
+        break;
+      case 'item_musicbox':
+        // 诅咒八音盒：发条上紧金属咔哒 + 锈蚀走音冰冷音梳
+        noiseBufAt(crackleBuf, 0.028, 0.22, 'bandpass', 2900, 1800, 1.5, t, 0.001, 0, 0.45);
+        noiseBufAt(crackleBuf, 0.024, 0.18, 'bandpass', 3200, 2000, 1.5, t + 0.045, 0.001, 0, 0.45);
+        var mbSeq = [1042, 1249, 1561, 1485, 1239, 982];
+        for (var mi = 0; mi < mbSeq.length; mi++) {
+          mNote('box', t + 0.10 + mi * 0.19, mbSeq[mi], 0.68, 0.068);
+        }
+        break;
+      case 'item_porcelain':
+        // 鬼瓷替伤：青花厚瓷胎脆裂咔嚓 + 瓷片震颤崩落
+        noiseBufAt(crackleBuf, 0.032, 0.42, 'highpass', 3200, 1800, 0.8, t, 0.001, 0, 0.58);
+        modalHit(t, [2180, 3420, 4960, 6820], [0.095, 0.072, 0.048, 0.025], [0.24, 0.18, 0.12, 0.07], 0.03, 0.62);
+        fxGlassCrack(t + 0.055, 0.72);
+        fxGlassCrack(t + 0.11, 0.45);
+        break;
+      case 'item_doll':
+        // 替死娃娃：干枯草偶/布偶撕裂代死 + 沉闷气爆震退厉鬼
+        noiseBufAt(crackleBuf, 0.22, 0.34, 'bandpass', 1450, 480, 1.4, t, 0.004, 0.02, 0.55);
+        visceralImpact(t + 0.03, 1.2, 0.55, 0.6, 0.58);
+        noiseBufAt(brownBuf, 0.58, 0.34, 'lowpass', 240, 52, 1.0, t + 0.05, 0.02, 0.08, 0.62);
+        break;
+      case 'candle':
+        // 火柴轻擦 + 烛火低沉续燃（绝无欢快大五度叮当）
+        noiseBufAt(crackleBuf, 0.07, 0.24, 'bandpass', 2800, 1700, 1.2, t, 0.004, 0.01, 0.42);
+        noiseBufAt(pinkBuf, 0.32, 0.18, 'bandpass', 420, 960, 1.4, t + 0.04, 0.03, 0.04, 0.45);
+        mPerc('qing', t + 0.06, 0.028, 0.74);
+        break;
+      case 'ignite':
+        // 红鬼烛点燃：磷火柴擦燃（嚓）→ 尸油蜡烛轰然窜起阴绿火焰（呼）→ 低沉古铜余鸣
+        noiseBufAt(crackleBuf, 0.085, 0.38, 'bandpass', 3200, 1900, 1.1, t, 0.003, 0.015, 0.45);
+        noiseBufAt(pinkBuf, 0.34, 0.34, 'bandpass', 260, 1280, 1.4, t + 0.055, 0.028, 0.05, 0.52);
+        noiseBufAt(brownBuf, 0.45, 0.32, 'lowpass', 280, 95, 0.9, t + 0.05, 0.025, 0.06, 0.5);
+        noiseBufAt(crackleBuf, 0.55, 0.14, 'bandpass', 2400, 1400, 1.8, t + 0.14, 0.04, 0.08, 0.45);
+        modalHit(t + 0.08, [146.8, 220, 311.1], [0.065, 0.038, 0.022], [0.85, 0.62, 0.45], 0.008, 0.65);
+        break;
+      case 'candle_out':
+        // 吹灭鬼烛：短促气流吹息 + 烫烛芯嗤一声余烟
+        noiseBufAt(pinkBuf, 0.34, 0.28, 'bandpass', 580, 240, 1.2, t, 0.02, 0.03, 0.38);
+        noiseBufAt(crackleBuf, 0.22, 0.15, 'highpass', 2400, 1400, 1.0, t + 0.08, 0.015, 0, 0.35);
+        break;
+      case 'ward':
+        // 鬼烛猛烈护体逼退厉鬼：阴火轰然爆燃 + 蜡油剧烈嘶响 + 沉重古寺铜钟震荡（绝无大五度升级音！）
+        noiseBufAt(brownBuf, 0.46, 0.46, 'lowpass', 340, 82, 0.9, t, 0.008, 0.06, 0.62);
+        noiseBufAt(pinkBuf, 0.48, 0.36, 'bandpass', 380, 1650, 1.3, t, 0.012, 0.05, 0.62);
+        noiseBufAt(crackleBuf, 0.42, 0.24, 'bandpass', 3100, 1400, 1.5, t + 0.02, 0.01, 0.06, 0.58);
+        modalHit(t + 0.01, [164.8, 246.9, 349.2, 523.2], [0.095, 0.062, 0.038, 0.020], [0.95, 0.72, 0.52, 0.35], 0.01, 0.72);
+        break;
+      case 'clock_start':       clockStart(t); break;
+      case 'clock_tick':        clockStrike(t, { pitch: 1720, low: 176, vol: 0.245, snap: 0.25, thump: 0.185, body: 0.15, ring: 0.085, echoAt: 0.032 }); break;
+      case 'clock_tock':        clockStrike(t, { pitch: 1080, low: 132, vol: 0.275, snap: 0.225, thump: 0.21, body: 0.2, ring: 0.11, echoAt: 0.038 }); break;
+      case 'clock_tick_final':  clockTickFinal(t); break;
+      case 'clock_end':         clockEnd(t); break;
+      case 'clock_rewind_self': clockRewindSelf(t); break;
+      case 'clock_rewind_big':  clockRewindBig(t); break;
+      case 'mcreak':
+        // 商场假人塑料/木关节干涩粘滑挪动（无卡通滑音）
+        stickSlipCreak(t, 0.18, 28, 52, jit(580, 0.15), 0.14, 0.45);
+        noiseBufAt(crackleBuf, 0.03, 0.09, 'bandpass', 2200, 1200, 2.2, t + 0.02, 0.002, 0, 0.42);
+        break;
+      case 'tear':
+        // 撕裂鬼域逃脱：空间重压撕开 + 剧烈风啸泄压（无卡通上滑正弦波）
+        noiseBufAt(pinkBuf, 1.35, 0.28, 'bandpass', 280, 1950, 1.8, t, 0.25, 0.18, 0.72);
+        noiseBufAt(brownBuf, 1.25, 0.36, 'lowpass', 240, 62, 1.0, t, 0.12, 0.22, 0.7);
+        noiseBufAt(crackleBuf, 0.65, 0.18, 'bandpass', 2400, 880, 1.5, t + 0.22, 0.06, 0.08, 0.65);
         break;
       case 'hit':
-        tone('sawtooth', 180, 45, 0.5, 0.34, t);
-        tone('sine', 60, 30, 0.7, 0.58, t);
-        noise(0.45, 0.3, 'lowpass', 900, 1, t, 140);
+        // 通用受击：实心重撞 + 湿闷冲击 + 脑震荡耳鸣闷糊（彻底消灭下坠锯齿波）
+        duckConcussion(0.95, 480);
+        visceralImpact(t, 1.25, 0.75, 0.85, 0.52);
+        clockTone('sine', 4680, 4420, 0.75, 0.028, t + 0.06, 0.04, 0.15, 0, 0, 0.7, 0.3);
         break;
       case 'death':
-        tone('sawtooth', 230, 42, 1.3, 0.3, t);
-        tone('sine', 60, 30, 1.4, 0.5, t);
-        noise(0.9, 0.15, 'lowpass', 500, 1, t, 120);
+        // 死亡：致命钝击倒地 + 世界瞬间闷糊死寂 + 漫长沉重低浪与远耳鸣
+        duckConcussion(1.9, 320);
+        visceralImpact(t, 1.45, 0.95, 1.15, 0.68);
+        noiseBufAt(brownBuf, 1.65, 0.42, 'lowpass', 165, 36, 1.0, t + 0.04, 0.06, 0.35, 0.75);
+        clockTone('sine', 52, 24, 1.55, 0.32, t + 0.05, 0.06, 0.28);
+        clockTone('sine', 4350, 4120, 1.55, 0.036, t + 0.12, 0.14, 0.45, 0, 0, 0.7, 0.35);
         break;
-      case 'creak':     creak(); break;
-      case 'warn':      tone('square', 880, 660, 0.10, 0.05, t); break;
-      case 'thud':      tone('sine', 110, 45, 0.3, 0.7, t); noise(0.12, 0.2, 'lowpass', 300, 1, t); break;
+      case 'creak':
+        // 老旧木门/生锈铁门合页真实粘滑吱呀（彻底消灭 3 条下行锯齿波）
+        stickSlipCreak(t, 0.56, 18, 42, jit(350, 0.12), 0.22, 0.52);
+        noiseBufAt(brownBuf, 0.14, 0.15, 'lowpass', 180, 72, 0.9, t + 0.02, 0.01, 0, 0.42);
+        break;
+      case 'thud':
+        // 远处普通人倒地 / 重物砸地闷响
+        visceralImpact(t, 0.92, 0, 0.25, 0.55);
+        break;
       case 'knock':
-        // 敲门：三下闷响
-        tone('sine', 96, 54, 0.16, 0.5, t);
-        noise(0.08, 0.22, 'lowpass', 420, 1.2, t);
-        tone('sine', 96, 54, 0.16, 0.45, t + 0.3);
-        noise(0.08, 0.2, 'lowpass', 420, 1.2, t + 0.3);
-        tone('sine', 100, 56, 0.18, 0.5, t + 0.6);
-        noise(0.1, 0.24, 'lowpass', 400, 1.2, t + 0.6);
+        // 规则敲门三声（沉重空心木门 + 走廊回音）
+        fxDoorKnock(t, 0.88, 1.0);
+        fxDoorKnock(t + 0.31, 0.84, 0.97);
+        fxDoorKnock(t + 0.62, 0.96, 0.92);
         break;
       case 'mirror':
-        // 鬼镜：冰冷古镜嗡鸣 + 镜面水纹倒流泛音 + 玻璃细裂
-        tone('sine', 1440, 620, 0.58, 0.085, t);
-        tone('triangle', 880, 1380, 0.46, 0.065, t + 0.1);
-        tone('sine', 2640, 2410, 0.34, 0.04, t + 0.18);
-        noise(0.42, 0.09, 'highpass', 3000, 1.5, t, 1600);
-        noise(0.04, 0.16, 'highpass', 4600, 0.8, t + 0.22);
+        // 鬼镜：冰冷古铜镜嗡鸣 + 镜面水波气压 + 细微裂响（无科幻激光感）
+        modalHit(t, [312, 588, 946, 1640], [0.065, 0.048, 0.032, 0.018], [0.92, 0.72, 0.54, 0.38], 0.01, 0.75);
+        noiseBufAt(pinkBuf, 0.52, 0.15, 'bandpass', 1650, 480, 2.2, t, 0.06, 0.06, 0.68);
+        fxGlassCrack(t + 0.22, 0.72);
         break;
-      // ---- v4：11 种鬼的袭击预警 pre_<kind>（0.25~0.6s，可区分） ----
+      // 12 种鬼预警
       case 'pre_ying':     preYing(t); break;
       case 'pre_ku':       preKu(t); break;
       case 'pre_sheng':    preSheng(t); break;
@@ -2475,7 +2196,7 @@ MR.Audio = (function () {
       case 'pre_guihua':   preGuihua(t); break;
       case 'pre_guicha':   preGuicha(t); break;
       case 'pre_chaidao':  preChaidao(t); break;
-      // ---- v4：12 种鬼的命中袭击 strike_<kind>（0.5~1.2s，比 pre 重） ----
+      // 12 种鬼命中袭击
       case 'strike_ying':     strikeYing(t); break;
       case 'strike_ku':       strikeKu(t); break;
       case 'strike_sheng':    strikeSheng(t); break;
@@ -2488,13 +2209,13 @@ MR.Audio = (function () {
       case 'strike_guihua':   strikeGuihua(t); break;
       case 'strike_guicha':   strikeGuicha(t); break;
       case 'strike_chaidao':  strikeChaidao(t); break;
-      // ---- v4：环境随机单次声（短、克制） ----
+      // 环境随机单次声
       case 'amb_pipe':  ambPipe(t); break;
       case 'amb_drip':  ambDrip(t); break;
       case 'amb_buzz':  ambBuzz(t); break;
       case 'amb_creak': ambCreak(t); break;
       case 'amb_radio': ambRadio(t); break;
-      // ---- 柴刀（v4.1）：出鞘 / 空挥 / 砍入媒介 / 反噬 ----
+      // 柴刀
       case 'knife_draw':     knifeDraw(t); break;
       case 'knife_swing':    knifeSwing(t); break;
       case 'knife_cut':      knifeCut(t); break;
@@ -2503,29 +2224,7 @@ MR.Audio = (function () {
     }
   }
 
-  // 脚步：鞋底闷响 + 地面材质反射 + 高频擦地；随材质/随机微差
-  function footstep(mat, t) {
-    if (mat === 'tile') {
-      noise(0.045, 0.11, 'bandpass', 1450 + Math.random() * 320, 1.4, t);
-      noise(0.03, 0.055, 'highpass', 3200 + Math.random() * 600, 0.8, t);
-      tone('sine', 195 + Math.random() * 30, 110, 0.05, 0.05, t);
-    } else if (mat === 'wood') {
-      noise(0.08, 0.11, 'bandpass', 420 + Math.random() * 120, 1.6, t);
-      tone('sine', 96 + Math.random() * 16, 62, 0.10, 0.09, t);
-      if (Math.random() < 0.24) noise(0.18, 0.032, 'bandpass', 860 + Math.random() * 220, 7, t + 0.02);
-    } else if (mat === 'carpet') {
-      noise(0.055, 0.05, 'lowpass', 230, 0.7, t);
-      tone('sine', 70, 50, 0.05, 0.035, t);
-    } else {
-      noise(0.065, 0.10, 'bandpass', 760 + Math.random() * 220, 1.0, t);
-      tone('sine', 72, 46, 0.09, 0.07, t);
-    }
-  }
-  function step(mat) {
-    if (!ctx) return;
-    play(mat === 'carpet' ? 'step_carpet' : mat === 'tile' ? 'step_tile' : mat === 'wood' ? 'step_wood' : mat === 'conc' ? 'step_conc' : 'step');
-  }
-  // ---- 八音盒持续诅咒旋律（金属音梳循环；剩余 <=8 秒时走音变慢并混入压迫心跳） ----
+  // ---- 八音盒持续诅咒旋律（老式铁片音梳 + 细微机械齿轮转声；<=8s 走音变慢混入沉重搏动） ----
   var mbTimer = null, mbStep = 0, mbRemain = 0, mbOn = false;
   var MB_NOTES = [1046.5, 1244.5, 1568.0, 1480.0, 1244.5, 987.8, 1174.7, 1046.5, 880.0, 987.8, 1244.5, 1174.7];
   function mbPluck() {
@@ -2534,11 +2233,11 @@ MR.Audio = (function () {
     var urgent = mbRemain > 0 && mbRemain <= 8;
     var f0 = MB_NOTES[mbStep % MB_NOTES.length];
     mbStep++;
-    var det = urgent ? (0.955 + Math.sin(mbStep * 1.7) * 0.028) : (0.994 + Math.sin(mbStep * 0.9) * 0.006);
-    var freq = f0 * det;
-    tone('sine', freq, freq * (urgent ? 0.985 : 0.996), urgent ? 0.62 : 0.45, urgent ? 0.068 : 0.052, t);
-    tone('triangle', freq * 2.0, freq * 1.98, 0.22, 0.016, t);
-    if (urgent && (mbStep % 2 === 0)) tone('sine', 58, 38, 0.32, 0.14, t);
+    var det = urgent ? (0.952 + Math.sin(mbStep * 1.7) * 0.03) : (0.992 + Math.sin(mbStep * 0.9) * 0.008);
+    mNote('box', t, f0 * det, urgent ? 0.72 : 0.56, urgent ? 0.062 : 0.048);
+    if (urgent && (mbStep % 2 === 0)) {
+      noiseBufAt(brownBuf, 0.24, 0.22, 'lowpass', 120, 44, 1.0, t, 0.01, 0.02, 0.25);
+    }
   }
   function setMusicBox(active, remainSec) {
     mbRemain = remainSec || 0;
@@ -2548,7 +2247,7 @@ MR.Audio = (function () {
     if (mbTimer) { clearInterval(mbTimer); mbTimer = null; }
     if (on) {
       mbStep = 0;
-      mbTimer = setInterval(mbPluck, 430);
+      mbTimer = setInterval(mbPluck, 440);
     }
   }
 
