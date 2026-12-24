@@ -200,8 +200,10 @@ MR.FP3DCHAR = (function () {
       part(head, 'sph', pal.skin, 0.078, 0.102, -0.002, 0.022, 0.042, 0.028, 0.75);
       part(head, 'box', pal.hair, -0.032, 0.124, 0.078, 0.032, 0.008, 0.012, 0.85);
       part(head, 'box', pal.hair, 0.032, 0.124, 0.078, 0.032, 0.008, 0.012, 0.85);
-      part(head, 'sph', '#0b0a09', -0.031, 0.106, 0.078, 0.02, 0.013, 0.014, 0.5);
-      part(head, 'sph', '#0b0a09', 0.031, 0.106, 0.078, 0.02, 0.013, 0.014, 0.5);
+      part(head, 'sph', '#dedad2', -0.031, 0.106, 0.075, 0.025, 0.014, 0.012, 0.45);
+      part(head, 'sph', '#dedad2', 0.031, 0.106, 0.075, 0.025, 0.014, 0.012, 0.45);
+      part(head, 'sph', '#0b0a09', -0.031, 0.106, 0.080, 0.014, 0.012, 0.010, 0.3);
+      part(head, 'sph', '#0b0a09', 0.031, 0.106, 0.080, 0.014, 0.012, 0.010, 0.3);
       part(head, 'box', pal.skin, 0, 0.084, 0.084, 0.018, 0.032, 0.02, 0.72);
       part(head, 'box', '#56362e', 0, 0.052, 0.076, 0.036, 0.009, 0.012, 0.65);
     }
@@ -416,10 +418,14 @@ MR.FP3DCHAR = (function () {
       gm(body, 'cyl', 0, 1.32, 0, 0.038, 1.38, 0.038, ropeM);
       gm(body, 'cyl', 0.06, 1.18, -0.04, 0.022, 1.05, 0.022, ropeM);
       gm(body, 'cyl', -0.05, 1.24, 0.04, 0.02, 0.92, 0.02, ropeM);
-      // 死结 + 绳套
+      // 死结 + 绳套（多层绞缠麻绳结 + 垂落毛躁麻丝）
       var noose = grp(body, 0, 0.66, 0); o.noose = noose;
-      gm(noose, 'cyl', 0, 0.14, 0, 0.075, 0.12, 0.075, ropeM);
+      for (var kn = 0; kn < 4; kn++) {
+        var nk = gm(noose, 'torus', 0, 0.08 + kn * 0.034, 0, 0.085, 0.085, 0.09, ropeM);
+        nk.rotation.x = Math.PI / 2 + 0.15;
+      }
       var loop = gm(noose, 'torus', 0, -0.10, 0, 0.42, 0.48, 0.34, ropeM); loop.rotation.y = 0.2;
+      gm(noose, 'cyl', 0.14, -0.12, 0.02, 0.012, 0.26, 0.012, makeGhostMat('#621414', red, 0.92, '#3a0808', 0.9)).rotation.z = 0.35;
       // 地面盘绕残绳
       for (var ri = 0; ri < 3; ri++) {
         var coil = gm(body, 'torusThin', (ri - 1) * 0.08, 0.03 + ri * 0.02, (ri % 2 ? 0.05 : -0.04), 0.68 - ri * 0.14, 0.68 - ri * 0.14, 0.65, ropeM);
@@ -454,6 +460,12 @@ MR.FP3DCHAR = (function () {
       var crkM = makeGhostMat('#0a0d10', red, 0.72, '#000000', 0.3);
       var cr1 = gm(bodyM, 'box', 0.06, 0.86, 0.026, 0.008, 0.42, 0.006, crkM); cr1.rotation.z = 0.45;
       var cr2 = gm(bodyM, 'box', -0.08, 0.64, 0.026, 0.007, 0.34, 0.006, crkM); cr2.rotation.z = -0.62;
+      // 镜周悬浮环绕碎镜片（随动画慢速公转反射冷光）
+      o.shards = [];
+      for (var jsi = 0; jsi < 4; jsi++) {
+        var jsh = gm(bodyM, 'cone', Math.cos(jsi * 1.57) * 0.46, 0.55 + (jsi % 2) * 0.34, Math.sin(jsi * 1.57) * 0.28, 0.08, 0.20, 0.02, glassM);
+        o.shards.push(jsh);
+      }
       attachSeverRings(o, root, cfg.h);
       return o;
     }
@@ -525,6 +537,13 @@ MR.FP3DCHAR = (function () {
       gm(bodyH, 'box', -fw / 2, cy, 0, 0.07, fh, 0.07, goldFM);
       gm(bodyH, 'box', fw / 2, cy, 0, 0.07, fh, 0.07, goldFM);
       gm(bodyH, 'box', 0, cy, -0.012, fw - 0.02, fh - 0.02, 0.024, canvasM);
+      // 鎏金画框四角雕花与画底渗落暗红颜料
+      for (var fcx = -1; fcx <= 1; fcx += 2) for (var fcy = -1; fcy <= 1; fcy += 2) {
+        gm(bodyH, 'box', fcx * (fw * 0.5 + 0.01), cy + fcy * (fh * 0.5 + 0.01), 0.022, 0.11, 0.11, 0.04, goldFM);
+      }
+      for (var ddi = -2; ddi <= 2; ddi++) {
+        gm(bodyH, 'cyl', ddi * 0.14, cy - fh * 0.5 - 0.07 - (Math.abs(ddi) % 2) * 0.05, 0.015, 0.018, 0.14 + (Math.abs(ddi) % 2) * 0.09, 0.018, dressM);
+      }
       // 画中探身而出的红衣女子 + 垂出画框的乌黑长发 + 伸出画外的苍白双臂
       var fig = grp(bodyH, 0, cy - 0.10, 0.04); o.torso = fig;
       gm(fig, 'cylL', 0, -0.16, 0.02, 0.30, 0.44, 0.14, dressM);
@@ -553,6 +572,10 @@ MR.FP3DCHAR = (function () {
       var torI = grp(bodyI, 0, 0.24, 0); o.torso = torI;
       torI.rotation.x = 0.88; // 俯身爬行
       gm(torI, 'sph', 0, 0, 0, 0.22, 0.30, 0.18, infantM);
+      // 青黑脊背突出骨节
+      for (var sp = 0; sp < 4; sp++) {
+        gm(torI, 'sph', 0, -0.08 + sp * 0.065, -0.095, 0.055, 0.042, 0.055, eyeVoid);
+      }
       var hdI = grp(torI, 0, 0.22, 0.04); o.head = hdI; hdI.rotation.x = -0.68;
       gm(hdI, 'sph', 0, 0.06, 0, 0.23, 0.25, 0.23, infantM); // 畸形硕大头颅
       gm(hdI, 'sph', -0.052, 0.075, 0.098, 0.048, 0.052, 0.03, eyeVoid);
@@ -661,6 +684,13 @@ MR.FP3DCHAR = (function () {
           var lk = gm(chG, 'torus', 0, -li * 0.11, 0, 0.095, 0.115, 0.095, chainM);
           if (li % 2) lk.rotation.y = Math.PI / 2;
         }
+        // 左侧对称短铁链与暗红铁颈环
+        var chG2 = grp(tor, -w * 0.46, 0.04, 0.02);
+        for (var li2 = 0; li2 < 4; li2++) {
+          var lk2 = gm(chG2, 'torus', 0, -li2 * 0.11, 0, 0.088, 0.105, 0.088, chainM);
+          if (li2 % 2) lk2.rotation.y = Math.PI / 2;
+        }
+        gm(tor, 'torus', 0, h * 0.48, 0, 0.26, 0.26, 0.22, makeGhostMat('#5a1414', red, 0.95, '#3e0a0a', 0.55, 0.65)).rotation.x = Math.PI / 2;
         var supR1 = gm(body2, 'torusThin', 0, 0.08, 0, 1.18, 1.18, 0.6, makeGhostMat('#8c1012', true, 0.48, '#a41418', 0.4));
         var supR2 = gm(body2, 'torusThin', 0, 0.18, 0, 0.76, 0.76, 0.5, makeGhostMat('#b41c1e', true, 0.36, '#cc2224', 0.4));
         supR1.rotation.x = Math.PI / 2; supR2.rotation.x = Math.PI / 2;
@@ -719,6 +749,10 @@ MR.FP3DCHAR = (function () {
       gm(clGrp, 'box', 0, -0.44, 0.05, 0.024, 0.62, 0.16, clRust);
       gm(clGrp, 'box', 0, -0.44, 0.135, 0.012, 0.60, 0.032, clEdge);
       gm(clGrp, 'box', 0, -0.72, 0.07, 0.026, 0.10, 0.19, clRust);
+      // 刀背铆钉与渗血锈斑
+      var clBlood = makeGhostMat('#6c1010', red, 0.94, '#440808', 0.4, 0.2);
+      gm(clGrp, 'box', 0, -0.58, 0.09, 0.028, 0.18, 0.08, clBlood);
+      gm(clGrp, 'cyl', 0, -0.10, 0.02, 0.042, 0.03, 0.042, clRust);
     } else {
       o.armL.rotation.z = 0.14; o.armR.rotation.z = -0.14;
     }
@@ -748,6 +782,13 @@ MR.FP3DCHAR = (function () {
       if (gk === 'sheng' && o.noose) {
         o.noose.rotation.z = Math.sin(animT * 2.4 + ph) * (hunt ? 0.26 : 0.10);
         o.noose.rotation.x = Math.cos(animT * 1.8 + ph) * 0.08;
+      } else if (gk === 'jing' && o.shards) {
+        for (var js2 = 0; js2 < o.shards.length; js2++) {
+          var ja = animT * (hunt ? 2.2 : 0.9) + js2 * 1.57;
+          o.shards[js2].position.set(Math.cos(ja) * 0.48, 0.62 + Math.sin(animT * 2.1 + js2) * 0.14, Math.sin(ja) * 0.30);
+          o.shards[js2].rotation.y = ja * 1.4;
+          o.shards[js2].rotation.z = Math.sin(ja) * 0.35;
+        }
       } else if (gk === 'paijian' && o.hand) {
         o.hand.position.z = -0.14 + Math.sin(animT * (hunt ? 6.5 : 2.6)) * (hunt ? 0.12 : 0.04);
         o.hand.rotation.z = Math.sin(animT * 2.2) * 0.08;

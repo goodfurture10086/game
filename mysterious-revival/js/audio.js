@@ -7,7 +7,7 @@ MR.Audio = (function () {
   var noiseBuf = null, pinkBuf = null, brownBuf = null, crackleBuf = null;
   var muted = false, tensionNode = null, droneGain = null, droneLP = null;
   var outNode = null;        // 当前发声目标（默认 busIn；playAt / play3D 时接空间总线）
-  var ambGain = null, ambLP = null;
+  var ambGain = null, ambLP = null, sceneEnvF1 = null, sceneEnvG1 = null, sceneEnvF2 = null, sceneEnvG2 = null;
   var weatherKind = 'normal';
   var weatherLayers = null, weatherBus = null;
   var musicState = { mode: 'off', scene: 'hub', ghost: null, candle: false, day: false };
@@ -163,15 +163,19 @@ MR.Audio = (function () {
 
     startDrone();
 
-    // 真实建筑底噪：潮湿暗房空气流动 + 极弱 50Hz 远端配电箱嗡鸣（无刺耳 100Hz 纯正弦）
-    ambGain = ctx.createGain(); ambGain.gain.value = 0.022; ambGain.connect(busIn);
+    // 真实建筑底噪：按副本实时切换的专属空间声场（商场空厅风道 / 医院氧管灯嗡 / 地铁隧道暗风 / 村落夜风 / 酒店地毯静音等）
+    ambGain = ctx.createGain(); ambGain.gain.value = 0.024; ambGain.connect(busIn);
     var anz = ctx.createBufferSource(); anz.buffer = pinkBuf; anz.loop = true;
-    ambLP = ctx.createBiquadFilter(); ambLP.type = 'bandpass'; ambLP.frequency.value = 260; ambLP.Q.value = 0.65;
+    ambLP = ctx.createBiquadFilter(); ambLP.type = 'bandpass'; ambLP.frequency.value = 260; ambLP.Q.value = 0.7;
     anz.connect(ambLP); ambLP.connect(ambGain); anz.start();
     var abz = ctx.createBufferSource(); abz.buffer = brownBuf; abz.loop = true;
-    var abf = ctx.createBiquadFilter(); abf.type = 'lowpass'; abf.frequency.value = 125;
-    var abg = ctx.createGain(); abg.gain.value = 0.55;
-    abz.connect(abf); abf.connect(abg); abg.connect(ambGain); abz.start();
+    sceneEnvF1 = ctx.createBiquadFilter(); sceneEnvF1.type = 'lowpass'; sceneEnvF1.frequency.value = 125; sceneEnvF1.Q.value = 0.9;
+    sceneEnvG1 = ctx.createGain(); sceneEnvG1.gain.value = 0.55;
+    abz.connect(sceneEnvF1); sceneEnvF1.connect(sceneEnvG1); sceneEnvG1.connect(ambGain); abz.start();
+    var acz = ctx.createBufferSource(); acz.buffer = crackleBuf; acz.loop = true;
+    sceneEnvF2 = ctx.createBiquadFilter(); sceneEnvF2.type = 'bandpass'; sceneEnvF2.frequency.value = 1800; sceneEnvF2.Q.value = 1.6;
+    sceneEnvG2 = ctx.createGain(); sceneEnvG2.gain.value = 0.06;
+    acz.connect(sceneEnvF2); sceneEnvF2.connect(sceneEnvG2); sceneEnvG2.connect(ambGain); acz.start();
 
     try { startWeather(); applyWeather(weatherKind, false); } catch (e) { weatherLayers = null; weatherBus = null; }
     try { startMusic(); applyMusic({ mode: 'off', scene: 'hub', ghost: null, candle: false, day: false }); } catch (e) { music = null; }
@@ -1193,6 +1197,54 @@ MR.Audio = (function () {
     vocalFormant(t + 1.02, 0.32, 146, 134, 112, 0.055, 0.88, 'gasp', 3.8, 4, 0.82);
   }
 
+  // ---- 新增 6 种副本专属环境单次声（医院/学校/地铁/民俗/酒店商场/夜村） ----
+  function ambMonitor(t) {
+    // 城郊医院：隔墙病房传来的微弱心电监护脉冲，末声突然拉长成死寂直线
+    var beeps = [0.02, 0.68, 1.38];
+    for (var i = 0; i < beeps.length; i++) {
+      var isFlat = (i === 2);
+      clockTone('sine', isFlat ? 1140 : 1165, isFlat ? 1132 : 1160, isFlat ? 1.15 : 0.09, isFlat ? 0.026 : 0.022, t + beeps[i], 0.004, isFlat ? 0.85 : 0.04, 1800, 1400, 1.0, 0.85);
+    }
+    noiseBufAt(pinkBuf, 0.65, 0.045, 'bandpass', 2600, 1800, 2.2, t + 0.12, 0.12, 0.1, 0.72); // 氧气阀嘶声
+  }
+
+  function ambBell(t) {
+    // 大昌中学/七中：远处生锈旧铜铃/风吹铁窗铃铛微鸣 + 空操场掠风
+    modalHit(t + 0.02, [620, 1185, 1940, 2980], [0.052, 0.038, 0.022, 0.012], [1.65, 1.28, 0.92, 0.55], 0.015, 0.88, 2600, 0.08);
+    modalHit(t + 0.52, [616, 1178, 1920], [0.036, 0.026, 0.014], [1.35, 1.05, 0.72], 0.015, 0.88);
+    noiseBufAt(pinkBuf, 1.4, 0.055, 'bandpass', 480, 760, 2.4, t + 0.06, 0.35, 0.25, 0.75);
+  }
+
+  function ambRail(t) {
+    // 废弃地铁站：极深处地下隧道幽灵列车隆隆闷雷 + 铁轨拐弯刺耳摩擦回音
+    noiseBufAt(brownBuf, 2.1, 0.24, 'lowpass', 145, 58, 1.2, t, 0.55, 0.55, 0.85);
+    noiseBufAt(pinkBuf, 1.6, 0.085, 'bandpass', 420, 190, 1.6, t + 0.18, 0.45, 0.3, 0.82);
+    noiseBufAt(crackleBuf, 1.05, 0.09, 'bandpass', 2850, 3900, 5.2, t + 0.42, 0.22, 0.18, 0.88);
+    modalHit(t + 0.48, [1680, 2490, 3420], [0.022, 0.018, 0.011], [0.95, 0.78, 0.55], 0.02, 0.88);
+  }
+
+  function ambOpera(t) {
+    // 民国鬼街/荒郊殡仪馆：极远处雾中飘来的一缕孤凄洞箫/丧乐长气声 + 轻铜钹
+    vocalFormant(t + 0.05, 1.45, 330, 392, 311, 0.062, 0.68, 'u', 4.4, 5, 0.92);
+    noiseBufAt(pinkBuf, 1.35, 0.055, 'bandpass', 1080, 760, 4.2, t + 0.04, 0.35, 0.25, 0.88);
+    noiseBufAt(crackleBuf, 0.42, 0.055, 'highpass', 3800, 2600, 1.2, t + 0.85, 0.01, 0.04, 0.85);
+  }
+
+  function ambElevator(t) {
+    // 凯撒大酒店/福仁商场：远端停运电梯钢缆嘎吱下沉 + 走音空旷电梯到达叮一声
+    noiseBufAt(brownBuf, 1.2, 0.16, 'lowpass', 135, 62, 1.1, t, 0.28, 0.32, 0.78);
+    stickSlipCreak(t + 0.12, 0.58, 16, 30, 440, 0.14, 0.78);
+    modalHit(t + 0.82, [880, 1764, 2652], [0.045, 0.022, 0.010], [1.45, 0.88, 0.48], 0.008, 0.88, 2800, 0.06);
+  }
+
+  function ambNightwind(t) {
+    // 黄岗村/老旧小区：穿过竹林与破窗的寒风呼啸 + 极远处一声空心打更木梆
+    noiseBufAt(pinkBuf, 1.85, 0.09, 'bandpass', 320, 680, 2.8, t, 0.55, 0.35, 0.82);
+    noiseBufAt(crackleBuf, 1.1, 0.045, 'bandpass', 2400, 1500, 2.2, t + 0.22, 0.3, 0.2, 0.75);
+    mPerc('clapper', t + 0.78, 0.032, 0.96);
+    mPerc('clapper', t + 1.08, 0.024, 0.86);
+  }
+
   // =========================================================================
   // 天气声景层（粉/棕/颗粒噪声建模，潮湿写实）
   // =========================================================================
@@ -1371,64 +1423,95 @@ MR.Audio = (function () {
   var HUNT_STEP = { ying: 0.34, ku: 0.40, sheng: 0.32, qiao: 0.28, jing: 0.36, guiying: 0.26, paijian: 0.34, jiaoming: 0.32, kesou: 0.30, guihua: 0.38, guicha: 0.30, chaidao: 0.34 };
   var GHOST_GAIN = { ying: 1.0, ku: 1.35, sheng: 1.4, qiao: 1.8, jing: 1.0, guiying: 1.25, paijian: 1.8, jiaoming: 1.5, kesou: 1.5, guihua: 1.25, guicha: 1.2, chaidao: 1.35 };
 
-  // 12 个场景暗黑声景配置（节奏放慢至 36~52 BPM，大段留白，真实中式民乐与环境共鸣）
+  // 12 个场景深度定制暗黑声景与底噪参数（每张地图听觉辨识度完全独立，彻底替换旧通用循环）
+  var SCENE_ENV = {
+    hub:       { pHz: 310, pQ: 0.7, bHz: 110, bG: 0.48, cHz: 2200, cG: 0.04 }, // 总部深夜雨窗静室
+    mall:      { pHz: 420, pQ: 0.8, bHz: 130, bG: 0.56, cHz: 1900, cG: 0.05 }, // 空旷商场风道低嗡
+    mill:      { pHz: 280, pQ: 1.4, bHz: 115, bG: 0.68, cHz: 2600, cG: 0.09 }, // 废弃钢架厂房穿堂风
+    hospital:  { pHz: 680, pQ: 1.5, bHz: 105, bG: 0.45, cHz: 3200, cG: 0.07 }, // 城郊医院冷白灯管与氧管嘶声
+    school:    { pHz: 360, pQ: 1.6, bHz: 95,  bG: 0.44, cHz: 2400, cG: 0.06 }, // 大昌中学空旷操场夜风
+    qizhong:   { pHz: 240, pQ: 1.9, bHz: 92,  bG: 0.58, cHz: 1850, cG: 0.05 }, // 七中天井阴沉回风
+    community: { pHz: 260, pQ: 1.1, bHz: 120, bG: 0.52, cHz: 1750, cG: 0.07 }, // 老旧居民楼管道水声与楼道风
+    hotel:     { pHz: 195, pQ: 0.9, bHz: 90,  bG: 0.46, cHz: 2500, cG: 0.11 }, // 凯撒大酒店厚地毯死寂+老黑胶微噪
+    funeral:   { pHz: 220, pQ: 2.0, bHz: 86,  bG: 0.62, cHz: 2100, cG: 0.08 }, // 荒郊殡仪馆停尸厅阴冷穿风
+    subway:    { pHz: 165, pQ: 1.2, bHz: 148, bG: 0.82, cHz: 2900, cG: 0.06 }, // 废弃地铁深层隧道压迫风鸣
+    huanggang: { pHz: 390, pQ: 2.3, bHz: 100, bG: 0.54, cHz: 3400, cG: 0.10 }, // 黄岗村荒夜竹风与远虫枯叶
+    gujie:     { pHz: 330, pQ: 1.8, bHz: 105, bG: 0.56, cHz: 2700, cG: 0.09 }  // 民国鬼街湿润冷巷与纸灯风声
+  };
+
+  function applySceneEnv(sceneKey) {
+    var cfg = SCENE_ENV[sceneKey] || SCENE_ENV.mall;
+    var t = now();
+    try {
+      if (ambLP) { ambLP.frequency.setTargetAtTime(cfg.pHz, t, 0.8); ambLP.Q.setTargetAtTime(cfg.pQ, t, 0.8); }
+      if (sceneEnvF1) sceneEnvF1.frequency.setTargetAtTime(cfg.bHz, t, 0.8);
+      if (sceneEnvG1) sceneEnvG1.gain.setTargetAtTime(cfg.bG, t, 0.8);
+      if (sceneEnvF2) sceneEnvF2.frequency.setTargetAtTime(cfg.cHz, t, 0.8);
+      if (sceneEnvG2) sceneEnvG2.gain.setTargetAtTime(cfg.cG, t, 0.8);
+    } catch (e) {}
+  }
+
   var SCENES = {
-    mill:      { bpm: 44, root: 73.42, scale: [0, 1, 5, 7, 8, 12], lead: 'guqin', leadLo: 2, leadDur: 2.8, leadGain: 0.042,
-      leadPat: [0, null, null, null, null, 3, null, null, null, 1, null, null, null, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 4.2, bassGain: 0.048, bassPat: [0, null, null, null, null, null, null, null, 3, null, null, null, null, null, null, null],
-      percGain: 0.028, percPat: [null, null, null, null, null, 'clank', null, null, null, null, null, null, 'drum', null, null, null],
-      pad: { inst: 'erhu', lo: 2, notes: [0, 7], every: 16, dur: 7.5, gain: 0.016 } },
-    mall:      { bpm: 42, root: 82.41, scale: [0, 2, 3, 7, 8, 12], lead: 'waterphone', leadLo: 4, leadDur: 3.2, leadGain: 0.024,
-      leadPat: [0, null, null, null, null, null, 3, null, null, null, null, null, 4, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 4.5, bassGain: 0.044, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
-      percGain: 0.022, percPat: [null, null, null, null, 'brush', null, null, null, null, null, null, null, null, null, 'qing', null] },
-    community: { bpm: 40, root: 73.42, scale: [0, 2, 3, 7, 10, 12], lead: 'erhu', leadLo: 4, leadDur: 3.4, leadGain: 0.032,
+    mill:      { bpm: 42, root: 65.41, scale: [0, 1, 6, 7, 8, 12], lead: 'waterphone', leadLo: 3, leadDur: 3.4, leadGain: 0.030,
+      leadPat: [0, null, null, null, null, 2, null, null, null, 1, null, null, null, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.8, bassGain: 0.056, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
+      percGain: 0.030, percPat: [null, null, null, null, 'clank', null, null, null, null, null, null, 'drum', null, null, 'clank', null],
+      pad: { inst: 'drone', lo: 1, notes: [0, 6], every: 16, dur: 8.5, gain: 0.018 } },
+    mall:      { bpm: 40, root: 77.78, scale: [0, 2, 3, 7, 8, 12], lead: 'pa_chime', leadLo: 4, leadDur: 2.8, leadGain: 0.026,
+      leadPat: [0, null, 3, null, 2, null, null, null, null, null, null, null, 4, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.8, bassGain: 0.044, bassPat: [0, null, null, null, null, null, null, null, 3, null, null, null, null, null, null, null],
+      percGain: 0.020, percPat: [null, null, null, null, null, 'brush', null, null, null, null, null, null, null, null, 'qing', null],
+      pad: { inst: 'gramophone', lo: 2, notes: [0, 7], every: 16, dur: 8.0, gain: 0.014 } },
+    community: { bpm: 38, root: 73.42, scale: [0, 2, 3, 7, 10, 12], lead: 'erhu', leadLo: 4, leadDur: 3.6, leadGain: 0.032,
       leadPat: [2, null, null, null, null, 1, null, null, null, null, 0, null, null, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 4.6, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, null, null, 3, null, null, null, null, null],
-      percGain: 0.020, percPat: [null, null, null, null, null, null, 'clapper', null, null, null, null, null, null, null, null, null] },
-    school:    { bpm: 46, root: 87.31, scale: [0, 1, 3, 7, 8, 12], lead: 'box', leadLo: 4, leadDur: 1.6, leadGain: 0.022,
-      leadPat: [0, null, null, 2, null, null, 1, null, null, null, null, null, 3, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 3.8, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
-      percGain: 0.022, percPat: [null, null, null, null, 'clapper', null, null, null, null, null, null, null, null, 'brush', null, null] },
-    hospital:  { bpm: 38, root: 65.41, scale: [0, 1, 6, 7, 8, 12], lead: 'waterphone', leadLo: 4, leadDur: 3.8, leadGain: 0.024,
+      bass: 'sub', bassLo: 0.5, bassDur: 5.0, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, null, null, 3, null, null, null, null, null],
+      percGain: 0.022, percPat: [null, null, null, null, null, null, 'clapper', null, null, null, null, null, 'brush', null, null, null],
+      pad: { inst: 'drone', lo: 2, notes: [0, 5], every: 16, dur: 8.5, gain: 0.013 } },
+    school:    { bpm: 44, root: 87.31, scale: [0, 2, 3, 7, 8, 12], lead: 'piano', leadLo: 4, leadDur: 2.4, leadGain: 0.030,
+      leadPat: [0, null, null, 2, null, null, 1, null, null, null, 4, null, 3, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.2, bassGain: 0.040, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
+      percGain: 0.020, percPat: [null, null, null, null, null, null, 'clapper', null, null, null, null, null, null, 'brush', null, null],
+      pad: { inst: 'xiao', lo: 4, notes: [0], every: 16, dur: 6.5, gain: 0.016 } },
+    hospital:  { bpm: 38, root: 61.74, scale: [0, 1, 6, 7, 8, 12], lead: 'waterphone', leadLo: 4, leadDur: 4.0, leadGain: 0.024,
       leadPat: [0, null, null, null, null, null, null, 2, null, null, null, null, null, null, 1, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 5.0, bassGain: 0.052, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
-      percGain: 0.026, percPat: [null, null, null, null, null, null, 'drum', null, null, null, null, null, null, null, null, null],
-      pad: { inst: 'drone', lo: 2, notes: [0, 6], every: 16, dur: 8.5, gain: 0.015 } },
-    hotel:     { bpm: 40, root: 82.41, scale: [0, 1, 4, 7, 8, 12], lead: 'erhu', leadLo: 4, leadDur: 3.2, leadGain: 0.030,
-      leadPat: [0, null, null, null, null, 2, null, null, null, null, 1, null, null, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 4.5, bassGain: 0.044, bassPat: [0, null, null, null, null, null, null, null, 3, null, null, null, null, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 5.2, bassGain: 0.052, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
+      percGain: 0.022, percPat: ['ecg', null, null, null, 'ecg', null, 'drum', null, null, null, null, 'ecg', null, null, null, null],
+      pad: { inst: 'drone', lo: 2, notes: [0, 6], every: 16, dur: 9.0, gain: 0.016 } },
+    hotel:     { bpm: 36, root: 82.41, scale: [0, 1, 4, 7, 8, 12], lead: 'gramophone', leadLo: 4, leadDur: 3.8, leadGain: 0.034,
+      leadPat: [0, null, null, null, 2, null, null, null, 1, null, null, null, 3, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 5.0, bassGain: 0.044, bassPat: [0, null, null, null, null, null, null, null, 3, null, null, null, null, null, null, null],
       percGain: 0.020, percPat: [null, null, null, null, null, null, 'qing', null, null, null, null, null, 'brush', null, null, null],
-      pad: { inst: 'drone', lo: 2, notes: [0, 7], every: 16, dur: 8.0, gain: 0.014 } },
-    funeral:   { bpm: 36, root: 65.41, scale: [0, 1, 3, 7, 8, 12], lead: 'gong', leadLo: 2, leadDur: 4.6, leadGain: 0.046,
-      leadPat: [0, null, null, null, null, null, null, null, 3, null, null, null, null, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 5.2, bassGain: 0.050, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
-      percGain: 0.032, percPat: ['drum', null, null, null, null, null, null, 'qing', null, null, null, null, null, null, 'qing', null],
-      pad: { inst: 'erhu', lo: 2, notes: [0, 7], every: 16, dur: 9.0, gain: 0.016 } },
-    qizhong:   { bpm: 48, root: 61.74, scale: [0, 1, 6, 7, 8, 12], lead: 'waterphone', leadLo: 4, leadDur: 2.6, leadGain: 0.028,
-      leadPat: [0, null, null, null, 2, null, null, null, null, 1, null, null, null, null, 4, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 3.6, bassGain: 0.055, bassPat: [0, null, null, null, null, null, 1, null, 0, null, null, null, null, null, null, null],
-      percGain: 0.030, percPat: ['drum', null, null, null, null, 'clank', null, null, null, null, null, 'clank', null, null, null, null] },
-    huanggang: { bpm: 38, root: 73.42, scale: [0, 2, 5, 7, 10, 12], lead: 'erhu', leadLo: 4, leadDur: 3.8, leadGain: 0.034,
+      pad: { inst: 'piano', lo: 2, notes: [0, 7], every: 16, dur: 7.5, gain: 0.018 } },
+    funeral:   { bpm: 34, root: 65.41, scale: [0, 1, 3, 7, 8, 12], lead: 'suona', leadLo: 4, leadDur: 4.4, leadGain: 0.032,
+      leadPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 5.6, bassGain: 0.052, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
+      percGain: 0.032, percPat: ['drum', null, null, null, 'cymbal', null, null, 'qing', null, null, null, null, 'drum', null, 'qing', null],
+      pad: { inst: 'gong', lo: 2, notes: [0], every: 16, dur: 8.5, gain: 0.032 } },
+    qizhong:   { bpm: 42, root: 61.74, scale: [0, 1, 5, 6, 8, 12], lead: 'piano', leadLo: 3, leadDur: 3.0, leadGain: 0.030,
+      leadPat: [0, null, null, null, 3, null, null, null, null, 1, null, null, null, null, 4, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 4.4, bassGain: 0.054, bassPat: [0, null, null, null, null, null, 1, null, 0, null, null, null, null, null, null, null],
+      percGain: 0.028, percPat: ['drum', null, null, null, null, 'clank', null, null, null, null, null, 'clapper', null, null, null, null],
+      pad: { inst: 'erhu', lo: 2, notes: [0, 6], every: 16, dur: 8.5, gain: 0.017 } },
+    huanggang: { bpm: 36, root: 73.42, scale: [0, 2, 5, 7, 10, 12], lead: 'xiao', leadLo: 4, leadDur: 4.0, leadGain: 0.034,
       leadPat: [0, null, null, null, null, null, 3, null, null, null, null, 2, null, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 5.0, bassGain: 0.048, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
-      percGain: 0.026, percPat: [null, null, null, 'clapper', null, null, null, null, null, null, null, null, 'drum', null, null, null],
-      pad: { inst: 'drone', lo: 2, notes: [0, 7], every: 16, dur: 8.5, gain: 0.015 } },
-    gujie:     { bpm: 42, root: 82.41, scale: [0, 2, 5, 7, 9, 12], lead: 'guqin', leadLo: 2, leadDur: 2.6, leadGain: 0.038,
+      bass: 'sub', bassLo: 0.5, bassDur: 5.4, bassGain: 0.048, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
+      percGain: 0.028, percPat: [null, null, null, 'clapper', null, null, null, null, null, null, 'clapper', null, 'drum', null, null, null],
+      pad: { inst: 'erhu', lo: 2, notes: [0, 7], every: 16, dur: 9.0, gain: 0.016 } },
+    gujie:     { bpm: 40, root: 82.41, scale: [0, 2, 5, 7, 9, 12], lead: 'guqin', leadLo: 2, leadDur: 3.0, leadGain: 0.040,
       leadPat: [0, null, null, 2, null, null, null, 3, null, null, null, null, 1, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 4.4, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
-      percGain: 0.026, percPat: [null, null, null, null, 'clapper', null, null, null, null, null, 'qing', null, null, null, null, null],
-      pad: { inst: 'erhu', lo: 2, notes: [0, 7], every: 16, dur: 8.0, gain: 0.014 } },
-    subway:    { bpm: 46, root: 55.0, scale: [0, 1, 6, 7, 10, 12], lead: 'waterphone', leadLo: 4, leadDur: 3.0, leadGain: 0.026,
+      bass: 'sub', bassLo: 0.5, bassDur: 4.6, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
+      percGain: 0.028, percPat: [null, null, null, null, 'clapper', null, null, 'cymbal', null, null, 'qing', null, null, null, null, null],
+      pad: { inst: 'xiao', lo: 4, notes: [0, 7], every: 16, dur: 8.5, gain: 0.018 } },
+    subway:    { bpm: 44, root: 51.91, scale: [0, 1, 6, 7, 10, 12], lead: 'pa_chime', leadLo: 4, leadDur: 3.2, leadGain: 0.022,
       leadPat: [0, null, null, null, null, null, 2, null, null, null, null, null, 1, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 4.0, bassGain: 0.056, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
-      percGain: 0.028, percPat: ['drum', null, null, null, null, 'clank', null, null, null, null, null, null, 'clank', null, null, null],
-      pad: { inst: 'drone', lo: 2, notes: [0, 7], every: 16, dur: 7.5, gain: 0.016 } },
-    hub:       { bpm: 38, root: 73.42, scale: [0, 2, 5, 7, 10, 12], lead: 'guqin', leadLo: 2, leadDur: 3.2, leadGain: 0.034,
+      bass: 'sub', bassLo: 0.5, bassDur: 4.6, bassGain: 0.062, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
+      percGain: 0.030, percPat: ['drum', null, null, null, null, 'clank', null, null, null, null, null, null, 'clank', null, null, null],
+      pad: { inst: 'waterphone', lo: 2, notes: [0, 6], every: 16, dur: 8.0, gain: 0.018 } },
+    hub:       { bpm: 36, root: 73.42, scale: [0, 2, 5, 7, 10, 12], lead: 'guqin', leadLo: 2, leadDur: 3.4, leadGain: 0.034,
       leadPat: [0, null, null, null, 3, null, null, null, null, 2, null, null, null, null, null, null],
-      bass: 'sub', bassLo: 0.5, bassDur: 5.0, bassGain: 0.042, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
-      percGain: 0.020, percPat: [null, null, null, null, null, null, 'qing', null, null, null, null, null, null, null, null, null],
-      pad: { inst: 'drone', lo: 2, notes: [0, 7], every: 16, dur: 8.5, gain: 0.012 } }
+      bass: 'sub', bassLo: 0.5, bassDur: 5.2, bassGain: 0.040, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
+      percGain: 0.018, percPat: [null, null, null, null, null, null, 'qing', null, null, null, null, null, null, null, null, null],
+      pad: { inst: 'drone', lo: 2, notes: [0, 7], every: 16, dur: 9.0, gain: 0.012 } }
   };
 
   // 追逐/压迫层：丧鼓/铁撞 + 不协和金属拉弦 + 低频震压（绝非电子舞曲）
@@ -1481,6 +1564,28 @@ MR.Audio = (function () {
         clockTone('sine', f, f * 0.996, dur, gain * 0.85, t, dur * 0.28, dur * 0.25, 0, 0, 0.7, 0.75);
         clockTone('triangle', f * 1.5, f * 1.494, dur, gain * 0.32, t + 0.04, dur * 0.32, dur * 0.2, 620, 320, 1.0, 0.75);
         break;
+      case 'xiao': // 幽冷竹洞箫：明显管口吹气风声 + 苍凉木管共振峰（鬼街/黄岗村/夜校核心音色）
+        noiseBufAt(pinkBuf, dur * 0.95, gain * 0.72, 'bandpass', f * 1.95, f * 2.15, 4.8, t, dur * 0.24, dur * 0.26, 0.82);
+        clockTone('sine', f * 0.994, f * 1.003, dur, gain * 0.76, t + 0.04, dur * 0.28, dur * 0.22, 0, 0, 0.7, 0.82);
+        clockTone('triangle', f * 2.0, f * 1.99, dur * 0.85, gain * 0.14, t + 0.08, dur * 0.3, 0, 1800, 1100, 1.0, 0.78);
+        break;
+      case 'suona': // 极远处雾里压抑阴冷的丧事长鸣（重低通柔化 + 走廊大混响，苍凉绝不尖锐刺耳）
+        vocalFormant(t, dur, f * 0.985, f * 1.012, f * 0.978, gain * 1.45, 0.44, 'a', 5.4, f * 0.016, 0.90);
+        noiseBufAt(pinkBuf, dur * 0.85, gain * 0.32, 'bandpass', f * 2.6, f * 1.9, 4.2, t + 0.08, dur * 0.25, dur * 0.18, 0.88);
+        break;
+      case 'piano': // 受潮微走音旧教室/老酒店立式钢琴单键（微弱木槌击弦 + 走音双弦余响）
+        noiseBufAt(crackleBuf, 0.018, gain * 0.55, 'bandpass', 1450, 720, 1.8, t, 0.001, 0, 0.72);
+        clockTone('triangle', f * 0.996, f * 0.993, dur, gain * 0.72, t, 0.005, 0.06, 1380, 320, 1.0, 0.78);
+        clockTone('sine', f * 1.005, f * 1.002, dur * 0.95, gain * 0.45, t + 0.003, 0.006, 0.04, 0, 0, 0.7, 0.78);
+        break;
+      case 'gramophone': // 民国老酒店/旧商场远端留声机黑胶残弦（带窄带电话滤波与细微黑胶爆豆）
+        vocalFormant(t, dur, f * 0.99, f * 1.008, f * 0.982, gain * 1.35, 0.42, 'u', 4.8, f * 0.015, 0.82);
+        noiseBufAt(crackleBuf, dur * 0.85, gain * 0.42, 'bandpass', 2200, 1400, 2.4, t + 0.02, 0.12, 0.2, 0.65);
+        break;
+      case 'pa_chime': // 空旷商场/地铁站远端老广播柔和三音残响（高度混响、微走音）
+        modalHit(t, [f, f * 1.994, f * 3.01], [gain * 0.72, gain * 0.26, gain * 0.10], [dur, dur * 0.65, dur * 0.35], 0.006, 0.90);
+        noiseBufAt(pinkBuf, dur * 0.6, gain * 0.25, 'bandpass', 1500, 900, 2.2, t, 0.08, 0.1, 0.82);
+        break;
       default:
         clockTone('sine', f, f * 0.995, dur, gain, t, 0.04, 0, 0, 0, 0.7, 0.65);
     }
@@ -1511,6 +1616,13 @@ MR.Audio = (function () {
         break;
       case 'brush': // 暗处衣角/扫帚拂过
         noiseBufAt(pinkBuf, 0.28, gain * 0.8, 'bandpass', 1100 * p, 480 * p, 1.6, t, 0.05, 0.04, 0.65);
+        break;
+      case 'ecg': // 医院远端微弱心电监护滴声
+        clockTone('sine', 1150 * p, 1146 * p, 0.075, gain * 0.72, t, 0.003, 0.03, 1800, 1500, 1.0, 0.85);
+        break;
+      case 'cymbal': // 灵堂/鬼街极轻暗铜钹擦响
+        noiseBufAt(crackleBuf, 0.55, gain * 0.85, 'highpass', 3600, 2200, 1.1, t, 0.015, 0.06, 0.85);
+        modalHit(t, [2140 * p, 3480 * p, 5120 * p], [gain * 0.42, gain * 0.28, gain * 0.16], [0.65, 0.45, 0.28], 0.03, 0.88);
         break;
       default:
         noiseBufAt(brownBuf, 0.16, gain * 0.8, 'lowpass', 200 * p, 70 * p, 0.9, t, 0.006, 0, 0.6);
@@ -1767,6 +1879,7 @@ MR.Audio = (function () {
     var endingActive = mode === 'ending';
 
     if (sceneActive) {
+      applySceneEnv(sceneKey);
       if (!music.voices.scene || music.voices.scene.name !== sceneKey) {
         var vsc = mStartVoice('scene', music.sums.scene, 30 / SCENES[sceneKey].bpm,
           (function (key) { return function (t, step) { mSceneStep(key, t, step); }; })(sceneKey), 0.55);
@@ -2210,11 +2323,17 @@ MR.Audio = (function () {
       case 'strike_guicha':   strikeGuicha(t); break;
       case 'strike_chaidao':  strikeChaidao(t); break;
       // 环境随机单次声
-      case 'amb_pipe':  ambPipe(t); break;
-      case 'amb_drip':  ambDrip(t); break;
-      case 'amb_buzz':  ambBuzz(t); break;
-      case 'amb_creak': ambCreak(t); break;
-      case 'amb_radio': ambRadio(t); break;
+      case 'amb_pipe':      ambPipe(t); break;
+      case 'amb_drip':      ambDrip(t); break;
+      case 'amb_buzz':      ambBuzz(t); break;
+      case 'amb_creak':     ambCreak(t); break;
+      case 'amb_radio':     ambRadio(t); break;
+      case 'amb_monitor':   ambMonitor(t); break;
+      case 'amb_bell':      ambBell(t); break;
+      case 'amb_rail':      ambRail(t); break;
+      case 'amb_opera':     ambOpera(t); break;
+      case 'amb_elevator':  ambElevator(t); break;
+      case 'amb_nightwind': ambNightwind(t); break;
       // 柴刀
       case 'knife_draw':     knifeDraw(t); break;
       case 'knife_swing':    knifeSwing(t); break;

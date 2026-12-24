@@ -3202,15 +3202,29 @@
     } else {
       mcAcc = 0;
     }
-    // 环境随机声景：从四周幽暗远处随机方位 3D 传来（滴水、管道、灯管、梁木、旧广播）
+    // 环境随机声景：按当前副本类型适配专属 3D 远景异响（医院心电监护 / 地铁幽灵铁轨 / 学校铜铃 / 鬼街戏箫 / 酒店电梯 / 村落夜风打更）
     if (gm !== 'hunt' && gm !== 'attack' && !E.candleActive(state)) {
       ambT -= dt;
       if (ambT <= 0) {
-        var apool = ['amb_pipe', 'amb_drip', 'amb_creak'];
-        if (wm === 'power') apool.push('amb_buzz', 'amb_buzz', 'amb_creak');
-        else if (wm === 'rain') apool.push('amb_drip', 'amb_drip', 'amb_pipe');
-        else if (wm === 'fog') apool.push('amb_creak', 'amb_pipe');
-        else if (wm === 'help') apool.push('amb_radio');
+        var scAmb = state.scene || 'mall';
+        var scenePools = {
+          hospital:  ['amb_monitor', 'amb_monitor', 'amb_buzz', 'amb_drip'],
+          school:    ['amb_bell', 'amb_bell', 'amb_creak', 'amb_nightwind'],
+          qizhong:   ['amb_bell', 'amb_creak', 'amb_nightwind', 'amb_pipe'],
+          subway:    ['amb_rail', 'amb_rail', 'amb_pipe', 'amb_drip', 'amb_radio'],
+          funeral:   ['amb_opera', 'amb_opera', 'amb_creak', 'amb_nightwind'],
+          gujie:     ['amb_opera', 'amb_nightwind', 'amb_drip', 'amb_creak'],
+          huanggang: ['amb_nightwind', 'amb_nightwind', 'amb_creak', 'amb_opera'],
+          hotel:     ['amb_elevator', 'amb_elevator', 'amb_creak', 'amb_radio'],
+          mall:      ['amb_elevator', 'amb_buzz', 'amb_pipe', 'amb_drip'],
+          mill:      ['amb_pipe', 'amb_pipe', 'amb_creak', 'amb_drip'],
+          community: ['amb_pipe', 'amb_radio', 'amb_creak', 'amb_nightwind']
+        };
+        var apool = (scenePools[scAmb] || ['amb_pipe', 'amb_drip', 'amb_creak']).slice();
+        if (wm === 'power') apool.push('amb_buzz', 'amb_creak');
+        else if (wm === 'rain') apool.push('amb_drip', 'amb_drip');
+        else if (wm === 'fog') apool.push('amb_nightwind', 'amb_creak');
+        else if (wm === 'help') apool.push('amb_radio', 'amb_radio');
         if (state.env.daylight) apool.push('amb_buzz');
         var anm = apool[Math.floor(Math.random() * apool.length)];
         if (A.play3D && player) {
@@ -3220,7 +3234,7 @@
         } else {
           A.play(anm);
         }
-        ambT = 7.5 + Math.random() * 9.5;
+        ambT = 7.2 + Math.random() * 8.8;
       }
     } else {
       ambT = Math.max(ambT, 4.5);

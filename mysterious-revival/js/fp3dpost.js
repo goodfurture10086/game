@@ -69,7 +69,8 @@ MR.FP3DPOST = (function () {
       uEye: { value: 0 }, uDanger: { value: 0 }, uCA: { value: 0 },
       uStop: { value: 0 }, uRewind: { value: 0 }, uAttack: { value: 0 },
       uCandle: { value: 0 }, uVig: { value: 0.72 }, uGrain: { value: 0.055 }, uScan: { value: 0.022 },
-      uWob: { value: 0 }, uDarkAdapt: { value: 0 }, uHasDepth: { value: 0 }, uNear: { value: 0.06 }, uFar: { value: 90 }
+      uWob: { value: 0 }, uDarkAdapt: { value: 0 }, uHasDepth: { value: 0 }, uNear: { value: 0.06 }, uFar: { value: 90 },
+      uDomK: { value: 0 }, uDomCol: { value: new THREE.Vector3(0.18, 0.28, 0.26) }, uDomDesat: { value: 0 }, uDomMode: { value: 0 }
     };
     var matComp = new THREE.ShaderMaterial({
       uniforms: compU,
@@ -78,7 +79,8 @@ MR.FP3DPOST = (function () {
         'varying vec2 vUv;',
         'uniform sampler2D tScene, tBloom1, tBloom2, tDepth;',
         'uniform vec2 uRes;',
-        'uniform float uTime, uExposure, uBloom, uEye, uDanger, uCA, uStop, uRewind, uAttack, uCandle, uVig, uGrain, uScan, uWob, uDarkAdapt, uHasDepth, uNear, uFar;',
+        'uniform float uTime, uExposure, uBloom, uEye, uDanger, uCA, uStop, uRewind, uAttack, uCandle, uVig, uGrain, uScan, uWob, uDarkAdapt, uHasDepth, uNear, uFar, uDomK, uDomDesat, uDomMode;',
+        'uniform vec3 uDomCol;',
         'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }',
         'vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }',
         'float linD(float d){ float z = d * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }',
@@ -93,14 +95,22 @@ MR.FP3DPOST = (function () {
         '    float ang = atan(cc.y, cc.x);',
         '    uv += normalize(cc + vec2(1e-5)) * e * uWob * (0.005 + 0.004 * sin(uTime * 5.1 + ang * 5.0));',
         '  }',
-        // 停时 / 回溯 / 袭击：横向撕裂 + 抖动
+        // 停时 / 回溯 / 袭击 + 厉鬼专属鬼域空间畸变（镜鬼裂纹 / 鬼叫名信号撕裂）
         '  float shk = uStop * 0.5 + uRewind + uAttack;',
+        '  if (uDomK > 0.02 && abs(uDomMode - 2.0) < 0.25) shk += uDomK * 0.42;',
         '  if (shk > 0.001) {',
         '    vec2 cell = vec2(floor(uv.y * 90.0), floor(uTime * 24.0));',
         '    float band = step(0.972 - 0.02 * shk, hash(cell));',
         '    uv.x += band * (hash(cell + 7.3) - 0.5) * 0.05 * shk;',
         '    uv.x += sin(uv.y * 34.0 + uTime * 26.0) * 0.005 * uRewind;',
         '    uv.y += (uRewind + uAttack) * 0.004 * sin(uTime * 61.0);',
+        '  }',
+        '  float mirrorCrack = 0.0;',
+        '  if (uDomK > 0.02 && abs(uDomMode - 1.0) < 0.25) {',
+        '    float c1 = abs((uv.x - 0.5) * 1.45 - (uv.y - 0.5) * 0.85 - 0.14);',
+        '    float c2 = abs((uv.x - 0.5) * 0.92 + (uv.y - 0.5) * 1.35 + 0.18);',
+        '    mirrorCrack = (smoothstep(0.0045, 0.0006, c1) + smoothstep(0.0040, 0.0005, c2)) * uDomK;',
+        '    uv += vec2(step(0.0, (uv.x - 0.5) * 1.45 - (uv.y - 0.5) * 0.85 - 0.14) - 0.5, 0.0) * 0.008 * uDomK;',
         '  }',
         // 色散
         '  vec2 dir = cc / max(rad, 1e-4);',
@@ -148,6 +158,33 @@ MR.FP3DPOST = (function () {
         '  vec3 b1 = texture2D(tBloom1, vUv).rgb;',
         '  vec3 b2 = texture2D(tBloom2, vUv).rgb;',
         '  col += (b1 * 0.55 + b2 * 0.95) * uBloom * vec3(1.0, 0.95, 0.88);',
+        // 鬼域专属后处理渲染（一鬼一域：青黑阴霾 / 灰败油画 / 碎镜寒裂 / 绝对黑暗 / 死讯重影 / 锈血残影）
+        // 若玩家同时开启自身猩红鬼眼，视野中心由玩家鬼眼强行撑开、边缘保留厉鬼鬼域对抗拉扯！
+        '  if (uDomK > 0.005) {',
+        '    float contest = uEye > 0.01 ? mix(0.28, 1.0, smoothstep(0.06, 0.44, r2)) : 1.0;',
+        '    float dk2 = uDomK * contest;',
+        '    float dlum = dot(col, vec3(0.2126, 0.7152, 0.0722));',
+        '    col = mix(col, vec3(dlum), dk2 * uDomDesat);',
+        '    col = mix(col, col * (vec3(0.55) + uDomCol * 1.05) + uDomCol * 0.065, dk2 * 0.58);',
+        '    if (mirrorCrack > 0.01) col += vec3(0.55, 0.78, 0.92) * mirrorCrack * 0.42;',
+        '    if (abs(uDomMode - 2.0) < 0.25) {',
+        '      vec3 ghostEcho = texture2D(tScene, uv + vec2(0.012 * dk2, 0.0)).rgb;',
+        '      col = mix(col, ghostEcho * vec3(0.92, 0.90, 0.82), dk2 * 0.26);',
+        '    }',
+        '    if (abs(uDomMode - 3.0) < 0.25) {',
+        '      float weave = (sin(vUv.x * uRes.x * 0.75) * sin(vUv.y * uRes.y * 0.75)) * 0.045 * dk2;',
+        '      col += vec3(weave);',
+        '    }',
+        '    if (abs(uDomMode - 4.0) < 0.25) {',
+        '      float crush = smoothstep(0.07, 0.34, r2) * dk2;',
+        '      col *= 1.0 - crush * 0.74;',
+        '      col += vec3(0.14, 0.01, 0.015) * crush * (0.5 + 0.5 * sin(uTime * 3.8));',
+        '    }',
+        '    if (abs(uDomMode - 5.0) < 0.25) {',
+        '      float rustE = smoothstep(0.14, 0.52, r2) * dk2;',
+        '      col += vec3(0.22, 0.03, 0.02) * rustE * (0.65 + 0.35 * sin(uTime * 6.2));',
+        '    }',
+        '  }',
         // 鬼眼渐进红染：1 层清透微红绝不挡视野，随层数（uEye 0.14→1.0）层层加深至浓烈血红
         '  if (uEye > 0.001) {',
         '    float edgeR = smoothstep(0.18, 0.56, r2);',
@@ -240,6 +277,10 @@ MR.FP3DPOST = (function () {
       compU.uScan.value = p.scan == null ? 0.022 : p.scan;
       compU.uWob.value = p.wob || 0;
       compU.uDarkAdapt.value = p.darkAdapt || 0;
+      compU.uDomK.value = p.domK || 0;
+      if (p.domCol) compU.uDomCol.value.set(p.domCol[0], p.domCol[1], p.domCol[2]);
+      compU.uDomDesat.value = p.domDesat || 0;
+      compU.uDomMode.value = p.domMode || 0;
       compU.uNear.value = camera.near; compU.uFar.value = camera.far;
       draw(matComp, null);
       renderer.setRenderTarget(null);
