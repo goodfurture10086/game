@@ -47,6 +47,7 @@ MR.FP3D = (function () {
   var vmNail = null, vmBox = null, vmBoxLid = null, vmMusicBox = null, vmMbKey = null, vmMbCyl = null, vmCharm = null, vmMirror = null, vmMirrorGlass = null, vmWhiteCandle = null, vmWhiteFlame = null, vmSkin = null, vmCoin = null, vmIncense = null, vmCloak = null;
   var shPool = [], shGeo = null, shMat = null;
   var medPool = [], medGeo = null, medMat = null, medWorld = null, medTrailWorld = null, ghostSuppressHint = null;
+  var pTrailPool = [], pTrailMat = null, slashGhostMesh = null, slashWorldHint = null;
   var charGroup = null, charObjs = {}, ghostBody = null, ghostBodyKey = '', lastCharT = 0;
   var propGroup = null, propObjs = {};
   var lastPx = -1, lastPz = -1, walkPhase = 0, moveAmt = 0;
@@ -448,6 +449,22 @@ MR.FP3D = (function () {
       var hMat = solidMat('prop_hideh', 0x988864, 0.35, 0.75);
       var hL = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.16, 0.04), hMat); hL.position.set(-0.06, 0.92, 0.28); g.add(hL);
       var hR = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.16, 0.04), hMat); hR.position.set(0.06, 0.92, 0.28); g.add(hR);
+      return g;
+    }
+    if (kind === 'mirror_prop') {
+      // 古旧立式落地镜：胡桃木底座 + 铜锈雕花边框 + 冷银反光镜面（按 E 可砸碎打断镜鬼/鬼画或声东击西）
+      var mBase = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.10, 0.34), solidMat('prop_mirb', 0x35251a, 0.8, 0.1));
+      mBase.position.y = 0.05; g.add(mBase);
+      var mFrm = solidMat('prop_mirf', 0x5c462c, 0.42, 0.65);
+      var postL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.56, 0.08), mFrm); postL.position.set(-0.30, 0.86, 0); g.add(postL);
+      var postR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.56, 0.08), mFrm); postR.position.set(0.30, 0.86, 0); g.add(postR);
+      var barT = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.09), mFrm); barT.position.set(0, 1.62, 0); g.add(barT);
+      var barB = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.07, 0.09), mFrm); barB.position.set(0, 0.16, 0); g.add(barB);
+      var mGlass = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.38, 0.03), new THREE.MeshStandardMaterial({ color: 0x9cb8c4, roughness: 0.12, metalness: 0.88, emissive: 0x1c2c34, emissiveIntensity: 0.35 }));
+      mGlass.position.set(0, 0.89, 0); g.add(mGlass);
+      var mHalo = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.42, 20), new THREE.MeshBasicMaterial({ color: 0x98d8ec, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false }));
+      mHalo.rotation.x = -Math.PI / 2; mHalo.position.y = 0.016; g.add(mHalo);
+      g._halo = mHalo;
       return g;
     }
     return null;
@@ -1466,6 +1483,27 @@ MR.FP3D = (function () {
         mx2.beginPath(); mx2.ellipse(58, 54, 7, 15, 0.16, 0, Math.PI * 2); mx2.stroke();
         medMat = new THREE.MeshBasicMaterial({ map: texHi(mc, 2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       } catch (e) { medMat = null; }
+      // 玩家自身脚印贴花（柴刀鬼副本或湿鞋时显现在地上）+ 柴刀鬼踩中脚印时生成的血红玩家虚影媒介
+      try {
+        var pc = mk(96, 96), px2 = pc.getContext('2d');
+        var pg2 = px2.createRadialGradient(48, 48, 4, 48, 48, 42);
+        pg2.addColorStop(0, 'rgba(255,112,86,0.78)');
+        pg2.addColorStop(0.42, 'rgba(180,36,36,0.48)');
+        pg2.addColorStop(1, 'rgba(0,0,0,0)');
+        px2.fillStyle = pg2; px2.fillRect(0, 0, 96, 96);
+        px2.fillStyle = 'rgba(255,196,174,0.82)';
+        px2.beginPath(); px2.ellipse(38, 42, 6, 13, -0.12, 0, Math.PI * 2); px2.fill();
+        px2.beginPath(); px2.ellipse(58, 54, 6, 13, 0.12, 0, Math.PI * 2); px2.fill();
+        pTrailMat = new THREE.MeshBasicMaterial({ map: texHi(pc, 2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+        slashGhostMesh = new THREE.Group();
+        var sSilM = new THREE.MeshBasicMaterial({ color: 0xff3228, transparent: true, opacity: 0.72, depthWrite: false, fog: false });
+        var sTor = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.05, 10), sSilM); sTor.position.y = 0.78; slashGhostMesh.add(sTor);
+        var sHd = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), sSilM); sHd.position.y = 1.46; slashGhostMesh.add(sHd);
+        var sRing = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.48, 22), new THREE.MeshBasicMaterial({ color: 0xff5a42, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+        sRing.rotation.x = -Math.PI / 2; sRing.position.y = 0.03; slashGhostMesh.add(sRing);
+        slashGhostMesh.visible = false;
+        scene.add(slashGhostMesh);
+      } catch (e) { pTrailMat = null; slashGhostMesh = null; }
       // 脚底投影（贴地黑椭圆）：让人 / 鬼 / 假人「踩在地上」
       try {
         shGeo = new THREE.PlaneGeometry(1, 1);
@@ -1528,9 +1566,11 @@ MR.FP3D = (function () {
     var flashK = (v.flashOn ? v.flashPow : 0) * ((disor && eyeLv === 0 && !candle) ? 0 : 1);
     if (v.flashOn && v.flashState === 'dead') flashK *= 0.0;
 
-    // 相机
+    // 相机（支持 C 键平滑蹲伏压低视野 + 跳跃高度）
     var jumpY = v.jump || 0;
-    camera.position.set(px, EYE + jumpY, pz);
+    var crouchY = (v.crouch || 0) * 0.42;
+    var eyeNow = EYE - crouchY + jumpY;
+    camera.position.set(px, eyeNow, pz);
     camera.rotation.x = pitch;
     camera.rotation.y = -(yaw + Math.PI / 2);
     camera.rotation.z = 0;
@@ -1581,7 +1621,7 @@ MR.FP3D = (function () {
     if (dustPts) dustPts.visible = set.quality > 0;
     if (dustMat) {
       dustMat.uniforms.uTime.value = fxTime;
-      dustMat.uniforms.uCam.value.set(px, EYE + jumpY, pz);
+      dustMat.uniforms.uCam.value.set(px, eyeNow, pz);
       camera.getWorldDirection(_tmpV);
       dustMat.uniforms.uFwd.value.copy(_tmpV);
       dustMat.uniforms.uFlash.value = flashK;
@@ -1591,7 +1631,7 @@ MR.FP3D = (function () {
     // 眼睛适应补光（鬼眼 / 停电时压暗）
     if (nearLight) nearLight.intensity = (disor && eyeLv === 0 && !candle) ? 0.12 : (eyeRed ? 0.3 : 0.52);
     // 红鬼烛（幽绿火光：鬼靠近时火势暴涨，亮度与覆盖半径同步扩张）
-    candleLight.position.set(px + dirX * 0.16, EYE - 0.10 + jumpY, pz + dirY * 0.16);
+    candleLight.position.set(px + dirX * 0.16, eyeNow - 0.10, pz + dirY * 0.16);
     candleLight.distance = 5.4 + candleHot * 2.8;
     candleLight.intensity = candle ? (1.55 + candleHot * 1.95) * flick : 0;
     // 吸顶灯池：取最近的 7 盏
@@ -1667,7 +1707,7 @@ MR.FP3D = (function () {
     for (var k = 0; k < ents.length; k++) {
       var e = ents[k];
       if (!e || e.taken) continue;
-      if (e.kind === 'note' || e.kind === 'relic' || e.kind === 'recover' || e.kind === 'ghostling' || e.kind === 'breaker' || e.kind === 'hideout') {
+      if (e.kind === 'note' || e.kind === 'relic' || e.kind === 'recover' || e.kind === 'ghostling' || e.kind === 'breaker' || e.kind === 'hideout' || e.kind === 'mirror_prop') {
         useProp('p_' + (e.id || k) + '_' + e.kind, e.kind, e.x, e.y);
       }
       else if (e.kind === 'omen') add(e.x, e.y, lib.spr.omen, 0.48, 0.35);
@@ -1786,8 +1826,8 @@ MR.FP3D = (function () {
               var gsc = (g.mode === 'hunt' ? 1.03 + 0.03 * Math.sin(v.time * 19) : 1) * (0.96 + 0.08 * (revealT || 0));
               ghostBody.grp.scale.setScalar(gsc);
               MR.FP3DCHAR.update(ghostBody, v.time, cdt, {
-                walk: g.mode === 'hunt' ? 1 : 0,
-                hunt: g.mode === 'hunt',
+                walk: (g.mode === 'hunt' || (v.ghostKind === 'chaidao' && g.mode === 'idle')) ? 1 : 0,
+                hunt: g.mode === 'hunt' || g.mode === 'attack',
                 pinned: g.mode === 'pinned' || g.mode === 'trapped',
                 severed: g.severed || 0,
                 hover: (g.mode === 'hunt' ? 0.05 : 0) + 0.018 * Math.sin(v.time * 2.1)
@@ -1862,6 +1902,41 @@ MR.FP3D = (function () {
       }
       for (var mi4 = mI; mi4 < medPool.length; mi4++) medPool[mi4].visible = false;
     }
+    // ---- 玩家脚印媒介 & 柴刀鬼脚印虚影媒介渲染（柴刀鬼副本或湿鞋时显现在地面）----
+    slashWorldHint = null;
+    if (pTrailMat && medGeo) {
+      var showPT = !!(st && st.playerTrail && st.playerTrail.length && (st.ghostKind === 'chaidao' || st.wetFeetT > 0 || eyeLv >= 1));
+      var ptList = showPT ? st.playerTrail : [];
+      var ptI = 0;
+      for (var pti = 0; pti < ptList.length; pti++) {
+        var ptf = ptList[pti];
+        if (!ptf) continue;
+        if (!pTrailPool[ptI]) {
+          var pm3 = new THREE.Mesh(medGeo, pTrailMat.clone());
+          pm3.rotation.x = -Math.PI / 2; pm3.renderOrder = 2; scene.add(pm3); pTrailPool[ptI] = pm3;
+        }
+        var pmCur = pTrailPool[ptI];
+        pmCur.visible = true;
+        var ptLife = Math.min(1, (ptf.t || 1) / 8);
+        pmCur.position.set(ptf.x / TP, 0.021, ptf.y / TP);
+        pmCur.scale.set(ptf.wet ? 0.72 : 0.56, ptf.wet ? 0.72 : 0.56, 1);
+        pmCur.material.opacity = (st.ghostKind === 'chaidao' ? 0.68 : 0.42) * ptLife;
+        ptI++;
+      }
+      for (var ptj = ptI; ptj < pTrailPool.length; ptj++) pTrailPool[ptj].visible = false;
+    }
+    if (slashGhostMesh) {
+      var cs0 = st && st.chaidaoSlash;
+      slashGhostMesh.visible = !!cs0;
+      if (cs0) {
+        var csProg = 1 - Math.max(0, cs0.t / (cs0.maxT || 1.15));
+        slashGhostMesh.position.set(cs0.x / TP, 0, cs0.y / TP);
+        slashGhostMesh.rotation.y = v.time * 2.2;
+        var scS = 1 + 0.12 * Math.sin(v.time * 24) + csProg * 0.14;
+        slashGhostMesh.scale.set(scS, 1 + csProg * 0.08, scS);
+        slashWorldHint = { x: cs0.x / TP, y: 1.72, z: cs0.y / TP, rem: Math.max(0, cs0.t) };
+      }
+    }
 
     // ---- 现身演出：第一次在画面里看到鬼（或被袭击），镜头“顿”一下 ----
     if (ghostVisibleNow && !seenGhost) revealT = 1;
@@ -1885,18 +1960,21 @@ MR.FP3D = (function () {
       var jit = atkK * 0.05 + (v.shake && v.shake[0] > 0 ? Math.min(0.04, v.shake[0] * 0.02) : 0);
       vmGrp.position.set(bobX + (Math.random() - 0.5) * jit, bobY + (Math.random() - 0.5) * jit, 0);
       vmGrp.rotation.z = Math.sin(walkPhase) * 0.02 * moveAmt;
+      var uFx = (st && st.itemUseFx) || null;
+      var uProg = uFx ? Math.max(0, Math.min(1, 1 - uFx.t / (uFx.maxT || 0.55))) : 0;
+      var uSin = uFx ? Math.sin(uProg * Math.PI) : 0;
       var knifeOn = !!(st && st.knifeEquipped);
       var selSlot = v.itemSel || 1;
-      var showNail = !knifeOn && ((st && st.nailFxT > 0) || (selSlot === 2 && st && st.items && st.items.nail > 0));
+      var showNail = !knifeOn && ((st && st.nailFxT > 0) || (uFx && uFx.slot === 2) || (selSlot === 2 && st && st.items && st.items.nail > 0));
       var showBox = !knifeOn && ((st && st.boxCharge > 0) || (selSlot === 3 && st && st.items && st.items.box > 0));
-      var showMb = !knifeOn && ((selSlot === 12 && st && st.items && st.items.music > 0) || (st && st.musicT > 0 && !showBox && !showNail && selSlot === 12));
-      var showCharm = !knifeOn && ((st && st.charmFxT > 0) || (selSlot === 8 && st && st.items && st.items.charm > 0));
-      var showMirror = !knifeOn && ((st && st.revealT > 7.2) || (selSlot === 4 && st && st.items && st.items.mirror > 0));
-      var showWhite = !knifeOn && ((st && st.whiteFxT > 0 && selSlot === 10) || (selSlot === 10 && st && st.items && st.items.white > 0));
-      var showSkin = !knifeOn && selSlot === 7 && st && st.items && st.items.skin > 0;
-      var showCoin = !knifeOn && selSlot === 6 && st && st.items && st.items.coin > 0;
-      var showIncense = !knifeOn && selSlot === 9 && st && st.items && st.items.incense > 0;
-      var showCloak = !knifeOn && selSlot === 5 && st && st.items && st.items.cloak > 0;
+      var showMb = !knifeOn && ((uFx && uFx.slot === 12) || (selSlot === 12 && st && st.items && st.items.music > 0) || (st && st.musicT > 0 && !showBox && !showNail && selSlot === 12));
+      var showCharm = !knifeOn && ((st && st.charmFxT > 0) || (uFx && uFx.slot === 8) || (selSlot === 8 && st && st.items && st.items.charm > 0));
+      var showMirror = !knifeOn && ((st && st.revealT > 7.2) || (uFx && uFx.slot === 4) || (selSlot === 4 && st && st.items && st.items.mirror > 0));
+      var showWhite = !knifeOn && ((uFx && uFx.slot === 10) || (st && st.whiteFxT > 0 && selSlot === 10) || (selSlot === 10 && st && st.items && st.items.white > 0));
+      var showSkin = !knifeOn && ((uFx && uFx.slot === 7) || (selSlot === 7 && st && st.items && st.items.skin > 0));
+      var showCoin = !knifeOn && ((uFx && uFx.slot === 6) || (selSlot === 6 && st && st.items && st.items.coin > 0));
+      var showIncense = !knifeOn && ((uFx && uFx.slot === 9) || (selSlot === 9 && st && st.items && st.items.incense > 0));
+      var showCloak = !knifeOn && ((uFx && uFx.slot === 5) || (selSlot === 5 && st && st.items && st.items.cloak > 0));
       var anyPropR = knifeOn || showNail || showBox || showMb || showCharm || showMirror || showWhite || showSkin || showCoin || showIncense || showCloak;
       if (vmLight) {
         vmLight.color.setHex(candle ? 0x9cffc4 : (eyeRed ? 0xff9284 : 0xdccfb4));
@@ -1906,90 +1984,138 @@ MR.FP3D = (function () {
       if (vmNail) {
         vmNail.visible = showNail;
         if (showNail) {
-          var nf = (st && st.nailFxT > 0) ? Math.sin(Math.min(1, st.nailFxT / 0.55) * Math.PI) : 0;
-          vmNail.position.set(0.26 - nf * 0.14, -0.24 + nf * 0.08, -0.43 - nf * 0.22);
-          vmNail.rotation.set(0.06 - nf * 0.32, -0.14 + nf * 0.2, -0.06);
+          // 棺材钉两段式手感：先向后蓄力回拉，再全力向前贯刺钉入，最后微震回位
+          var np = (uFx && uFx.slot === 2) ? uProg : ((st && st.nailFxT > 0) ? (1 - Math.min(1, st.nailFxT / 0.55)) : 0);
+          var nX = 0, nY = 0, nZ = 0, nRx = 0, nRy = 0;
+          if (np > 0 && np < 1) {
+            if (np < 0.28) {
+              var a1 = np / 0.28; a1 = a1 * a1;
+              nX = 0.04 * a1; nY = 0.04 * a1; nZ = 0.08 * a1; nRx = 0.22 * a1;
+            } else if (np < 0.62) {
+              var a2 = (np - 0.28) / 0.34; a2 = 1 - Math.pow(1 - a2, 3);
+              nX = 0.04 - 0.22 * a2; nY = 0.04 + 0.07 * a2; nZ = 0.08 - 0.34 * a2; nRx = 0.22 - 0.56 * a2; nRy = 0.24 * a2;
+            } else {
+              var a3 = (np - 0.62) / 0.38; a3 = a3 * a3 * (3 - 2 * a3);
+              nX = -0.18 * (1 - a3); nY = 0.11 * (1 - a3); nZ = -0.26 * (1 - a3); nRx = -0.34 * (1 - a3); nRy = 0.24 * (1 - a3);
+            }
+          }
+          vmNail.position.set(0.26 + nX, -0.24 + nY, -0.43 + nZ);
+          vmNail.rotation.set(0.06 + nRx, -0.14 + nRy, -0.06);
         }
       }
       if (vmBox) {
         vmBox.visible = showBox;
         if (showBox && st && st.boxCharge > 0) {
+          // 黄金盒扣盖封锁手感：先掀开金盖前伸震颤吞噬，最后 22% 猛然合盖压死！
           var bTot2 = (MR.ENGINE && MR.ENGINE.BOX_HOLD) || 0.75;
           var bProg = Math.max(0, Math.min(1, 1 - st.boxCharge / bTot2));
-          vmBox.position.set(0.20 + (Math.random() - 0.5) * 0.014, -0.17 + (Math.random() - 0.5) * 0.014, -0.34);
-          if (vmBoxLid) vmBoxLid.rotation.x = -1.25 * (1 - bProg * bProg);
+          var bVib = 0.008 + 0.014 * bProg;
+          var slam = bProg > 0.78 ? (bProg - 0.78) / 0.22 : 0;
+          vmBox.position.set(0.16 + (Math.random() - 0.5) * bVib, -0.15 - slam * 0.04 + (Math.random() - 0.5) * bVib, -0.31 - (1 - slam) * 0.04);
+          vmBox.rotation.set(0.14 + slam * 0.20, -0.06, -0.02);
+          if (vmBoxLid) vmBoxLid.rotation.x = bProg < 0.78 ? (-1.42 + 0.16 * Math.sin(v.time * 24)) : (-1.42 * (1 - slam * slam));
         } else if (showBox) {
           vmBox.position.set(0.26, -0.24, -0.43);
-          if (vmBoxLid) vmBoxLid.rotation.x = 0;
+          vmBox.rotation.set(0.04, -0.14, -0.04);
+          if (vmBoxLid) vmBoxLid.rotation.x = -0.10 + 0.03 * Math.sin(v.time * 2.1);
         }
       }
       if (vmMusicBox) {
         vmMusicBox.visible = showMb;
         if (showMb) {
           var mPlay = !!(st && st.musicT > 0);
-          if (vmMbKey) vmMbKey.rotation.x = v.time * (mPlay ? 6.4 : 1.0);
+          var mWind = (uFx && uFx.slot === 12) ? uSin : 0;
+          vmMusicBox.position.set(0.26 - mWind * 0.14, -0.24 + mWind * 0.09, -0.43 + mWind * 0.05);
+          vmMusicBox.rotation.set(0.04 + mWind * 0.18, -0.14 + mWind * 0.22, -0.04);
+          if (vmMbKey) vmMbKey.rotation.x = v.time * (mPlay ? 6.4 : 1.0) + (uFx && uFx.slot === 12 ? uProg * 22 : 0);
           if (vmMbCyl) vmMbCyl.rotation.x = v.time * (mPlay ? 4.8 : 0.4);
         }
       }
       if (vmCharm) {
         vmCharm.visible = showCharm;
         if (showCharm) {
-          var cf = (st && st.charmFxT > 0) ? Math.sin(Math.min(1, st.charmFxT / 0.7) * Math.PI) : 0;
-          vmCharm.position.set(0.26 - cf * 0.15, -0.24 + cf * 0.10, -0.43 - cf * 0.20);
-          vmCharm.rotation.set(0.06 - cf * 0.25, -0.14, -0.06 + Math.sin(v.time * 4.2) * 0.04);
+          var cf = (uFx && uFx.slot === 8) ? uSin : ((st && st.charmFxT > 0) ? Math.sin(Math.min(1, st.charmFxT / 0.7) * Math.PI) : 0);
+          vmCharm.position.set(0.26 - cf * 0.17, -0.24 + cf * 0.12, -0.43 - cf * 0.24);
+          vmCharm.rotation.set(0.06 - cf * 0.36, -0.14 + cf * 0.16, -0.06 + Math.sin(v.time * 4.2) * 0.04);
         }
       }
       if (vmMirror) {
         vmMirror.visible = showMirror;
         if (showMirror) {
-          var mf = (st && st.revealT > 7.2) ? Math.sin(((st.revealT - 7.2) / 0.8) * Math.PI) : 0;
-          vmMirror.position.set(0.26 - mf * 0.16, -0.24 + mf * 0.12, -0.43 - mf * 0.08);
+          var mf = (uFx && uFx.slot === 4) ? uSin : ((st && st.revealT > 7.2) ? Math.sin(((st.revealT - 7.2) / 0.8) * Math.PI) : 0);
+          vmMirror.position.set(0.26 - mf * 0.20, -0.24 + mf * 0.16, -0.43 - mf * 0.06);
+          vmMirror.rotation.set(0.04 - mf * 0.12, -0.14 + mf * 0.14, -0.04);
           if (vmMirrorGlass) vmMirrorGlass.material.color.setHex(mf > 0.1 ? 0xdff8ff : 0x9ab4be);
         }
       }
       if (vmWhiteCandle) {
         vmWhiteCandle.visible = showWhite;
-        if (showWhite && vmWhiteFlame) {
-          var wfOn = !!(st && st.whiteFxT > 0);
-          vmWhiteFlame.visible = wfOn;
-          if (wfOn) vmWhiteFlame.scale.set(0.12 + 0.03 * Math.sin(v.time * 18), 0.19 + 0.05 * Math.cos(v.time * 23), 1);
+        if (showWhite) {
+          var wLift = (uFx && uFx.slot === 10) ? uSin : 0;
+          vmWhiteCandle.position.set(0.26 - wLift * 0.12, -0.24 + wLift * 0.11, -0.43 - wLift * 0.08);
+          if (vmWhiteFlame) {
+            var wfOn = !!(st && st.whiteFxT > 0) || wLift > 0.05;
+            vmWhiteFlame.visible = wfOn;
+            if (wfOn) vmWhiteFlame.scale.set((0.12 + 0.08 * wLift) + 0.03 * Math.sin(v.time * 18), (0.19 + 0.12 * wLift) + 0.05 * Math.cos(v.time * 23), 1);
+          }
         }
       }
-      if (vmSkin) vmSkin.visible = showSkin;
+      if (vmSkin) {
+        vmSkin.visible = showSkin;
+        if (showSkin) {
+          var skU = (uFx && uFx.slot === 7) ? uSin : 0;
+          vmSkin.position.set(0.26 - skU * 0.19, -0.24 + skU * 0.14, -0.43 + skU * 0.08);
+          vmSkin.rotation.set(0.04 + skU * 0.16, -0.14 + skU * 0.18, -0.04);
+        }
+      }
       if (vmCoin) {
         vmCoin.visible = showCoin;
-        if (showCoin) vmCoin.rotation.y = -0.14 + Math.sin(v.time * 2.4) * 0.18;
+        if (showCoin) {
+          var cnU = (uFx && uFx.slot === 6) ? uSin : 0;
+          var cnP = (uFx && uFx.slot === 6) ? uProg : 0;
+          vmCoin.position.set(0.26 - cnU * 0.12, -0.24 + cnU * 0.24, -0.43 - cnU * 0.08);
+          vmCoin.rotation.set(0.04 + cnP * 18, -0.14 + Math.sin(v.time * 2.4) * 0.18, -0.04);
+        }
       }
-      if (vmIncense) vmIncense.visible = showIncense;
+      if (vmIncense) {
+        vmIncense.visible = showIncense;
+        if (showIncense) {
+          var icU = (uFx && uFx.slot === 9) ? uSin : 0;
+          vmIncense.position.set(0.26 - icU * 0.14, -0.24 - icU * 0.05, -0.43 - icU * 0.16);
+          vmIncense.rotation.set(0.04 - icU * 0.42, -0.14, -0.04);
+        }
+      }
       if (vmCloak) {
         vmCloak.visible = showCloak;
-        if (showCloak) vmCloak.rotation.z = -0.06 + Math.sin(v.time * 2.6) * 0.04;
+        if (showCloak) {
+          var clU = (uFx && uFx.slot === 5) ? uSin : 0;
+          vmCloak.position.set(0.26 - clU * 0.28, -0.24 + clU * 0.22, -0.43 + clU * 0.14);
+          vmCloak.rotation.set(0.04 + clU * 0.45, -0.14 + clU * 0.35, -0.06 + Math.sin(v.time * 2.6) * 0.04 - clU * 0.4);
+        }
       }
       if (vmTorchLens) { var lk2 = flashK > 0.02 ? (0.35 + 0.65 * flashK) : 0.03; vmTorchLens.material.color.setRGB(0.55 * lk2 * (0.8 + 0.2 * flashK), 0.48 * lk2, 0.34 * lk2); }
       if (vmKnife) {
         vmKnife.visible = knifeOn;
         if (knifeOn) {
-          // 竖握柴刀挥砍（右手系：正 rotX 向后蓄力抬刀，负 rotX 向前猛力斜劈斩下！）
+          // 竖握柴刀挥砍（加重起手蓄力 + 迅猛斜斩 + 命中瞬间顿挫反震，提升挥刀斩击手感）
           var swP = 0;
           if (st.knifeSwingT > 0 && st.knifeSwingDur > 0) swP = 1 - Math.max(0, st.knifeSwingT / st.knifeSwingDur);
           var kAng = 0, kAngY = 0, kAngZ = 0, kOffX = 0, kOffY = 0, kOffZ = 0, slK = 0;
           if (swP > 0) {
             var e2;
             if (swP < 0.24) {
-              // 蓄力后举
               e2 = swP / 0.24; e2 = e2 * e2 * (3 - 2 * e2);
-              kAng = 0.55 * e2; kAngZ = -0.22 * e2; kOffX = 0.04 * e2; kOffY = 0.07 * e2; kOffZ = 0.04 * e2;
+              kAng = 0.64 * e2; kAngZ = -0.26 * e2; kOffX = 0.05 * e2; kOffY = 0.09 * e2; kOffZ = 0.05 * e2;
             } else if (swP < 0.56) {
-              // 自右上向左下猛烈前劈（负 rotX 刀尖向前下方劈出！）
-              e2 = (swP - 0.24) / 0.32; e2 = e2 * e2 * (3 - 2 * e2);
-              kAng = 0.55 - 1.95 * e2; kAngY = 0.45 * e2; kAngZ = -0.22 + 0.95 * e2;
-              kOffX = 0.04 - 0.20 * e2; kOffY = 0.07 - 0.15 * e2; kOffZ = 0.04 - 0.12 * e2;
+              e2 = (swP - 0.24) / 0.32; e2 = 1 - Math.pow(1 - e2, 3);
+              var hitStopVib = (swP > 0.44 && swP < 0.54) ? ((Math.random() - 0.5) * 0.018) : 0;
+              kAng = 0.64 - 2.12 * e2; kAngY = 0.52 * e2; kAngZ = -0.26 + 1.06 * e2;
+              kOffX = 0.05 - 0.24 * e2 + hitStopVib; kOffY = 0.09 - 0.17 * e2 + hitStopVib; kOffZ = 0.05 - 0.15 * e2;
               slK = Math.sin(e2 * Math.PI);
             } else {
-              // 回刀归位
               e2 = (swP - 0.56) / 0.44; e2 = e2 * e2 * (3 - 2 * e2);
-              kAng = -1.40 * (1 - e2); kAngY = 0.45 * (1 - e2); kAngZ = 0.73 * (1 - e2);
-              kOffX = -0.16 * (1 - e2); kOffY = -0.08 * (1 - e2); kOffZ = -0.08 * (1 - e2);
+              kAng = -1.48 * (1 - e2); kAngY = 0.52 * (1 - e2); kAngZ = 0.80 * (1 - e2);
+              kOffX = -0.19 * (1 - e2); kOffY = -0.08 * (1 - e2); kOffZ = -0.10 * (1 - e2);
             }
           }
           vmKnife.rotation.set(-0.22 + kAng, 0.26 + kAngY, 0.10 + kAngZ);
@@ -1997,9 +2123,9 @@ MR.FP3D = (function () {
           if (vmSlash) {
             vmSlash.visible = slK > 0.04;
             if (slK > 0.04) {
-              vmSlash.material.opacity = 0.9 * slK;
+              vmSlash.material.opacity = 0.92 * slK;
               vmSlash.material.rotation = -1.05 + (swP - 0.24) * 3.4;
-              vmSlash.scale.set(0.72 * (0.75 + slK * 0.4), 0.34 * (0.75 + slK * 0.4), 1);
+              vmSlash.scale.set(0.76 * (0.75 + slK * 0.44), 0.36 * (0.75 + slK * 0.44), 1);
               vmSlash.position.set(-0.08 - (swP - 0.24) * 0.42, 0.06 - (swP - 0.24) * 0.3, -0.32);
             }
           }
@@ -2009,30 +2135,38 @@ MR.FP3D = (function () {
         }
       }
       if (vmCandle) {
-        vmCandle.visible = candle;
-        if (candle) {
-          // 1:1 物理等长燃烧：底端稳坐拳头上沿 y=+0.010，随燃料垂直烧短至 6% 残蒂（火苗永不沉入手心），与左下竖式仪表严格同步！
+        var cIgnite = !!(uFx && uFx.slot === 1 && uFx.mode === 'ignite');
+        var cOut = !!(uFx && uFx.slot === 1 && uFx.mode === 'out');
+        vmCandle.visible = candle || cOut;
+        if (candle || cOut) {
+          // 1:1 物理等长燃烧 + 点燃举烛起火暴涨 / 熄灭垂手收烛手感
           var fuel01 = Math.max(0, Math.min(1, v.candleFuel == null ? 1 : v.candleFuel));
           var waxK = 0.06 + 0.94 * fuel01;
           var waxBaseY = 0.010;
           var waxTopY = waxBaseY + 0.17 * waxK;
           if (vmWax) { vmWax.scale.y = waxK; vmWax.position.y = waxBaseY + 0.085 * waxK; }
           if (vmWick) vmWick.position.y = waxTopY + 0.008;
-          var hotF = 1 + candleHot * 1.45;
+          var cDrop = cOut ? (uProg * 0.18) : (cIgnite ? ((1 - uProg) * 0.14 - uSin * 0.04) : 0);
+          var cTilt = cOut ? (uProg * 0.45) : (cIgnite ? ((1 - uProg) * 0.32) : 0);
+          var cFlare = cIgnite ? (1 + 0.95 * uSin) : (cOut ? Math.max(0, 1 - uProg * 2.2) : 1);
+          var hotF = (1 + candleHot * 1.45) * cFlare;
           var fl = 1 + (0.14 + 0.22 * candleHot) * Math.sin(fxTime * (21 + 26 * candleHot)) + (0.08 + 0.14 * candleHot) * Math.sin(fxTime * (39 + 33 * candleHot) + 1.3);
           var swayX = Math.sin(fxTime * (15 + 24 * candleHot)) * (0.003 + 0.014 * candleHot);
-          vmCandle.position.y = -0.235 + bobY * 1.2;
+          vmCandle.position.set(-0.245 + (cIgnite ? uSin * 0.03 : 0), -0.235 + bobY * 1.2 - cDrop, -0.43 - (cIgnite ? uSin * 0.04 : 0));
+          vmCandle.rotation.set(0.02 + cTilt, -0.08, -0.03 + (cIgnite ? uSin * 0.08 : 0));
           if (vmFlame) {
+            vmFlame.visible = cFlare > 0.02;
             var fh3 = (0.145 * hotF) * fl;
             vmFlame.position.set(swayX, waxTopY + 0.022 + fh3 * 0.36, -0.012);
-            vmFlame.scale.set((0.095 + 0.06 * candleHot) * fl, fh3, 1);
-            vmFlame.material.opacity = Math.min(1, 0.82 + 0.16 * Math.sin(fxTime * 17) + candleHot * 0.18);
+            vmFlame.scale.set((0.095 + 0.06 * candleHot) * fl * Math.sqrt(Math.max(0.05, cFlare)), fh3, 1);
+            vmFlame.material.opacity = Math.min(1, (0.82 + 0.16 * Math.sin(fxTime * 17) + candleHot * 0.18) * Math.min(1, cFlare));
             vmFlame.material.color.setRGB(0.54 + 0.44 * candleHot, 1.0, 0.74 + 0.22 * candleHot);
           }
           if (vmFlameHalo) {
+            vmFlameHalo.visible = cFlare > 0.02;
             vmFlameHalo.position.set(swayX * 0.7, waxTopY + 0.045 + 0.07 * candleHot, -0.012);
-            vmFlameHalo.scale.set((0.20 + 0.28 * candleHot) * fl, (0.26 + 0.38 * candleHot) * fl, 1);
-            vmFlameHalo.material.opacity = Math.min(0.85, (0.26 + 0.48 * candleHot) * flick);
+            vmFlameHalo.scale.set((0.20 + 0.28 * candleHot) * fl * cFlare, (0.26 + 0.38 * candleHot) * fl * cFlare, 1);
+            vmFlameHalo.material.opacity = Math.min(0.88, (0.26 + 0.48 * candleHot) * flick * Math.min(1.2, cFlare));
           }
         }
       }
@@ -2151,6 +2285,38 @@ MR.FP3D = (function () {
         vctx.fillStyle = 'rgba(244,152,138,.92)'; vctx.fillText(stxt, slx, sly + 3);
         vctx.restore();
       }
+    }
+    // 柴刀鬼踩中脚印虚影媒介倒计时警报 + 隔空劈斩闪光
+    if (slashWorldHint) {
+      var cwTxt = '⚠ 柴刀鬼踩中脚印！血红虚影即将斩落（' + slashWorldHint.rem.toFixed(2) + 's · 速按 1 点红鬼烛代扛）';
+      vctx.save();
+      vctx.font = 'bold 13.5px "Songti SC","SimSun",serif'; vctx.textAlign = 'center';
+      var cww = vctx.measureText(cwTxt).width + 26;
+      var cwY = 78;
+      vctx.fillStyle = 'rgba(42,6,8,' + (0.78 + 0.16 * Math.sin(v.time * 18)) + ')';
+      vctx.fillRect(w / 2 - cww / 2, cwY - 14, cww, 24);
+      vctx.strokeStyle = 'rgba(255,96,82,0.92)'; vctx.lineWidth = 1.2; vctx.strokeRect(w / 2 - cww / 2, cwY - 14, cww, 24);
+      vctx.fillStyle = '#ffd0c4'; vctx.fillText(cwTxt, w / 2, cwY + 2);
+      if (_tmpV) {
+        _tmpV.set(slashWorldHint.x, slashWorldHint.y, slashWorldHint.z).project(camera);
+        if (_tmpV.z < 1 && Math.abs(_tmpV.x) < 1.08 && Math.abs(_tmpV.y) < 1.08) {
+          var shx = (_tmpV.x * 0.5 + 0.5) * w, shy = (-_tmpV.y * 0.5 + 0.5) * h;
+          vctx.fillStyle = 'rgba(38,4,6,0.82)'; vctx.fillRect(shx - 54, shy - 12, 108, 20);
+          vctx.fillStyle = '#ff9886'; vctx.fillText('你的虚影媒介', shx, shy + 3);
+        }
+      }
+      vctx.restore();
+    }
+    if (st && st.chaidaoSlashFx && st.chaidaoSlashFx.t > 0) {
+      var csK = st.chaidaoSlashFx.t / (st.chaidaoSlashFx.maxT || 0.95);
+      vctx.save();
+      vctx.strokeStyle = st.chaidaoSlashFx.blocked ? ('rgba(105,255,172,' + (0.85 * csK) + ')') : ('rgba(235,38,32,' + (0.92 * csK) + ')');
+      vctx.lineWidth = 6.5 * csK;
+      vctx.beginPath(); vctx.moveTo(w * 0.86, h * 0.12); vctx.lineTo(w * 0.14, h * 0.84); vctx.stroke();
+      vctx.strokeStyle = 'rgba(255,235,210,' + (0.72 * csK) + ')';
+      vctx.lineWidth = 1.8 * csK;
+      vctx.beginPath(); vctx.moveTo(w * 0.84, h * 0.14); vctx.lineTo(w * 0.16, h * 0.82); vctx.stroke();
+      vctx.restore();
     }
     // 柴刀隔空斩中媒介：猩红因果斩击闪光
     if (st && st.mediumSlashFx && st.mediumSlashFx.t > 0) {

@@ -858,6 +858,16 @@ MR.Audio = (function () {
     fxTone('sine', 58, 43, 0.46, 0.143, t + 0.06, 0.12);
   }
 
+  // chaidao 柴刀鬼：锈刀拖地尖锐摩擦 + 脚印媒介锁定低沉共鸣 + 举刀破风
+  function preChaidao(t) {
+    fxNoise(0.42, 0.22, 'bandpass', 1900, 4400, 3.2, t + 0.01, 0.04, 0.08);
+    fxNoise(0.34, 0.11, 'highpass', 3400, 5600, 1.2, t + 0.04, 0.04, 0.05);
+    fxMetalRing(t + 0.03, [1860, 2640, 3720, 4980], [0.045, 0.036, 0.024, 0.014], [0.36, 0.30, 0.22, 0.16], 4600);
+    fxTone('sawtooth', 94, 58, 0.56, 0.12, t + 0.02, 0.06, 0.08, 460, 180, 2.2);
+    fxTone('sine', 64, 38, 0.62, 0.19, t + 0.04, 0.08, 0.10);
+    fxNoise(0.24, 0.14, 'bandpass', 420, 1100, 1.8, t + 0.30, 0.06, 0.03);
+  }
+
   // -------------------------------------------------------------------------
   // 11 种鬼 · 命中 strike_<kind>（约 0.85 ~ 1.12 秒，比 pre 重、各鬼手段不同）
   // -------------------------------------------------------------------------
@@ -1049,6 +1059,18 @@ MR.Audio = (function () {
     fxChainTick(t + 0.72, 0.165, 1.03);
     fxChainTick(t + 0.86, 0.12, 0.9);
     fxNoise(0.35, 0.045, 'bandpass', 1900, 900, 1.4, t + 0.48, 0.12);
+  }
+
+  // chaidao 柴刀鬼：沉重锈刀隔空劈断媒介（锋刃破风 + 金属斩入 + 剧烈灵异震荡）
+  function strikeChaidao(t) {
+    fxNoise(0.18, 0.28, 'bandpass', 360, 1650, 1.4, t, 0.025, 0.03);
+    fxNoise(0.045, 0.34, 'highpass', 3200, 1400, 0.8, t + 0.05, 0.001);
+    fxNoise(0.09, 0.28, 'bandpass', 2400, 820, 2.0, t + 0.05, 0.0015);
+    fxMetalRing(t + 0.052, [1420, 2260, 3440, 4820], [0.08, 0.06, 0.04, 0.022], [0.42, 0.34, 0.24, 0.16], 4800);
+    fxTone('sawtooth', 175, 42, 0.72, 0.16, t + 0.05, 0.008, 0.05, 920, 160, 1.8);
+    fxTone('sine', 84, 24, 0.98, 0.34, t + 0.05, 0.006, 0.10);
+    fxNoise(0.75, 0.18, 'lowpass', 480, 68, 0.9, t + 0.06, 0.01, 0.10);
+    fxTone('sine', 4900, 4420, 0.82, 0.036, t + 0.12, 0.04, 0.18);
   }
 
   // -------------------------------------------------------------------------
@@ -1432,11 +1454,11 @@ MR.Audio = (function () {
   // =========================================================================
   var MUSIC_MODES = { off: 1, hub: 1, explore: 1, hunt: 1, attack: 1, ending: 1 };
   var MUSIC_SCENES = { mill: 1, mall: 1, community: 1, school: 1, hospital: 1, hotel: 1, funeral: 1, qizhong: 1, huanggang: 1, gujie: 1, subway: 1, hub: 1 };
-  var MUSIC_GHOSTS = { ying: 1, ku: 1, sheng: 1, qiao: 1, jing: 1, guiying: 1, paijian: 1, jiaoming: 1, kesou: 1, guihua: 1, guicha: 1 };
+  var MUSIC_GHOSTS = { ying: 1, ku: 1, sheng: 1, qiao: 1, jing: 1, guiying: 1, paijian: 1, jiaoming: 1, kesou: 1, guihua: 1, guicha: 1, chaidao: 1 };
   var MUSIC_LOOK = 2.5, MUSIC_PRIME = 10.5;
-  var GHOST_STEP = { ying: 0.44, ku: 0.55, sheng: 0.36, qiao: 0.34, jing: 0.48, guiying: 0.27, paijian: 0.5, jiaoming: 0.35, kesou: 0.46, guihua: 0.44, guicha: 0.37 };
-  var HUNT_STEP = { ying: 0.29, ku: 0.36, sheng: 0.25, qiao: 0.23, jing: 0.3, guiying: 0.21, paijian: 0.28, jiaoming: 0.26, kesou: 0.24, guihua: 0.34, guicha: 0.27 };
-  var GHOST_GAIN = { ying: 1.0, ku: 1.5, sheng: 1.7, qiao: 2.5, jing: 1.0, guiying: 1.4, paijian: 2.8, jiaoming: 2.0, kesou: 2.1, guihua: 1.4, guicha: 1.25 };
+  var GHOST_STEP = { ying: 0.44, ku: 0.55, sheng: 0.36, qiao: 0.34, jing: 0.48, guiying: 0.27, paijian: 0.5, jiaoming: 0.35, kesou: 0.46, guihua: 0.44, guicha: 0.37, chaidao: 0.52 };
+  var HUNT_STEP = { ying: 0.29, ku: 0.36, sheng: 0.25, qiao: 0.23, jing: 0.3, guiying: 0.21, paijian: 0.28, jiaoming: 0.26, kesou: 0.24, guihua: 0.34, guicha: 0.27, chaidao: 0.30 };
+  var GHOST_GAIN = { ying: 1.0, ku: 1.5, sheng: 1.7, qiao: 2.5, jing: 1.0, guiying: 1.4, paijian: 2.8, jiaoming: 2.0, kesou: 2.1, guihua: 1.4, guicha: 1.25, chaidao: 1.5 };
 
   // 12 个场景主题：调式 / 速度 / 主奏音色 / 低音 / 节奏 / 和声垫各不同。
   var SCENES = {
@@ -1533,7 +1555,8 @@ MR.Audio = (function () {
     jiaoming: { root: 73.42, bass: [0, 0, null, 6, 0, 1, null, 0], kick: [1, 0, 0, 1, 0, 1, 0, 0], stab: [null, 7, 6, null, null, null, 7, null], inst: 'organ' },
     kesou:    { root: 65.41, bass: [0, 0, 0, 1, 0, 0, 7, 0], kick: [1, 0, 1, 0, 0, 1, 0, 1], stab: [null, null, 6, null, 7, null, null, 1], inst: 'reed' },
     guihua:   { root: 51.91, bass: [0, null, 0, 3, 0, null, 6, 0], kick: [2, 0, 0, 0, 1, 0, 0, 0], stab: [null, null, 1, 7, null, null, null, 6], inst: 'organ' },
-    guicha:   { root: 49, bass: [0, 0, 6, 0, 7, 0, 0, 1], kick: [2, 1, 0, 1, 2, 1, 0, 1], stab: [null, 6, null, 7, null, 6, null, 1], inst: 'brass' }
+    guicha:   { root: 49, bass: [0, 0, 6, 0, 7, 0, 0, 1], kick: [2, 1, 0, 1, 2, 1, 0, 1], stab: [null, 6, null, 7, null, 6, null, 1], inst: 'brass' },
+    chaidao:  { root: 46.25, bass: [0, null, 0, 1, null, 0, 6, null], kick: [2, 0, 0, 1, 2, 0, 1, 0], stab: [null, null, 6, null, null, 1, null, 7], inst: 'gong' }
   };
 
   function mHz(base, semis) { return base * Math.pow(2, (semis || 0) / 12); }
@@ -1775,6 +1798,16 @@ MR.Audio = (function () {
         if (step % (hard ? 4 : 8) === 4) mPerc('thud', t, hard ? 0.08 : 0.062, 0.82);
         if (hard && q0 === 2) mPerc('kick', t, 0.055, 0.8);
         break;
+      case 'chaidao': // 柴刀鬼：沉重步履闷响 + 生铁拖地细刮声 + 极克制的深低音
+        var cd0 = step % (hard ? 4 : 8);
+        if (cd0 === 0) mPerc('thud', t, hard ? 0.085 : 0.065, 0.72);
+        if (cd0 === 2) {
+          fxNoise(hard ? 0.24 : 0.45, hard ? 0.042 : 0.032, 'bandpass', 1800, 3200, 3.6, t, 0.06);
+          mPerc('clank', t + 0.08, hard ? 0.048 : 0.032, 0.78);
+        }
+        if (cd0 === 4 && !hard) mPerc('thud', t, 0.055, 0.68);
+        if (cd0 === 6) mNote('gong', t, 55, hard ? 0.8 : 1.8, hard ? 0.04 : 0.03);
+        break;
       default: break;
     }
   }
@@ -1960,6 +1993,12 @@ MR.Audio = (function () {
           fxNoise(0.7, 0.1, 'lowpass', 260, 55, 0.9, t + 0.25, 0.03, 0.12);
           fxChainTick(t + 0.5, 0.3, 0.86);
           fxChainTick(t + 0.68, 0.22, 0.94);
+          break;
+        case 'chaidao':
+          fxNoise(0.16, 0.26, 'bandpass', 420, 1800, 1.4, t, 0.02, 0.03);
+          fxNoise(0.045, 0.32, 'highpass', 3200, 1500, 0.8, t + 0.05, 0.001);
+          fxMetalRing(t + 0.05, [1520, 2380, 3560], [0.07, 0.05, 0.03], [0.4, 0.3, 0.22], 4600);
+          fxTone('sine', 82, 26, 0.9, 0.3, t + 0.05, 0.006, 0.08);
           break;
         default: break;
       }
@@ -2414,7 +2453,8 @@ MR.Audio = (function () {
       case 'pre_kesou':    preKesou(t); break;
       case 'pre_guihua':   preGuihua(t); break;
       case 'pre_guicha':   preGuicha(t); break;
-      // ---- v4：11 种鬼的命中袭击 strike_<kind>（0.5~1.2s，比 pre 重） ----
+      case 'pre_chaidao':  preChaidao(t); break;
+      // ---- v4：12 种鬼的命中袭击 strike_<kind>（0.5~1.2s，比 pre 重） ----
       case 'strike_ying':     strikeYing(t); break;
       case 'strike_ku':       strikeKu(t); break;
       case 'strike_sheng':    strikeSheng(t); break;
@@ -2426,6 +2466,7 @@ MR.Audio = (function () {
       case 'strike_kesou':    strikeKesou(t); break;
       case 'strike_guihua':   strikeGuihua(t); break;
       case 'strike_guicha':   strikeGuicha(t); break;
+      case 'strike_chaidao':  strikeChaidao(t); break;
       // ---- v4：环境随机单次声（短、克制） ----
       case 'amb_pipe':  ambPipe(t); break;
       case 'amb_drip':  ambDrip(t); break;

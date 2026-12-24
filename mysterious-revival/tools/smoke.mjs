@@ -558,10 +558,10 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
 
 // ===== 2.14 五种鬼 + 里面的人 + 尸体：不给任何规则提示 =====
 {
-  ok('11 种鬼：ying / ku / sheng / qiao / jing / guiying / guicha / jiaoming / paijian / kesou / guihua', E.GHOST_KINDS.length === 11 && ['ying', 'ku', 'sheng', 'qiao', 'jing', 'guiying', 'guicha', 'jiaoming', 'paijian', 'kesou', 'guihua'].every(k => !!E.GHOSTS[k] && !!E.GHOSTS[k].name && !!E.GHOSTS[k].rule));
+  ok('12 种鬼：ying / ku / sheng / qiao / jing / guiying / guicha / jiaoming / paijian / kesou / guihua / chaidao', E.GHOST_KINDS.length === 12 && ['ying', 'ku', 'sheng', 'qiao', 'jing', 'guiying', 'guicha', 'jiaoming', 'paijian', 'kesou', 'guihua', 'chaidao'].every(k => !!E.GHOSTS[k] && !!E.GHOSTS[k].name && !!E.GHOSTS[k].rule));
   ok('鬼的资料：name / tier / hard / power / solid / bodiless / rule / form（没有 rule1/tell/npcDeath 那种提示字段；rule 与形貌只在结算和图鉴里出现）', E.GHOST_KINDS.every(k => { const kk = Object.keys(E.GHOSTS[k]).sort().join(','); return kk === 'bodiless,form,hard,name,power,rule,solid,tier'; }) && E.GHOST_KINDS.every(k => E.GHOSTS[k].rule.length >= 12 && E.GHOSTS[k].form.length >= 12));
-  ok('鬼的灵异强度 power 4.6~8.2；现实可见的只有鬼绳 / 鬼婴；无实体的只有鬼叫名 / 咳嗽鬼 / 鬼画', E.GHOST_KINDS.every(k => E.GHOSTS[k].power >= 4.6 && E.GHOSTS[k].power <= 8.2) && ['sheng', 'guiying'].every(k => E.GHOSTS[k].solid && !E.GHOSTS.ying.solid && !E.GHOSTS.qiao.solid) && ['jiaoming', 'kesou', 'guihua'].every(k => E.GHOSTS[k].bodiless) && !E.GHOSTS.ying.bodiless);
-  ok('鬼按级别分层：tier 1~4；原始 5 种是 1~2 层，新鬼 2~4 层，鬼差只有 S 级才出', ['ying', 'ku', 'sheng', 'qiao'].every(k => E.GHOSTS[k].tier === 1) && ['jing', 'guiying', 'paijian'].every(k => E.GHOSTS[k].tier === 2) && ['jiaoming', 'kesou', 'guihua'].every(k => E.GHOSTS[k].tier === 3) && E.GHOSTS.guicha.tier === 4);
+  ok('鬼的灵异强度 power 4.6~8.2；现实可见的只有鬼绳 / 鬼婴 / 柴刀鬼；无实体的只有鬼叫名 / 咳嗽鬼 / 鬼画', E.GHOST_KINDS.every(k => E.GHOSTS[k].power >= 4.6 && E.GHOSTS[k].power <= 8.2) && ['sheng', 'guiying', 'chaidao'].every(k => E.GHOSTS[k].solid && !E.GHOSTS.ying.solid && !E.GHOSTS.qiao.solid) && ['jiaoming', 'kesou', 'guihua'].every(k => E.GHOSTS[k].bodiless) && !E.GHOSTS.ying.bodiless);
+  ok('鬼按级别分层：tier 1~4；原始 5 种是 1~2 层，新鬼 2~4 层，鬼差只有 S 级才出', ['ying', 'ku', 'sheng', 'qiao'].every(k => E.GHOSTS[k].tier === 1) && ['jing', 'guiying', 'paijian', 'chaidao'].every(k => E.GHOSTS[k].tier === 2) && ['jiaoming', 'kesou', 'guihua'].every(k => E.GHOSTS[k].tier === 3) && E.GHOSTS.guicha.tier === 4);
   ok('探测/词条/目击/档案发现 这套系统整个删掉', E.countDiscover === undefined && E.DISC_ORDER === undefined && E.PROBE_T === undefined && E.DISC_LABEL === undefined);
   const { ui } = makeUi();
   const p = { x: 1024, y: 700 };
@@ -691,7 +691,7 @@ ok('人皮纸 4 句、隐晦不写规则（不再提红鬼烛/背对等）', E.S
   const plans = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(() => E.makeNpcPlan());
   const combos = new Set(plans.map(p => p.list.map(x => x.who).sort().join(',')));
   ok('里面的人（活人 + 尸体）每局随机', combos.size >= 4, combos.size);
-  ok('11 种鬼里随机 1 种（按级别分层出鬼）', E.GHOST_KINDS.length === 11 && E.newState('qiao').ghostKind === 'qiao' && E.newState('jing').ghostKind === 'jing' && ['ying', 'ku', 'sheng', 'qiao'].indexOf(E.pickGhost('C')) >= 0 && E.pickGhost('C') !== undefined);
+  ok('12 种鬼里随机 1 种（按级别分层出鬼）', E.GHOST_KINDS.length === 12 && E.newState('qiao').ghostKind === 'qiao' && E.newState('jing').ghostKind === 'jing' && E.newState('chaidao').ghostKind === 'chaidao' && ['ying', 'ku', 'sheng', 'qiao'].indexOf(E.pickGhost('C')) >= 0 && E.pickGhost('C') !== undefined);
 }
 
 // ===== 2.18 敲门鬼：敲的时候走动/应声 → 被抓；站着不动 → 它换地方 =====
@@ -1943,7 +1943,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   const mv0 = 300 - (h0.ghost.x - wp.x), mv3 = 300 - (h3.ghost.x - wp.x);
   ok('肢解三截后鬼的速度明显下降（0.12 秒追击位移只剩约 52%）', mv0 > 8 && mv3 > 4 && mv3 / mv0 > 0.46 && mv3 / mv0 < 0.6, mv0.toFixed(2) + '→' + mv3.toFixed(2) + ' ×' + (mv3 / mv0).toFixed(2));
   const hit0 = mkHunt(0, 50), hit3 = mkHunt(3, 50);
-  run(hit0, wu, wc, 0.35); run(hit3, wu, wc, 0.85);
+  run(hit0, wu, wc, 0.45); run(hit3, wu, wc, 1.25);
   ok('肢解三截后它撞人的伤害也变轻：HP 100→69.9（30.1） vs →83.45（约 16.55，减 45%）', hit0.hitSeq === 1 && hit3.hitSeq === 1 && Math.abs(hit0.hp - 69.9) < 0.05 && Math.abs(hit3.hp - 83.445) < 0.06, hit0.hp.toFixed(2) + ' / ' + hit3.hp.toFixed(2) + ' / hits ' + hit0.hitSeq + ',' + hit3.hitSeq);
 }
 
@@ -2426,10 +2426,10 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   ok('鬼绳撞上才响 strike_sheng：全程没有任何 pre_sheng 预警', ss.hitSeq >= 1 && sl.sfx.includes('strike_sheng') && !sl.sfx.includes('pre_sheng'), ss.hp.toFixed(1) + '/' + ss.hitSeq + '/' + sl.sfx.slice(-4).join(','));
 }
 
-// ===== v4.1 鬼的形貌与袭击：11 种鬼各有 pre_/strike_ 音效 + hitSeq 记录 =====
+// ===== v4.1 鬼的形貌与袭击：11 种追杀型鬼无声命中 + 柴刀鬼踩脚印触发媒介劈斩 =====
 {
   const result = [];
-  for (const kind of E.GHOST_KINDS) {
+  for (const kind of E.GHOST_KINDS.filter(k => k !== 'chaidao')) {
     const { ui, log } = makeUi();
     const p = { x: 900, y: 700 };
     const ctx = makeCtx(p); ctx.omens = []; ctx.moving = true; ctx.acted = false;
@@ -2442,9 +2442,9 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     const good = s.hitSeq >= 1 && s.lastHit && s.lastHit.kind === kind && !hasPre && hasStrike;
     result.push({ kind, good, hit: s.hitSeq, pre: hasPre, strike: hasStrike, sfx: log.sfx.slice(-6) });
   }
-  ok('11 种鬼的袭击都无声无息：贴近到命中没有任何 pre_ 音；命中那一刻才响 strike_<鬼种> 并写入 hitSeq/lastHit（供专属全屏演出）', result.every(r => r.good), JSON.stringify(result.filter(r => !r.good)));
+  ok('11 种追杀型鬼的袭击都无声无息：贴近到命中没有任何 pre_ 音；命中那一刻才响 strike_<鬼种> 并写入 hitSeq/lastHit（供专属全屏演出）', result.every(r => r.good), JSON.stringify(result.filter(r => !r.good)));
   const gm = E.GHOSTS || {};
-  ok('11 种鬼的形貌描述入库（图鉴/结算可读），无实体的叫名/咳嗽/鬼画明确写成无固定人形', E.GHOST_KINDS.every(k => gm[k].form && gm[k].form.length >= 12) && /没有固定形状/.test(gm.jiaoming.form) && /没有身体/.test(gm.kesou.form) && /不是人形/.test(gm.guihua.form));
+  ok('12 种鬼的形貌描述入库（图鉴/结算可读），无实体的叫名/咳嗽/鬼画明确写成无固定人形', E.GHOST_KINDS.every(k => gm[k].form && gm[k].form.length >= 12) && /没有固定形状/.test(gm.jiaoming.form) && /没有身体/.test(gm.kesou.form) && /不是人形/.test(gm.guihua.form));
 }
 
 
@@ -2893,6 +2893,96 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
       t2.stage === 2 && t2.triggerMul > 1.35 && t2.cycleMul < 0.8 &&
       t4.stage === 4 && t4.triggerMul > 2.0 && t4.rangeMul > 1.5 && t4.cycleMul < 0.5 &&
       tS.stage >= 4 && sLate.ghost.mode === 'hunt';
+  })());
+
+  // 2.42 柴刀鬼（脚印媒介隔空劈 90% 血 + 红鬼烛对称代扛 + 蹲伏不留干脚印）
+  ok('柴刀鬼绝不主动贴脸袭击：没有脚印时就算紧贴玩家也只游荡不掉血', (() => {
+    const pC = { x: 1024, y: 700 }, cC = makeCtx(pC); cC.moving = false;
+    const { ui: uiC } = makeUi();
+    const sC = newStateRaw('chaidao', seedPlan, { daylight: false, domain: false }, 'B');
+    sC.playerTrail = []; sC.ghost.x = pC.x + 18; sC.ghost.y = pC.y; sC.ghost.hitCool = 0; sC.ghost.calmT = 0;
+    run(sC, uiC, cC, 2.0);
+    return sC.hp === 100 && sC.hitSeq === 0 && !sC.chaidaoSlash;
+  })());
+  ok('柴刀鬼踩中脚印触发媒介劈斩：先出血红虚影预警(pre_chaidao)，1.15s 后隔空削去 90% 生命并响 strike_chaidao', (() => {
+    const pC2 = { x: 1024, y: 700 }, cC2 = makeCtx(pC2); cC2.moving = false;
+    const { ui: uiC2, log: logC2 } = makeUi();
+    const sC2 = newStateRaw('chaidao', seedPlan, { daylight: false, domain: false }, 'B');
+    sC2.hp = 100; sC2.ghost.x = 500; sC2.ghost.y = 500; sC2.ghost.hitCool = 0; sC2.ghost.calmT = 0;
+    sC2.playerTrail = [{ x: 510, y: 500, t: 24, wet: false }];
+    run(sC2, uiC2, cC2, 0.15);
+    const armed = !!sC2.chaidaoSlash && logC2.sfx.includes('pre_chaidao') && sC2.hp === 100;
+    run(sC2, uiC2, cC2, 1.3);
+    return armed && !sC2.chaidaoSlash && Math.abs(sC2.hp - 10) < 0.5 && sC2.hitSeq >= 1 && sC2.lastHit.kind === 'chaidao' && logC2.sfx.includes('strike_chaidao');
+  })());
+  ok('红鬼烛对称代扛柴刀鬼劈斩：满烛抵消 90% 伤（0 掉血，剩 ~10% 烛）；半烛（50%）燃尽后溢出扣 ~40 血', (() => {
+    const pC3 = { x: 1024, y: 700 }, cC3 = makeCtx(pC3); cC3.moving = false;
+    const { ui: uiC3 } = makeUi();
+    const sFull = newStateRaw('chaidao', seedPlan, { daylight: false, domain: false }, 'B');
+    sFull.hp = 100; sFull.candleOn = true; sFull.candleFuel = 1.0;
+    sFull.ghost.x = 500; sFull.ghost.y = 500; sFull.ghost.hitCool = 0;
+    sFull.playerTrail = [{ x: 505, y: 500, t: 20, wet: false }];
+    run(sFull, uiC3, cC3, 1.5);
+    const fullOk = sFull.hp === 100 && sFull.candleFuel < 0.12 && sFull.candleFuel > 0.04 && sFull.chaidaoSlashFx && sFull.chaidaoSlashFx.blocked === true;
+
+    const sHalf = newStateRaw('chaidao', seedPlan, { daylight: false, domain: false }, 'B');
+    sHalf.hp = 100; sHalf.candleOn = true; sHalf.candleFuel = 0.50;
+    sHalf.ghost.x = 500; sHalf.ghost.y = 500; sHalf.ghost.hitCool = 0;
+    sHalf.playerTrail = [{ x: 505, y: 500, t: 20, wet: false }];
+    run(sHalf, uiC3, cC3, 1.5);
+    const halfOk = sHalf.candleFuel === 0 && sHalf.candleOn === false && sHalf.hp > 55 && sHalf.hp < 64;
+    return fullOk && halfOk;
+  })());
+  ok('蹲伏潜行(C)干鞋不留脚印，踩积水湿鞋(wetFeetT>0)即使蹲伏也留更持久的湿脚印', (() => {
+    const pCr = { x: 600, y: 600 }, cCr = makeCtx(pCr);
+    const { ui: uiCr } = makeUi();
+    const sCr = newStateRaw('chaidao', seedPlan, { daylight: false, domain: false }, 'B');
+    sCr.ghost.x = 1800; sCr.ghost.y = 1800; sCr.playerTrail = []; sCr.lastPlayerFp = { x: 600, y: 600 };
+    cCr.moving = true; cCr.crouching = true;
+    pCr.x = 660; E.tick(sCr, 0.05, cCr, uiCr);
+    const dryCrouchEmpty = sCr.playerTrail.length === 0;
+    // 踩水湿鞋后再蹲着走：会留下持续 >40s 的湿脚印
+    sCr.wetFeetT = 8.0; pCr.x = 720; E.tick(sCr, 0.05, cCr, uiCr);
+    const wetDropped = sCr.playerTrail.length === 1 && sCr.playerTrail[0].wet === true && sCr.playerTrail[0].t > 40;
+    return dryCrouchEmpty && wetDropped;
+  })());
+
+  // 2.43 节奏曲线（副本类型差异 + 初期克制/后期暴走）+ 环境落地镜交互 + 道具手感 itemUseFx
+  ok('副本差异化节奏：初期移速克制(0.86x)，勘查/救援节奏慢于关押，回收取物后恐怖度立刻飙升', (() => {
+    const tEarly = E.terrorInfo({ t: 10, ghostT0: 0, diff: 'B', mission: 'seal' });
+    const tSurv = E.terrorInfo({ t: 110, ghostT0: 0, diff: 'B', mission: 'survey' });
+    const tSeal = E.terrorInfo({ t: 110, ghostT0: 0, diff: 'B', mission: 'seal' });
+    const tRecPre = E.terrorInfo({ t: 60, ghostT0: 0, diff: 'B', mission: 'recover', flags: {} });
+    const tRecPost = E.terrorInfo({ t: 60, ghostT0: 0, diff: 'B', mission: 'recover', flags: { gotRecover: true } });
+    return tEarly.spdMul < 0.9 && tEarly.dmgMul === 1.0 &&
+      tSurv.stage <= tSeal.stage &&
+      tRecPost.stage > tRecPre.stage && tRecPost.dmgMul > tRecPre.dmgMul;
+  })());
+  ok('场景古旧落地镜(smash_mirror:)：砸碎打断镜鬼并送凭据，对其余厉鬼可声东击西吸引 4.5s', (() => {
+    const pM = { x: 800, y: 700 }, cM = makeCtx(pM); const { ui: uiM } = makeUi();
+    const sJing = newStateRaw('jing', seedPlan, { daylight: false, domain: false }, 'B');
+    const entM1 = { kind: 'mirror_prop', x: 820, y: 700, use: 'smash_mirror:0', taken: false };
+    E.interact(sJing, entM1, cM, uiM);
+    const jingOk = entM1.taken === true && sJing.ghost.staggerT >= 5.0 && sJing.insight >= 1;
+
+    const sQiao = newStateRaw('qiao', seedPlan, { daylight: false, domain: false }, 'B');
+    const entM2 = { kind: 'mirror_prop', x: 820, y: 700, use: 'smash_mirror:1', taken: false };
+    E.interact(sQiao, entM2, cM, uiM);
+    const lureOk = entM2.taken === true && sQiao.decoyT >= 4.0 && sQiao.decoyX === entM2.x;
+    return jingOk && lureOk;
+  })());
+  ok('第一人称道具手感状态(itemUseFx)：点燃/熄灭红鬼烛、掷铜钱、照鬼镜均触发 itemUseFx 并随 tick 自然归零', (() => {
+    const pFx = { x: 800, y: 700 }, cFx = makeCtx(pFx); const { ui: uiFx } = makeUi();
+    const sFx = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', { candle: 2, coin: 2, mirror: 1 });
+    sFx.ghost.x = 1800; sFx.ghost.y = 1800;
+    E.useItem(sFx, 1, cFx, uiFx);
+    const fxIgn = sFx.itemUseFx && sFx.itemUseFx.slot === 1 && sFx.itemUseFx.mode === 'ignite' && sFx.itemUseFx.t > 0;
+    E.useItem(sFx, 1, cFx, uiFx);
+    const fxOut = sFx.itemUseFx && sFx.itemUseFx.slot === 1 && sFx.itemUseFx.mode === 'out' && sFx.itemUseFx.t > 0;
+    E.useItem(sFx, 6, cFx, uiFx);
+    const fxCoin = sFx.itemUseFx && sFx.itemUseFx.slot === 6 && sFx.itemUseFx.t > 0;
+    run(sFx, uiFx, cFx, 0.8);
+    return fxIgn && fxOut && fxCoin && sFx.itemUseFx === null;
   })());
 }
 

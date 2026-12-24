@@ -1204,6 +1204,14 @@ MR.WORLD = (function () {
         add({ id: 'hide_' + hdi, kind: 'hideout', name: '躲藏柜', x: hsp.x, y: hsp.y, w: 26, h: 22, range: 52, use: 'hide:' + hdi });
         spots.push({ x: hsp.x, y: hsp.y, r: 24 });
       }
+      var mrN = Math.min(2, indoorRooms.length);
+      for (var mri = 0; mri < mrN; mri++) {
+        var mRoom = indoorRooms[(mri + 2) % indoorRooms.length];
+        var msp = freeSpot(mRoom, 14, 38, 28);
+        if (!msp) continue;
+        add({ id: 'mirror_prop_' + mri, kind: 'mirror_prop', name: '古旧落地镜', x: msp.x, y: msp.y, w: 22, h: 16, range: 50, use: 'smash_mirror:' + mri });
+        spots.push({ x: msp.x, y: msp.y, r: 20 });
+      }
     }
     var npcRooms = pickRooms(Math.max(1, planList.length));
     for (var pi2 = 0; pi2 < planList.length; pi2++) {

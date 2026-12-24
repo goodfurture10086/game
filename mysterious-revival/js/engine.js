@@ -69,7 +69,7 @@ MR.ENGINE = (function () {
   var HUNT_JING_T = 8.0, JING_HUNT_SPEED = 194, HUNT_JING_LOSE = 1.1;     // 镜鬼：移开视线 / 睁鬼眼甩掉它
 
   // ---------- 鬼域：有的鬼有，有的没有；有的大、有的小（半径 px；0 = 没有鬼域） ----------
-  var GHOST_DOMAINS = { ying: 150, ku: 235, sheng: 0, qiao: 280, jing: 190, guiying: 170, guicha: 0, jiaoming: 0, paijian: 0, kesou: 0, guihua: 200 };
+  var GHOST_DOMAINS = { ying: 150, ku: 235, sheng: 0, qiao: 280, jing: 190, guiying: 170, guicha: 0, jiaoming: 0, paijian: 0, kesou: 0, guihua: 200, chaidao: 0 };
 
   // ---------- 难度 / 事件等级：C（低危）→ B → A → S（重大）＝“鬼的强度” ----------
   // 鬼越强：蜡烛烧得越快（candle）；鬼眼要开到更深的档位才压得住它（suppressLv：二档压制 / 三档才行）；
@@ -142,21 +142,23 @@ MR.ENGINE = (function () {
     return out;
   }
 
-  // ---------- 随时间推进的恐怖递增曲线（越往后厉鬼越恐怖，规律更易触发、周期缩短、范围扩大；前期留足调查喘息时间） ----------
+  // ---------- 随时间推进的恐怖递增曲线（开局留足调查喘息期，越拖延完不成任务厉鬼越凶：伤害/速度/触发灵敏度/范围全线攀升） ----------
   var TERROR_TIERS = [
-    { stage: 0, at: 0,   name: '初期潜伏', triggerMul: 1.00, rangeMul: 1.00, cycleMul: 1.00 },
-    { stage: 1, at: 75,  name: '灵异复苏', triggerMul: 1.18, rangeMul: 1.12, cycleMul: 0.88 },
-    { stage: 2, at: 150, name: '鬼域压境', triggerMul: 1.42, rangeMul: 1.25, cycleMul: 0.76 },
-    { stage: 3, at: 230, name: '死寂失控', triggerMul: 1.72, rangeMul: 1.40, cycleMul: 0.62 },
-    { stage: 4, at: 320, name: '绝望深渊', triggerMul: 2.08, rangeMul: 1.56, cycleMul: 0.48 }
+    { stage: 0, at: 0,   name: '初期潜伏', triggerMul: 1.00, rangeMul: 1.00, cycleMul: 1.00, dmgMul: 1.00, spdMul: 0.86 },
+    { stage: 1, at: 75,  name: '灵异复苏', triggerMul: 1.18, rangeMul: 1.12, cycleMul: 0.88, dmgMul: 1.10, spdMul: 0.96 },
+    { stage: 2, at: 150, name: '鬼域压境', triggerMul: 1.42, rangeMul: 1.25, cycleMul: 0.76, dmgMul: 1.22, spdMul: 1.08 },
+    { stage: 3, at: 230, name: '死寂失控', triggerMul: 1.72, rangeMul: 1.40, cycleMul: 0.62, dmgMul: 1.36, spdMul: 1.20 },
+    { stage: 4, at: 320, name: '绝望深渊', triggerMul: 2.08, rangeMul: 1.56, cycleMul: 0.48, dmgMul: 1.52, spdMul: 1.32 }
   ];
   function terrorInfo(state) {
     if (!state) return TERROR_TIERS[0];
     var el = Math.max(0, (state.t || 0) - (state.ghostT0 || 0));
     var dk = state.diff === 'S' ? 0.72 : state.diff === 'A' ? 0.84 : state.diff === 'B' ? 1.0 : 1.18;
+    // 按副本类型微调节奏：勘察/搜救前期更从容；回收单拿到目标物后压迫骤增；守夜单稳定递增
+    var mk = state.mission === 'survey' ? 1.18 : (state.mission === 'rescue' ? 1.12 : (state.mission === 'recover' ? ((state.flags && state.flags.gotRecover) ? 0.68 : 1.15) : 1.0));
     var tier = TERROR_TIERS[0];
     for (var i = TERROR_TIERS.length - 1; i >= 0; i--) {
-      if (el >= TERROR_TIERS[i].at * dk) { tier = TERROR_TIERS[i]; break; }
+      if (el >= TERROR_TIERS[i].at * dk * mk) { tier = TERROR_TIERS[i]; break; }
     }
     return tier;
   }
@@ -270,7 +272,7 @@ MR.ENGINE = (function () {
   ];
 
   // ---------- 厉鬼档案（结算/图鉴可见） ----------
-  var GHOST_KINDS = ['ying', 'ku', 'sheng', 'qiao', 'jing', 'guiying', 'guicha', 'jiaoming', 'paijian', 'kesou', 'guihua'];
+  var GHOST_KINDS = ['ying', 'ku', 'sheng', 'qiao', 'jing', 'guiying', 'guicha', 'jiaoming', 'paijian', 'kesou', 'guihua', 'chaidao'];
   var GHOSTS = {
     ying: { name: '无头鬼影', tier: 1, hard: 1, power: 5.2, solid: false, bodiless: false, form: '没有头颅的高大黑影，像从地上站起来的影子，断颈处不断逸散黑气。常钻入无头人台，借其躯壳行动。', rule: '触发条件：背对。切忌将后背暴露给它。它会在人台之间转移，借人台的头移动位置。' },
     ku: { name: '哭坟鬼', tier: 1, hard: 1, power: 5.6, solid: false, bodiless: false, form: '身披麻衣白孝的枯瘦身影，高帽垂下遮脸布，布后是一片深不见底的漆黑。哭声随惨白雾气向四周扩散。', rule: '触发条件：滞留哭声范围。哭声形成周期性涨落的雾圈，久留必死；哭声持续期间棺材钉无法压制。' },
@@ -279,6 +281,7 @@ MR.ENGINE = (function () {
     jing: { name: '镜鬼', tier: 2, hard: 1, power: 6.0, solid: false, bodiless: false, form: '现实中并无实体，仅在镜面与黑水倒影里显现。影中人衣着动作与你完全一致，唯独双目空洞死寂。', rule: '触发条件：肉眼直视。盯视时间越长移动越快；移开视线或开启鬼眼可令其停滞。' },
     guiying: { name: '鬼婴', tier: 2, hard: 1, power: 5.4, solid: true, bodiless: false, form: '通体青黑的畸形婴孩，四肢细长反折，眼眶全黑无瞳孔，指甲尖利如针，贴着墙面与地面高速爬行。', rule: '触发条件：移开视线并背对。正面盯住或开鬼眼时它不会动弹，一旦转身即高速扑杀。' },
     paijian: { name: '拍肩鬼', tier: 2, hard: 1, power: 5.8, solid: false, bodiless: false, form: '没有完整身躯，仅有一截青灰枯瘦的小臂从背后黑暗中探出，掌心湿冷，指甲缝满是黑泥。', rule: '触发条件：被拍肩后回头。感到肩膀一沉时四秒内绝不可回头，背身拉开距离即可化解。' },
+    chaidao: { name: '柴刀鬼', tier: 2, hard: 1.15, power: 7.4, solid: true, bodiless: false, form: '身高近两米的腐烂肿胀男尸，身披沾满黑泥与尸水的破旧风衣，右手垂落拖着一把布满铁锈的沉重柴刀。', rule: '触发条件：踩中你的脚印媒介。它不会主动追人，但一旦踩中你留下的脚印就会勾勒你的虚影隔空挥刀，直接斩去九成生命；蹲伏潜行(C)可少留脚印，点燃红鬼烛可代扛刀伤。' },
     jiaoming: { name: '鬼叫名', tier: 3, hard: 1.1, power: 6.8, solid: false, bodiless: true, form: '没有固定形状，鬼眼视野中呈现不断变换男女老幼轮廓的模糊黑影，唯有一张开合的嘴和声波清晰可见。', rule: '触发条件：呼名时应声或操作。听见叫名期间禁止按 E、使用物品或点烛，保持静止沉默即可。' },
     kesou: { name: '咳嗽鬼', tier: 3, hard: 1.15, power: 6.4, solid: false, bodiless: true, form: '没有身体，是一团夹杂棉絮与死灰的浓重灰雾，咳嗽时雾中隐约浮出暗红肺影与枯瘦指节。', rule: '触发条件：咳嗽声中移动或操作。听见两声干咳须立刻停步静止，一旦出声便会循声扑杀。' },
     guihua: { name: '鬼画', tier: 3, hard: 1.2, power: 7.2, solid: false, bodiless: true, form: '不是人形，是一幅嵌在斑驳鎏金画框里的暗褐油画，画中荒野旧宅前立着一名模糊的红衣女子，久视之下画中会睁开双目。', rule: '触发条件：肉眼直视画作。直视会持续加深灵异侵蚀，移开视线则画作快速逼近；仅开鬼眼直视可免受诅咒。' },
@@ -526,7 +529,8 @@ MR.ENGINE = (function () {
     jiaoming: '半夜有人在你耳边叫名字，一声比一声近。',
     kesou: '空屋里有人咳嗽，咳两声，停一停。',
     guihua: '墙上多了一幅画，看久了画里的人会动。',
-    guicha: '门上贴着一张发黄的告示：单人不得入内。'
+    guicha: '门上贴着一张发黄的告示：单人不得入内。',
+    chaidao: '地板上有一道很深的铁器拖痕，湿脚印一路延伸进暗廊。'
   };
   var TASK_VERSION = 4;
   var TASK_GRADE_BAG = ['C', 'B', 'B', 'A', 'A', 'S'];
@@ -621,7 +625,8 @@ MR.ENGINE = (function () {
     jiaoming: { names: ['接通的商场广播', '摊开的值班点名册'], trigger: 'use', r: 56, lines: ['电流杂音里，有个声音清楚地叫出了你的名字。'], sfx: 'whisper' },
     paijian: { names: ['搭着旧制服的椅背', '挂在墙上的褪色外套'], trigger: 'touch', r: 32, lines: ['肩膀一沉，一只冰冷的手搭了上来。'], sfx: 'thud' },
     kesou: { names: ['积满灰尘的通风口', '停转的旧扶梯'], trigger: 'noise', r: 112, lines: ['咳、咳。灰雾深处传来两声压抑的干咳。'], sfx: 'thud' },
-    guihua: { names: ['蒙着白布的肖像', '被烟熏黑的油画'], trigger: 'gaze', r: 280, lines: ['画布里那双死灰的眼睛正对着你。'], sfx: 'whisper' }
+    guihua: { names: ['蒙着白布的肖像', '被烟熏黑的油画'], trigger: 'gaze', r: 280, lines: ['画布里那双死灰的眼睛正对着你。'], sfx: 'whisper' },
+    chaidao: { names: ['渗血的湿鞋印', '地上拖裂的锈刀痕'], trigger: 'touch', r: 34, lines: ['鞋底刚印上血水，远处走廊传出沉重的铁器拖地声。'], sfx: 'knife_draw' }
   };
 
   // ---------- 总部任务奖励：按难度 / 结局给功勋 + 灵异物品（红鬼烛 / 棺材钉 / 黄金盒 / 替死娃娃）----------
@@ -924,7 +929,7 @@ MR.ENGINE = (function () {
 
   // ---------- 结局 ----------
   var ENDING_ORDER = ['capture', 'settle', 'banish', 'escape', 'revive', 'devoured'];
-  var FRAG = { ying: '影', ku: '哭', sheng: '绳', qiao: '叩', jing: '镜', guiying: '婴', paijian: '肩', jiaoming: '名', kesou: '咳', guihua: '画', guicha: '差' };
+  var FRAG = { ying: '影', ku: '哭', sheng: '绳', qiao: '叩', jing: '镜', guiying: '婴', paijian: '肩', jiaoming: '名', kesou: '咳', guihua: '画', guicha: '差', chaidao: '刀' };
   var ENDINGS = {
     capture: {
       dead: false, kind: '关押成功', title: '黄金盒合死了',
@@ -1006,6 +1011,18 @@ MR.ENGINE = (function () {
     var dk = (state && state.diff) || 'B';
     var cause = info.cause || (info.curse ? 'music_curse' : (id === 'revive' ? ((state && state.lastErosionCause) || 'eye_drain') : 'ghost_strike'));
 
+    if (cause === 'chaidao_footprint') {
+      return {
+        kind: '死亡 · 媒介隔空斩杀',
+        title: '脚印媒介被柴刀鬼隔空斩杀',
+        lines: [
+          '高大腐烂的男尸在远处踩中了你走过留下的脚印，一具与你一模一样的血红虚影在脚印上方浮现。',
+          '生锈的柴刀对着虚影猛然劈下——无视距离与墙体，恐怖的规则斩击瞬间穿透你的身躯，带走九成生命。',
+          '没有点燃足够燃烧的红鬼烛抵挡，躯体当场斜裂倒地。下次面对柴刀鬼，切记蹲伏潜行(C)少留脚印、绕开积水，或点烛硬扛。'
+        ],
+        how: '「柴刀鬼」踩中玩家留下的脚印媒介并隔空劈斩虚影，触发九成生命必中斩击身亡'
+      };
+    }
     if (cause === 'knife') {
       return {
         kind: '死亡 · 灵异反噬',
@@ -1202,7 +1219,8 @@ MR.ENGINE = (function () {
       jiaoming: { title: '应声后遭鬼叫名扑杀', how: '听见「鬼叫名」唤名应声触发追杀，生命耗尽身亡', line: '回应那声呼喊后，扭曲无形的灵异死死咬住了你，在接连重创下彻底失去了意识。' },
       paijian:  { title: '回头后遭拍肩鬼袭杀', how: '被「拍肩鬼」拍肩回头引发追杀，失血过多身亡', line: '回头直面拍肩鬼招致死死追猎，青灰枯手再度拍落时，身体已再也撑不住了。' },
       kesou:    { title: '闻咳异动遭咳嗽鬼抹杀', how: '「咳嗽鬼」干咳期间移动或操作，遭循声追杀毙命', line: '两声干咳后你没能立刻定住身形，灰雾挟带刺骨死气循声扑来，呼吸在几秒内彻底断绝。' },
-      guihua:   { title: '直视鬼画遭画中鬼袭杀', how: '肉眼久视「鬼画」触发追杀，生命耗尽身亡', line: '肉眼久视那幅暗褐油画引动了画中厉鬼的追杀，斑驳画框里的红影贴近眼前，世界陷入漆黑。' }
+      guihua:   { title: '直视鬼画遭画中鬼袭杀', how: '肉眼久视「鬼画」触发追杀，生命耗尽身亡', line: '肉眼久视那幅暗褐油画引动了画中厉鬼的追杀，斑驳画框里的红影贴近眼前，世界陷入漆黑。' },
+      chaidao:  { title: '遭柴刀鬼斩裂身躯',     how: '脚印媒介被「柴刀鬼」触发隔空劈斩，失血身亡', line: '生锈的柴刀穿透空气落下，无形的裂痕贯穿了你的身躯。' }
     };
     var sm = STRIKE_MAP[killer];
     return {
@@ -1262,6 +1280,9 @@ MR.ENGINE = (function () {
       hist: [], histAcc: 0,
       cloakT: 0, decoyT: 0, decoyX: 0, decoyY: 0, revealT: 0, whiteFxT: 0,
       ghostTrail: [], mediumSlashFx: null,           // 厉鬼走过留下的灵异媒介（脚印/残影），供老旧柴刀隔空触发必中肢解
+      playerTrail: [], lastPlayerFp: null,           // 玩家走过留下的脚印媒介（供柴刀鬼踩中触发隔空虚影劈斩）
+      chaidaoSlash: null, chaidaoSlashFx: null,      // 柴刀鬼踩中脚印勾勒虚影举刀前摇 & 斩击特效
+      wetFeetT: 0, itemUseFx: null,                  // 踩水洼湿鞋计时 & 第一人称道具使用手感动画状态
       relics: [],                                    // 这一趟捡到的灵异残物
       diff: diff,                                // 事件等级：C / B / A / S
       escalate: dcfg.escalation.slice(),         // 鬼域收拢的三个时间点（按难度）
@@ -1419,7 +1440,8 @@ MR.ENGINE = (function () {
     jiaoming: '「要是黑暗里听见有人喊你名字，千万别搭腔也别伸手碰东西，假装没听见就能躲过去……」',
     paijian:  '「如果觉得背后肩膀猛地一沉，死也别回头！忍着往前走几步，那只手自己会松开……」',
     kesou:    '「听见屋里有咳嗽声就立刻停步屏气，谁在咳嗽那两秒动一下，它马上就会循声扑过来……」',
-    guihua:   '「墙边那幅泛黄的油画邪门得很，千万别拿肉眼直视画里的人，移开视线或者用灵异遮眼才没事……」'
+    guihua:   '「墙边那幅泛黄的油画邪门得很，千万别拿肉眼直视画里的人，移开视线或者用灵异遮眼才没事……」',
+    chaidao:  '「那个拎着生锈柴刀的高大男尸从来不直接追人……可刚才老王跑过的水渍脚印被它踩中了，那东西对着空地砍了一刀，百米外的老王当场裂开了……」'
   };
   // 完美规避破招奖赏：成功遵守并撑过厉鬼的一次主动规则触发 → 回落 4% 侵蚀 + 推进规律凭据
   function rewardRuleSurvive(state, ctx, ui, label) {
@@ -1891,8 +1913,8 @@ MR.ENGINE = (function () {
       else { g.mode = 'idle'; g.cryOn = false; g.cryR = 0; g.cryT = 0; g.knockOn = false; g.knockT = 0; g.watchT = 0; }
       return;
     }
-    // 掉血（HP）：适当降低单次拍击伤害（B级约 30.1），受击后留足喘息窗口避免连续秒杀
-    var dmg = (26 * (diffOf(state).hunt || 1) * 0.85 + 8) * Math.max(0.55, 1 - 0.15 * ((g && g.severed) || 0));
+    // 掉血（HP）：随时间恐怖度递增（开局稳定 30.1，拖延越久越致命）
+    var dmg = (26 * (diffOf(state).hunt || 1) * 0.85 + 8) * Math.max(0.55, 1 - 0.15 * ((g && g.severed) || 0)) * (terrorInfo(state).dmgMul || 1);
     if (state.items && state.items.porcelain > 0) {
       state.items.porcelain--;
       dmg *= 0.35;
@@ -2031,7 +2053,7 @@ MR.ENGINE = (function () {
     g.huntT -= gdt;
     if (g.huntT <= 0) { endHunt(state, ctx, ui); return; }
 
-    var dspd = diffOf(state).speed * rageMul(state);
+    var dspd = diffOf(state).speed * rageMul(state) * (terrorInfo(state).spdMul || 1);
     var speed = HUNT_SPEED * dspd;
     if (kind === 'qiao') {
       speed = QIAO_HUNT_SPEED * dspd;
@@ -2100,6 +2122,7 @@ MR.ENGINE = (function () {
     if (state.ghostKind === 'paijian') return ghostPaijian(state, dt, ctx, ui);
     if (state.ghostKind === 'kesou') return ghostKesou(state, dt, ctx, ui);
     if (state.ghostKind === 'guihua') return ghostGuihua(state, dt, ctx, ui);
+    if (state.ghostKind === 'chaidao') return ghostChaidao(state, dt, ctx, ui);
     return ghostYing(state, dt, ctx, ui);
   }
 
@@ -2115,7 +2138,8 @@ MR.ENGINE = (function () {
     jiaoming: ['嘴张着，像刚答应过谁一声。', '耳朵里塞着棉花，还是没听见有谁走近。'],
     paijian: ['肩头一个发黑的手印，指印陷进肉里。', '人是往前扑倒的——像是被谁在背后拍了一下、回了头。'],
     kesou: ['死时手还压在胸口，像想忍住咳。', '鞋底在灰里蹭出一道痕——死之前动过。'],
-    guihua: ['眼睛瞪得极大，瞳孔缩成一点，像看见了什么不该看的。', '脸朝着墙那一侧，表情定在惊骇上。']
+    guihua: ['眼睛瞪得极大，瞳孔缩成一点，像看见了什么不该看的。', '脸朝着墙那一侧，表情定在惊骇上。'],
+    chaidao: ['躯干斜斜裂开一道齐整的恐怖刀口，可周围墙上却连半滴飞溅血迹都没有——像是隔空被劈中的。', '尸体身旁延伸出一串潮湿脚印，最远处那个脚印被人重重踩碎过。']
   };
   // ---------- 里面的人被它带走了（只留一声闷响 + 地上多一具；尸体会留下痕迹） ----------
   function killNpc(state, ctx, ui, npc, clue) {
@@ -2162,6 +2186,7 @@ MR.ENGINE = (function () {
         else if (kind === 'paijian' && g.patOn) warnLine = '别转头，闷头往前走！';
         else if (kind === 'jiaoming' && g.callOn) warnLine = '别搭腔！装没听见！';
         else if (kind === 'guicha' && d < 260) warnLine = '靠紧点！咱俩绝不能分开！';
+        else if (kind === 'chaidao' && d < 260) warnLine = '别踩水留脚印！快蹲下慢走！';
         else if ((kind === 'jing' || kind === 'guihua') && d < 260 && state.eyeLevel === 0) warnLine = '快移开眼睛，别直盯着它！';
         else if ((kind === 'ying' || kind === 'guiying') && d < 220) warnLine = '盯着它！别把后背亮过去！';
         if (warnLine) { n.bark = warnLine; n.barkA = 0; n.warnCd = 5.5; }
@@ -2298,6 +2323,9 @@ MR.ENGINE = (function () {
       } else if (kind === 'guihua') {
         if (!calm && d < 180) npc._t += dt; else decayNpcT(npc, dt);
         if (npc._t > 1.4) { killNpc(state, ctx, ui, npc); return; }
+      } else if (kind === 'chaidao') {
+        if (!calm && d < 150 && npc.moving) npc._t += dt; else decayNpcT(npc, dt);
+        if (npc._t > 1.1) { killNpc(state, ctx, ui, npc); return; }
       }
       // qiao：在 ghostQiao 敲完的那一刻结算（应声的人）
     }
@@ -3035,6 +3063,118 @@ MR.ENGINE = (function () {
     }
   }
 
+  // ============================================================
+  // 柴刀鬼（高大男尸）：不主动追人，只漫步游荡；一旦踩中玩家留下的脚印媒介，
+  // 立刻在脚印处勾勒出玩家血红虚影，1.15 秒后举柴刀隔空劈下——无视距离直接削去 90% 生命！
+  // 点燃红鬼烛可与自挥柴刀完全对称地瞬烧 90% 烛身代扛（不足则溢出扣血）；蹲伏(C)少留脚印可从根源规避。
+  // ============================================================
+  function ghostChaidao(state, dt, ctx, ui) {
+    var g = state.ghost, p = ctx.player;
+    var ts = ghostTimeScale(state);
+    var gdt = dt * ts;
+    var dom = domain(state, ctx);
+    var held = pinHold(state, dt, ctx, ui, g, dom, 'chaidao');
+    if (held) { state.chaidaoSlash = null; return; }
+    if (g.staggerT > 0) {
+      g.staggerT -= dt; g.mode = 'idle'; state.chaidaoSlash = null;
+      staggerRetreat(g, p, 120, gdt, ctx, candleActive(state) ? CANDLE_R + 14 : 110);
+      return;
+    }
+    if (g.hitCool > 0) g.hitCool -= dt;
+    if (g.calmT > 0) g.calmT -= dt;
+    var suppressed = suppressedBy(state, dom);
+    var tf = terrorInfo(state);
+
+    // 正在脚印处勾勒玩家虚影举刀劈斩（1.15 秒前摇窗口：给玩家开红鬼烛/鬼域压制的反应机会）
+    if (state.chaidaoSlash) {
+      if (suppressed || primaryRuleOff(state)) { state.chaidaoSlash = null; g.mode = 'idle'; return; }
+      g.mode = 'attack';
+      state.chaidaoSlash.t -= dt;
+      if (state.chaidaoSlash.t <= 0) {
+        var sl = state.chaidaoSlash;
+        state.chaidaoSlash = null;
+        g.mode = 'idle';
+        g.hitCool = 4.2;
+        g.calmT = 4.0;
+        // 结算柴刀隔空必中劈斩：默认扣 90% 最大生命；左手红鬼烛点燃可瞬烧 90% 烛身代扛，不足则溢出扣血
+        var needFrac = 0.90, candleAbsorbed = 0;
+        if (candleActive(state)) {
+          var curFuel = Math.max(0, state.candleFuel || 0);
+          candleAbsorbed = Math.min(needFrac, curFuel);
+          state.candleFuel = Math.max(0, curFuel - needFrac);
+          if (state.candleFuel <= 0.0001) { state.candleFuel = 0; state.candleOn = false; }
+          state.candleWardT = 0.95;
+        }
+        var remFrac = Math.max(0, needFrac - candleAbsorbed);
+        var dmg = (state.maxHp || 100) * remFrac * Math.max(0.55, 1 - 0.15 * (g.severed || 0));
+        var porcelainHit = false;
+        if (dmg > 0.001 && state.items && state.items.porcelain > 0) {
+          state.items.porcelain--; dmg *= 0.35; porcelainHit = true;
+        }
+        state.hp = (state.hp === undefined ? 100 : state.hp) - dmg;
+        if (dmg > 0.001 && state.musicT > 0) state.hp = Math.max(1, state.hp);
+        state.chaidaoSlashFx = { x: sl.x, y: sl.y, gx: g.x, gy: g.y, t: 0.95, maxT: 0.95, blocked: candleAbsorbed >= needFrac - 1e-6 };
+        noteAttack(state, 'chaidao', g, p);
+        if (ui) {
+          if (ui.sfx) {
+            ui.sfx('strike_chaidao', sl.x, sl.y);
+            if (candleAbsorbed > 0) ui.sfx('ward');
+            if (porcelainHit) ui.sfx('item_porcelain');
+          }
+          ui.shake(dmg > 0.001 ? 9 : 4.5, dmg > 0.001 ? 0.58 : 0.32);
+          ui.flash(dmg > 0.001 ? 'blood' : 'gold');
+        }
+        if (state.hp <= 0) {
+          state.hp = 0;
+          end(state, 'devoured', ui, { cause: 'chaidao_footprint', killer: 'chaidao' });
+          return;
+        }
+        if (!state.understood) gainInsight(state, ctx, ui, 1, '脚印媒介被柴刀隔空劈中');
+        if (ui && ui.toast) {
+          if (candleAbsorbed >= needFrac - 1e-6) ui.toast('柴刀鬼劈中了你的脚印虚影！左手红鬼烛幽火暴涨，瞬烧九成烛身替你硬扛下了必死一刀！');
+          else if (candleAbsorbed > 0) ui.toast('柴刀鬼劈中你的脚印虚影！红鬼烛燃尽残余 ' + Math.round(candleAbsorbed * 100) + '% 烛身抵消部分刀伤，溢出余波削去 ' + Math.round(dmg) + ' 点生命！');
+          else ui.toast('柴刀鬼对着你的脚印虚影劈下——恐怖灵异隔空传导，削去了你 ' + Math.round(dmg) + ' 点生命！');
+        }
+      }
+      return;
+    }
+
+    // 平时绝不主动贴脸追人：只在房间之间缓缓拖刀漫步（高恐怖阶段才会略微嗅向旧脚印区）
+    g.mode = 'idle';
+    if (!suppressed && !primaryRuleOff(state) && g.hitCool <= 0 && state.playerTrail && state.playerTrail.length) {
+      var stepR = 42 * Math.min(1.4, tf.rangeMul);
+      for (var fi = state.playerTrail.length - 1; fi >= 0; fi--) {
+        var fp = state.playerTrail[fi];
+        if (!fp) continue;
+        if (dist(g.x, g.y, fp.x, fp.y) <= stepR) {
+          state.playerTrail.splice(fi, 1);
+          state.chaidaoSlash = { x: fp.x, y: fp.y, t: Math.max(0.75, 1.15 / Math.sqrt(tf.triggerMul)), maxT: Math.max(0.75, 1.15 / Math.sqrt(tf.triggerMul)) };
+          g.mode = 'attack';
+          if (ui && ui.sfx) ui.sfx('pre_chaidao', fp.x, fp.y);
+          if (ui && ui.toast) ui.toast('柴刀鬼踩中了你留下的脚印！远处血红虚影浮现，高大男尸举起了柴刀——速点红鬼烛抵挡！');
+          return;
+        }
+      }
+    }
+    var cs = ctx.mannequins || [];
+    if (!g.tx && !g.ty) { g.tx = g.x; g.ty = g.y; }
+    g.wanderT = (g.wanderT || 0) + gdt;
+    if (dist(g.x, g.y, g.tx, g.ty) < 24 || g.wanderT > 7.5) {
+      // 高恐怖阶段（Lv.2+）有概率往你较早留下的脚印方向徘徊，但仍绝不直接追身贴脸
+      if (tf.stage >= 2 && state.playerTrail && state.playerTrail.length && Math.random() < 0.45) {
+        var oldFp = state.playerTrail[0];
+        g.tx = oldFp.x; g.ty = oldFp.y;
+      } else if (cs.length) {
+        var pk = cs[Math.floor(Math.random() * cs.length)];
+        g.tx = pk.x; g.ty = pk.y;
+      }
+      g.wanderT = 0;
+    }
+    var ax = g.tx - g.x, ay = g.ty - g.y, al = Math.sqrt(ax * ax + ay * ay) || 1;
+    var sp = 42 * diffOf(state).speed * (tf.spdMul || 1) * (suppressed ? 0.45 : 1);
+    moveGhost(g, (ax / al) * sp * gdt, (ay / al) * sp * gdt, ctx);
+  }
+
   // 钉住 / 定身 的通用前置（哭坟鬼、鬼绳、敲门鬼、镜鬼 + 新鬼共用）：返回 true 表示这一帧已被占用
   // 被鬼域定住的时候：定满 trapHold 秒它会挣开（A 3.2s / S 2.2s / B 5s / C 9s），然后 1.8 秒内定不住
   function trapHoldTick(state, dt, ctx, ui, g) {
@@ -3145,6 +3285,11 @@ MR.ENGINE = (function () {
       g.coughOn = true; g.coughT = 2.4;
     } else if (kind === 'guihua') {
       placeGhostAt(ctx, g, o.x, o.y); g.watchT = 6.5 * diffOf(state).watch;
+    } else if (kind === 'chaidao') {
+      state.wetFeetT = Math.max(state.wetFeetT || 0, 12);
+      state.playerTrail = state.playerTrail || [];
+      state.playerTrail.push({ x: p.x, y: p.y, t: 38, maxT: 38, wet: true });
+      g.tx = p.x; g.ty = p.y; g.wanderT = 0;
     }
     return true;
   }
@@ -3267,7 +3412,35 @@ MR.ENGINE = (function () {
     if (state.subGhostCd > 0) state.subGhostCd = Math.max(0, state.subGhostCd - dt);
     if (state.powerBoostT > 0) state.powerBoostT = Math.max(0, state.powerBoostT - dt);
     if (state.darkCoverT > 0) state.darkCoverT = Math.max(0, state.darkCoverT - dt);
+    if (state.wetFeetT > 0) state.wetFeetT = Math.max(0, state.wetFeetT - dt);
     if (state.primaryRuleDisabledT > 0) state.primaryRuleDisabledT = Math.max(0, state.primaryRuleDisabledT - dt);
+    if (state.itemUseFx) {
+      state.itemUseFx.t -= dt;
+      if (state.itemUseFx.t <= 0) state.itemUseFx = null;
+    }
+    if (state.chaidaoSlashFx) {
+      state.chaidaoSlashFx.t -= dt;
+      if (state.chaidaoSlashFx.t <= 0) state.chaidaoSlashFx = null;
+    }
+    // 玩家走过留下的脚印媒介（供柴刀鬼踩中生成虚影劈斩；按 C 蹲伏潜行可避免留下干燥脚印；踩水洼湿鞋会留下持续更久的湿脚印）
+    if (ctx && ctx.player) {
+      var pt = state.playerTrail || (state.playerTrail = []);
+      for (var pti = pt.length - 1; pti >= 0; pti--) {
+        pt[pti].t -= dt;
+        if (pt[pti].t <= 0) pt.splice(pti, 1);
+      }
+      if (ctx.moving && !state.hiding && (!ctx.crouching || state.wetFeetT > 0)) {
+        var plNow = ctx.player;
+        var lastFp = state.lastPlayerFp;
+        var gapFp = state.wetFeetT > 0 ? 36 : 48;
+        if (!lastFp || dist(plNow.x, plNow.y, lastFp.x, lastFp.y) >= gapFp) {
+          var lifeFp = state.wetFeetT > 0 ? 44 : 26;
+          pt.push({ x: plNow.x, y: plNow.y, t: lifeFp, maxT: lifeFp, wet: state.wetFeetT > 0 });
+          if (pt.length > 18) pt.shift();
+          state.lastPlayerFp = { x: plNow.x, y: plNow.y };
+        }
+      }
+    }
     if (state.hiding) {
       state.hideBreath = Math.max(0, (state.hideBreath == null ? 100 : state.hideBreath) - 13 * dt);
       if (state.hideBreath <= 0) {
@@ -3923,6 +4096,7 @@ MR.ENGINE = (function () {
     if (slot === 1) { // 红鬼烛：点着 / 按一下吹灭（没烧完还能再点） / 烧完了自动换下一根
       if (state.candleOn) {          // 熄灭：把火吹灭，剩下的烛身留着
         state.candleOn = false;
+        state.itemUseFx = { slot: 1, mode: 'out', t: 0.36, maxT: 0.36 };
         ui.sfx('candle_out');
         return;
       }
@@ -3933,6 +4107,7 @@ MR.ENGINE = (function () {
       }
       state.candleOn = true;
       state.flags.candleBlock = false;
+      state.itemUseFx = { slot: 1, mode: 'ignite', t: 0.55, maxT: 0.55 };
       ui.sfx('ignite'); ui.flash('gold'); ui.shake(2, 0.2);
       if (g.mode === 'attack') {
         g.staggerT = 1.1;
@@ -3973,6 +4148,7 @@ MR.ENGINE = (function () {
       g.knockOn = false; g.knockT = 0; g.watchT = 0;
       state.nailFxT = 0.55;
       state.nailFx = { x: g.x, y: g.y, ang: Math.atan2(g.y - p.y, g.x - p.x) };
+      state.itemUseFx = { slot: 2, t: 0.55, maxT: 0.55 };
       ui.sfx('stab'); ui.shake(5, 0.35); ui.flash('white');
       return;
     }
@@ -3981,6 +4157,7 @@ MR.ENGINE = (function () {
       if (state.items.mirror <= 0) return;
       state.items.mirror--;
       state.revealT = 8;
+      state.itemUseFx = { slot: 4, t: 0.72, maxT: 0.72 };
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       g.staggerT = Math.max(g.staggerT || 0, 1.5);
       learnGhost(state, ctx, ui);
@@ -3991,6 +4168,7 @@ MR.ENGINE = (function () {
       if (state.items.cloak <= 0) return;
       state.items.cloak--;
       state.cloakT = 9;
+      state.itemUseFx = { slot: 5, t: 0.75, maxT: 0.75 };
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       g.calmT = 2;
       ui.sfx('item_cloak'); ui.flash('gold');
@@ -4001,6 +4179,7 @@ MR.ENGINE = (function () {
       if (state.items.coin <= 0) return;
       state.items.coin--;
       state.decoyT = 6;
+      state.itemUseFx = { slot: 6, t: 0.52, maxT: 0.52 };
       state.decoyX = p.x + Math.cos(state.aim) * 150;
       state.decoyY = p.y + Math.sin(state.aim) * 150;
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
@@ -4011,6 +4190,7 @@ MR.ENGINE = (function () {
     if (slot === 7) { // 人皮纸：读一行字——直接看懂它的规矩（它愣 2 秒、侵蚀退一点）
       if (state.items.skin <= 0) return;
       state.items.skin--;
+      state.itemUseFx = { slot: 7, t: 0.78, maxT: 0.78 };
       var hadKnown = state.understood;
       learnGhost(state, ctx, ui);
       state.domainOpen = false;
@@ -4022,7 +4202,7 @@ MR.ENGINE = (function () {
       if (ui.toast) ui.toast(hadKnown ? '人皮纸上的墨迹淡去了。' : '人皮纸渗出一行歪斜字迹，你摸清了它的杀人规律。');
       return;
     }
-    if (slot === 8) { // 镇魂符：睁着鬼眼、贴近 70px 贴在它身上 → 定住 4.5 秒（能上去钉 / 扣盒）
+    if (slot === 8) { // 镇魂符：睁着鬼眼、贴近 70px 贴在它身上 → 定住 10 秒（能上去钉 / 扣盒）
       if (state.items.charm <= 0) return;
       if (state.eyeLevel < 1) { ui.toast('未开鬼眼，符纸贴了个空。'); return; }
       if (f.d > 70) { ui.toast('距离太远，贴不上。'); return; }
@@ -4032,6 +4212,7 @@ MR.ENGINE = (function () {
       g.charmedT = Math.max(g.charmedT || 0, 10.0);
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       state.charmFxT = 0.7; state.charmFx = { x: g.x, y: g.y };
+      state.itemUseFx = { slot: 8, t: 0.62, maxT: 0.62 };
       ui.sfx('item_charm'); ui.flash('gold'); ui.shake(3, 0.3);
       if (ui.toast) ui.toast('镇魂符贴实，厉鬼行动停滞 10 秒。');
       return;
@@ -4040,6 +4221,7 @@ MR.ENGINE = (function () {
       if (state.items.incense <= 0) return;
       state.items.incense--;
       state.decoyT = 14;
+      state.itemUseFx = { slot: 9, t: 0.65, maxT: 0.65 };
       state.decoyX = Math.max(40, Math.min(worldMaxX(), p.x + Math.cos(state.aim) * 110));
       state.decoyY = Math.max(40, Math.min(worldMaxY(), p.y + Math.sin(state.aim) * 110));
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
@@ -4051,6 +4233,7 @@ MR.ENGINE = (function () {
       if (state.items.music <= 0) return;
       state.items.music--;
       state.musicT = 35;
+      state.itemUseFx = { slot: 12, t: 0.85, maxT: 0.85 };
       state.flags.rewound = false;              // 每次开曲独立计算；上一次回溯化解不了这一次
       if (ui.toast) ui.toast('八音盒打开了，诡异的旋律替你吊住了性命（35 秒，曲终索命）。');
       ui.sfx('item_musicbox'); ui.flash('gold');
@@ -4065,6 +4248,7 @@ MR.ENGINE = (function () {
       state.items.white--;
       state.revealT = Math.max(state.revealT || 0, 12);
       state.whiteFxT = 12;
+      state.itemUseFx = { slot: 10, t: 0.62, maxT: 0.62 };
       state.decoyT = 6; state.decoyX = p.x; state.decoyY = p.y;
       if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
       ui.sfx('item_white_candle'); ui.flash('gold'); if (ui.toast) ui.toast('白鬼烛点燃，漆黑火苗正在吸引周围所有厉鬼现形（12 秒）。');
@@ -4150,6 +4334,29 @@ MR.ENGINE = (function () {
     }
     if (u.indexOf('hide:') === 0) {
       toggleHide(state, ent, ctx, ui);
+      return;
+    }
+    if (u.indexOf('smash_mirror:') === 0) {
+      if (ent.taken) return;
+      ent.taken = true;
+      if (ui && ui.sfx) ui.sfx('mirror', ent.x, ent.y);
+      if (ui && ui.shake) ui.shake(3.2, 0.25);
+      var mg = state.ghost;
+      if (state.ghostKind === 'jing' || state.ghostKind === 'guihua') {
+        if (mg && mg.mode !== 'pinned' && mg.mode !== 'vanish') {
+          mg.staggerT = Math.max(mg.staggerT || 0, 5.5);
+          mg.watchT = 0;
+          if (mg.mode === 'hunt' || mg.mode === 'attack') { mg.mode = 'idle'; mg.huntT = 0; mg.huntLoseT = 0; }
+        }
+        if (!state.understood) gainInsight(state, ctx, ui, 1, '砸碎落地镜切断了视觉厉鬼媒介');
+        if (ui && ui.toast) ui.toast('哗啦一声砸碎落地镜！镜面媒介破碎，视觉系厉鬼陷入 5.5 秒停滞！');
+      } else {
+        // 脆响吸引附近厉鬼去查看碎玻璃点（但别在敲门/咳嗽时砸！）
+        if (mg && mg.mode !== 'pinned' && mg.mode !== 'trapped' && mg.mode !== 'vanish') {
+          state.decoyX = ent.x; state.decoyY = ent.y; state.decoyT = Math.max(state.decoyT || 0, 4.5);
+        }
+        if (ui && ui.toast) ui.toast('砸碎落地镜！碎裂脆响暂时将厉鬼引向了碎镜处（4.5 秒）。');
+      }
       return;
     }
     if (u.indexOf('elev:') === 0) {
@@ -4352,7 +4559,8 @@ MR.ENGINE = (function () {
     jiaoming: '听见唤名切勿按 E 或使用道具应声',
     paijian: '肩膀一沉切勿回头 · 径直向前走开',
     kesou: '听见咳嗽声立刻停步 · 切勿移动或操作',
-    guihua: '绝不肉眼直视画作 · 移开视线或开鬼眼即安全'
+    guihua: '绝不肉眼直视画作 · 移开视线或开鬼眼即安全',
+    chaidao: '绝不让它踩中你的脚印 · 按 C 蹲伏少留脚印 / 红鬼烛可代扛刀伤'
   };
   function ruleStatus(state, ctx) {
     if (!state || !state.ghost) return null;
@@ -4427,6 +4635,10 @@ MR.ENGINE = (function () {
     } else if (kind === 'kesou') {
       if (g.coughOn) { out.safe = false; out.warn = true; out.reason = '咳嗽声响！立刻静止勿动'; }
       else out.reason = '未咳嗽 · 可安全行动';
+    } else if (kind === 'chaidao') {
+      if (state.chaidaoSlash) { out.safe = false; out.warn = true; out.reason = '脚印被踩中！柴刀举起——速点红鬼烛！'; }
+      else if (state.wetFeetT > 0) { out.reason = '鞋底沾水易留湿脚印 · 谨慎绕行'; }
+      else out.reason = (ctx && ctx.crouching) ? '蹲伏潜行不留脚印 · 安全' : '不主动追人 · 谨防脚印被踩';
     }
     return out;
   }

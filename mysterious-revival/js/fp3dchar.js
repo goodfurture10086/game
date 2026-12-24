@@ -331,6 +331,10 @@ MR.FP3DCHAR = (function () {
       // 鬼差：双腕缠暗红锈链印
       part(r.elbowL, 'torus', '#4a221c', 0, -0.22, 0, 0.095, 0.095, 0.095, 0.7, 0.6).rotation.x = Math.PI / 2;
       part(r.elbowR, 'torus', '#4a221c', 0, -0.22, 0, 0.095, 0.095, 0.095, 0.7, 0.6).rotation.x = Math.PI / 2;
+    } else if (kk === 'chaidao') {
+      // 柴刀鬼：胸腹一道贯穿斜斩血口，死前仿佛被隔空劈成两截
+      var gash = part(r.torso, 'box', '#5c080a', 0, 0.24, 0.11, 0.34, 0.036, 0.04, 0.3, 0.05, '#7c0c10');
+      gash.rotation.z = 0.62;
     }
     wrap.add(r.grp);
     // 贴地暗红血泊 + 散落随身物（掉落手机 / 钥匙），增强现场查验代入感
@@ -356,7 +360,8 @@ MR.FP3DCHAR = (function () {
     jiaoming: { h: 1.26, w: 0.31, hunch: 0.26, arm: 'mouth' },
     paijian:  { h: 1.08, w: 0.0,  hunch: 0,    arm: 'hand' },
     kesou:    { h: 1.14, w: 0.0,  hunch: 0,    arm: 'mist' },
-    guihua:   { h: 1.24, w: 0.0,  hunch: 0,    arm: 'frame' }
+    guihua:   { h: 1.24, w: 0.0,  hunch: 0,    arm: 'frame' },
+    chaidao:  { h: 1.72, w: 0.44, hunch: 0.14, arm: 'cleaver' }
   };
 
   function makeGhostMat(hex, red, op, emisHex, rough, metal) {
@@ -577,6 +582,7 @@ MR.FP3DCHAR = (function () {
     else if (kind === 'qiao') bodyMat = makeGhostMat(red ? '#2b0b0a' : '#141518', red, 0.94, red ? '#3e0c0a' : '#060708', 0.94);
     else if (kind === 'guicha') bodyMat = makeGhostMat(red ? '#220606' : '#0b0d10', red, 0.96, red ? '#440808' : '#050608', 0.88, 0.12);
     else if (kind === 'jiaoming') bodyMat = makeGhostMat(red ? '#2b090a' : '#0e1014', red, 0.68, red ? '#4e0d0c' : '#090b10', 1);
+    else if (kind === 'chaidao') bodyMat = makeGhostMat(red ? '#2c0a08' : '#181c18', red, 0.97, red ? '#4c0e0a' : '#080b08', 0.95, 0.04);
 
     var body2 = grp(root, 0, 0, 0); o.body = body2;
     gm(body2, 'cylL', 0, 0.32, 0, w * 1.06, 0.66, w * 0.82, bodyMat);
@@ -604,6 +610,7 @@ MR.FP3DCHAR = (function () {
       var headMat = bodyMat;
       if (kind === 'qiao') headMat = makeGhostMat(red ? '#5c2824' : '#7a7266', red, 0.95, red ? '#320d0a' : '#141210', 0.88);
       else if (kind === 'guicha') headMat = makeGhostMat(red ? '#4d2220' : '#686b6e', red, 0.95, red ? '#2e0a0a' : '#101214', 0.9);
+      else if (kind === 'chaidao') headMat = makeGhostMat(red ? '#5c2620' : '#6a7464', red, 0.96, red ? '#380c0a' : '#121810', 0.92);
       gm(hd, 'cyl', 0, 0.02, 0, 0.075, 0.09, 0.075, headMat);
       gm(hd, 'sph', 0, h * 0.10, 0.01, w * 0.62, h * 0.17, w * 0.64, headMat);
 
@@ -668,6 +675,15 @@ MR.FP3DCHAR = (function () {
           var wr = gm(hd, 'torusThin', 0, h * 0.07, w * 0.38 + wi * 0.18, 0.32 + wi * 0.24, 0.32 + wi * 0.24, 0.4, wavM);
           o.rings.push(wr);
         }
+      } else if (kind === 'chaidao') {
+        // 柴刀鬼：翻起破旧风衣领口 + 腐败尸斑 + 死寂空洞眼眶
+        var rotSpotM = makeGhostMat('#36221c', red, 0.96, '#140806', 0.95);
+        var cdEyeM = makeGhostMat('#08080a', red, 1, '#000000', 0.8);
+        gm(tor, 'box', -w * 0.34, h * 0.46, w * 0.26, 0.12, 0.18, 0.06, bodyMat).rotation.z = 0.22;
+        gm(tor, 'box', w * 0.34, h * 0.46, w * 0.26, 0.12, 0.18, 0.06, bodyMat).rotation.z = -0.22;
+        gm(hd, 'sph', -0.055, h * 0.105, w * 0.28, 0.042, 0.036, 0.025, cdEyeM);
+        gm(hd, 'sph', 0.055, h * 0.105, w * 0.28, 0.042, 0.036, 0.025, cdEyeM);
+        gm(hd, 'sph', 0.06, h * 0.065, w * 0.26, 0.048, 0.034, 0.024, rotSpotM);
       }
     }
 
@@ -692,6 +708,17 @@ MR.FP3DCHAR = (function () {
       o.armL.rotation.x = -0.78; o.elbowL.rotation.x = -0.52; o.armR.rotation.z = -0.10;
       // 鬼差左手发黄名册
       gm(o.elbowL, 'box', 0, -h * 0.30 - 0.04, 0.07, 0.16, 0.22, 0.032, makeGhostMat('#9e8c5c', red, 0.94, '#2c2210', 0.85));
+    } else if (kind === 'chaidao') {
+      // 柴刀鬼右手垂拖一把布满铁锈与干血的巨型柴刀
+      o.armL.rotation.z = 0.12; o.armR.rotation.z = -0.10; o.elbowR.rotation.x = -0.14;
+      var clGrp = grp(o.elbowR, 0, -h * 0.30 - 0.03, 0.04); o.cleaver = clGrp;
+      var clWood = makeGhostMat('#4c3020', red, 0.96, '#180c06', 0.9);
+      var clRust = makeGhostMat(red ? '#6e2218' : '#5e3222', red, 0.96, red ? '#420c08' : '#1c0c06', 0.72, 0.55);
+      var clEdge = makeGhostMat('#b4bab8', red, 0.96, red ? '#7a2018' : '#343838', 0.28, 0.85);
+      gm(clGrp, 'cyl', 0, -0.06, 0.02, 0.034, 0.22, 0.034, clWood);
+      gm(clGrp, 'box', 0, -0.44, 0.05, 0.024, 0.62, 0.16, clRust);
+      gm(clGrp, 'box', 0, -0.44, 0.135, 0.012, 0.60, 0.032, clEdge);
+      gm(clGrp, 'box', 0, -0.72, 0.07, 0.026, 0.10, 0.19, clRust);
     } else {
       o.armL.rotation.z = 0.14; o.armR.rotation.z = -0.14;
     }
@@ -747,6 +774,11 @@ MR.FP3DCHAR = (function () {
       } else {
         if (o.torso) o.torso.rotation.x = cfg.hunch * 0.55 + Math.sin(animT * 1.7 + ph) * 0.03;
         if (o.armR && gk === 'qiao') o.armR.rotation.x = -1.52 + Math.sin(animT * (hunt ? 12 : 6.2)) * (hunt ? 0.34 : 0.20);
+        if (o.armR && gk === 'chaidao') {
+          var tgtRaise = hunt ? -2.35 : -0.12;
+          o.armR.rotation.x += (tgtRaise - o.armR.rotation.x) * 0.18;
+          if (o.elbowR) o.elbowR.rotation.x = hunt ? -0.45 : -0.14;
+        }
         if (o.head) o.head.rotation.z = Math.sin(animT * 1.1 + ph) * 0.06;
         if (o.chain) o.chain.rotation.z = Math.sin(animT * 2.1 + ph) * 0.12;
       }

@@ -60,7 +60,8 @@ MR.GHOSTART = (function () {
     jiaoming: { ink: '#07090c', mid: '#171d23', light: '#2d3740', pale: '#77858e', accent: '#a6b5bd', eye: '#a9bfc9', paper: '#64747e' },
     kesou: { ink: '#1b2020', mid: '#3b423f', light: '#6e746b', pale: '#a0a497', accent: '#7f3f32', eye: '#0c0e0d', paper: '#555d55' },
     guihua: { ink: '#21170f', mid: '#3e2a1c', light: '#8c6b3d', pale: '#c6b389', accent: '#9d372c', eye: '#f1dfb4', paper: '#a4834b' },
-    guicha: { ink: '#090c0f', mid: '#15191e', light: '#2c3239', pale: '#979d97', accent: '#a58950', eye: '#050809', paper: '#c6b783' }
+    guicha: { ink: '#090c0f', mid: '#15191e', light: '#2c3239', pale: '#979d97', accent: '#a58950', eye: '#050809', paper: '#c6b783' },
+    chaidao: { ink: '#141715', mid: '#2c312b', light: '#555d52', pale: '#8f9885', accent: '#9c2c22', eye: '#1c1816', paper: '#7d4a30' }
   };
   function pal(kind, opt) {
     opt = opt || {};
@@ -649,6 +650,57 @@ MR.GHOSTART = (function () {
     }
   }
 
+  // ---------- 12. 柴刀鬼：高大腐烂男尸，破旧沾泥风衣，右手拖着一把沉重生锈柴刀 ----------
+  function drawChaidao(c, x, y, t, g, p, o) {
+    var sway = Math.sin(t * 1.1) * 1.0;
+    var raising = !!(o.hunt || (g && g.mode === 'attack'));
+    O(c, x + 2, y + 11, 22, 6, 'rgba(0,0,0,0.58)');
+    softGlow(c, x, y - 28, 48, o.red ? '145,25,20' : '22,26,20', 0.28);
+    // 沉重沾泥靴子
+    R(c, x - 11, y + 3, 8, 8, p.ink); R(c, x + 3, y + 3, 8, 8, p.ink);
+    // 宽大破旧风衣：下摆残破滴着黑水，肩宽体肿
+    c.fillStyle = p.ink;
+    c.beginPath();
+    c.moveTo(x - 16 + sway, y - 45);
+    c.lineTo(x - 20, y + 6); c.lineTo(x - 12, y + 3); c.lineTo(x - 6, y + 9);
+    c.lineTo(x + 2, y + 4); c.lineTo(x + 11, y + 9); c.lineTo(x + 19, y + 5);
+    c.lineTo(x + 16 + sway, y - 45);
+    c.closePath(); c.fill();
+    // 翻领与风衣裂褶
+    poly(c, [[x - 11 + sway, y - 45], [x - 4 + sway, y - 30], [x - 14 + sway, y - 34]], p.mid);
+    poly(c, [[x + 11 + sway, y - 45], [x + 4 + sway, y - 30], [x + 14 + sway, y - 34]], p.mid);
+    stroke(c, [[x - 1 + sway, y - 38], [x - 1, y + 4]], p.light, 1.3, 0.55);
+    // 左臂僵直垂落
+    c.fillStyle = p.ink;
+    c.beginPath(); c.moveTo(x - 15 + sway, y - 43); c.lineTo(x - 22, y - 10); c.lineTo(x - 15, y - 9); c.lineTo(x - 11 + sway, y - 36); c.closePath(); c.fill();
+    O(c, x - 18.5, y - 7, 3.8, 4.8, p.pale, 0.1);
+    // 右臂与沉重锈迹柴刀（平时垂地拖行，踩中脚印触发媒介时高举过肩！）
+    var hx = raising ? x + 20 : x + 19, hy = raising ? y - 48 : y - 8;
+    c.fillStyle = p.ink;
+    c.beginPath(); c.moveTo(x + 14 + sway, y - 43); c.lineTo(hx + 3, hy); c.lineTo(hx - 4, hy + 4); c.lineTo(x + 11 + sway, y - 34); c.closePath(); c.fill();
+    O(c, hx, hy + 2, 4, 4.5, p.pale, -0.1);
+    // 柴刀刀柄 + 宽阔锈迹刀身 + 血刃
+    c.save();
+    c.translate(hx, hy + 2);
+    c.rotate(raising ? -1.15 : 0.42);
+    R(c, -2, -2, 4, 12, '#4a3020'); // 木柄
+    poly(c, [[-3, 9], [8, 11], [10, 34], [-4, 32]], p.paper); // 锈蚀厚背
+    poly(c, [[4, 11], [8, 11], [10, 34], [5, 33]], raising ? '#e25444' : p.accent); // 血锈锋刃
+    stroke(c, [[8, 11], [10, 34]], '#d8d2c6', 1.1, 0.72);
+    c.restore();
+    // 肿胀青灰头颅：歪着颈，半腐面容，浑浊空洞双眼
+    R(c, x - 4 + sway, y - 50, 8, 7, p.pale);
+    O(c, x + sway, y - 56, 8.6, 9.8, p.pale, 0.08);
+    O(c, x - 3 + sway, y - 57, 2.3, 2.2, p.eye); O(c, x + 3.2 + sway, y - 57, 2.3, 2.2, p.eye);
+    O(c, x + 2.5 + sway, y - 53, 2.4, 1.8, p.accent, 0.4); // 腐斑
+    R(c, x - 3.2 + sway, y - 50.5, 6.4, 1.4, p.eye);
+    if (raising) {
+      // 踩中脚印触发媒介劈斩时的血红因果涟漪
+      c.strokeStyle = 'rgba(235,62,48,0.68)'; c.lineWidth = 1.6;
+      c.beginPath(); c.arc(x, y - 28, 28 + Math.sin(t * 14) * 5, 0, Math.PI * 2); c.stroke();
+    }
+  }
+
   // 柴刀劈中“媒介”后留下的肢解痕：斜向旧铁刀口 + 被打散的碎块；每多一截，碎片多一撮
   function drawSevered(c, kind, x, y, p, opt) {
     var n = Math.min(3, opt.severed | 0), t = opt.time || 0;
@@ -712,6 +764,7 @@ MR.GHOSTART = (function () {
       case 'kesou': drawKesou(c, x, y, t, g, p, opt); break;
       case 'guihua': drawGuihua(c, x, y, t, g, p, opt); break;
       case 'guicha': drawGuicha(c, x, y, t, g, p, opt); break;
+      case 'chaidao': drawChaidao(c, x, y, t, g, p, opt); break;
       default: drawYing(c, x, y, t, g, p, opt); break;
     }
   }
@@ -762,6 +815,10 @@ MR.GHOSTART = (function () {
       } else if (kind === 'guihua') {
         for (var gd = 0; gd < 4; gd++) { O(c, x - 12 + gd * 8, y + 8 + (gd % 2) * 2, 4.6, 2.6, 'rgba(105,38,28,0.55)', 0.1); O(c, x - 12 + gd * 8, y + 10 + (gd % 2) * 2, 1.2, 1, 'rgba(180,120,70,0.5)'); }
         stroke(c, [[x - 17, y + 5], [x + 16, y + 5]], 'rgba(160,125,72,0.42)', 1.6);
+      } else if (kind === 'chaidao') {
+        // 柴刀鬼：地面一道生铁拖痕 + 沾血重靴印
+        stroke(c, [[x - 22, y + 6], [x + 18, y + 11]], 'rgba(130,52,38,0.62)', 2.4, 0.8);
+        O(c, x - 7, y + 8, 6, 2.8, 'rgba(26,12,10,0.72)', 0.15); O(c, x + 7, y + 10, 6, 2.8, 'rgba(26,12,10,0.72)', -0.1);
       } else {
         // guicha：黑靴印与链子拖痕
         O(c, x - 8, y + 8, 5.5, 2.4, 'rgba(4,6,8,0.7)', 0.2); O(c, x + 5, y + 10, 5, 2.2, 'rgba(4,6,8,0.65)', -0.2);
@@ -817,7 +874,8 @@ MR.GHOSTART = (function () {
   var HIT_LINE = {
     ying: '后颈一凉——它一直在你背后。', ku: '哭声钻进耳朵里，像有人贴着你的脸。', sheng: '脚踝被什么勒紧了。',
     qiao: '咚。门开了。', jing: '镜子里那个你，笑了一下。', guiying: '一只青黑的小手抓住了你的脚踝。',
-    paijian: '肩膀一沉。', jiaoming: '你应了一声。', kesou: '灰尘呛进喉咙里。', guihua: '画里的眼睛转向了你。', guicha: '名册上，你的名字被划了一道。'
+    paijian: '肩膀一沉。', jiaoming: '你应了一声。', kesou: '灰尘呛进喉咙里。', guihua: '画里的眼睛转向了你。', guicha: '名册上，你的名字被划了一道。',
+    chaidao: '远处一刀落下——你身上的血口同时裂开了。'
   };
   function drawAttack(c, fx, VW, VH, t) {
     if (!fx) return;
@@ -825,7 +883,7 @@ MR.GHOSTART = (function () {
     var a = Math.min(1, p * 16) * Math.min(1, (1 - p) * 3.4);
     if (a <= 0.002) return;
     var cx = VW / 2, cy = VH / 2;
-    var col = { ying: '32,6,5', ku: '170,184,188', sheng: '130,62,37', qiao: '42,33,25', jing: '148,195,211', guiying: '20,62,64', paijian: '150,151,136', jiaoming: '128,144,154', kesou: '102,102,84', guihua: '115,52,28', guicha: '27,28,32' }[kind] || '80,20,18';
+    var col = { ying: '32,6,5', ku: '170,184,188', sheng: '130,62,37', qiao: '42,33,25', jing: '148,195,211', guiying: '20,62,64', paijian: '150,151,136', jiaoming: '128,144,154', kesou: '102,102,84', guihua: '115,52,28', guicha: '27,28,32', chaidao: '152,28,22' }[kind] || '80,20,18';
     c.save();
     // 边缘压暗 + 鬼种底色的短暂涌起
     var vg = c.createRadialGradient(cx, cy, 120, cx, cy, 590);
@@ -985,6 +1043,14 @@ MR.GHOSTART = (function () {
       stroke(c, [[-98, 42], [-30, -12 + sl * 10]], 'rgba(168,44,33,' + (0.92 * a) + ')', 5);
       O(c, -22, 42, 15, 15, 'rgba(160,42,32,' + (0.8 * a) + ')', 0);
       c.restore();
+    } else if (kind === 'chaidao') {
+      // 柴刀鬼：斜贯全屏的沉重锈刀血裂斩痕 + 破碎的血红脚印媒介残影
+      var sw = Math.min(1, p * 4.5);
+      stroke(c, [[VW * 0.88, VH * 0.08], [VW * (0.88 - 0.76 * sw), VH * (0.08 + 0.82 * sw)]], 'rgba(18,4,4,' + (0.88 * a) + ')', 26);
+      stroke(c, [[VW * 0.88, VH * 0.08], [VW * (0.88 - 0.76 * sw), VH * (0.08 + 0.82 * sw)]], 'rgba(220,42,34,' + (0.94 * a) + ')', 10);
+      stroke(c, [[VW * 0.86, VH * 0.10], [VW * (0.86 - 0.72 * sw), VH * (0.10 + 0.78 * sw)]], 'rgba(255,216,184,' + (0.82 * a) + ')', 2.4);
+      O(c, cx - 22, cy + 8, 16, 30, 'rgba(180,28,24,' + (0.34 * a) + ')', -0.2);
+      O(c, cx + 22, cy - 8, 16, 30, 'rgba(180,28,24,' + (0.34 * a) + ')', 0.2);
     }
     // 袭击者的一句话：短、冷、不解释
     var line = HIT_LINE[kind] || '它碰到你了。';

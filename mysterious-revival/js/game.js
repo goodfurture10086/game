@@ -123,6 +123,7 @@
   var ambT = 6, weatherSet = null;                   // 环境随机声景计时 / 环境异变天气层去重
   var promptCache = '';
   var moving = false;
+  var crouching = false, crouchK = 0;                    // C 键蹲伏潜行：压低视野与脚步声，干燥地面不留脚印
   var stamina = 100, staExhaustT = 0, staRegenDelay = 0;   // 体力条：Shift 奔跑加速消耗，耗尽后短暂喘息恢复
   // 画面小效果
   var fadeT = 0;
@@ -1353,7 +1354,7 @@
 
     var defaultRightSlot = (state.items && state.items.knife > 0) ? 11 : 2;
     held.clear(); eHeld = false; qDown = false; qHoldT = 0; qStacking = false; eyePopT = [0, 0, 0, 0, 0, 0, 0, 0, 0]; stackFx = []; itemSel = defaultRightSlot; itemSelManualT = 0; elHud.classList.remove('wheel-open'); elHud.classList.remove('fx-cinema');
-    moving = false; stamina = 100; staExhaustT = 0; staRegenDelay = 0; hbAcc = 0; stepAcc = 0; flashes.length = 0; rewindFx = null; clockWasCtrl = false; clockLastTick = null; hitFx = null; seenHitSeq = state.hitSeq || 0; ambT = 5.5 + Math.random() * 6; weatherSet = null; shakeT = 0; flashOn = true;
+    moving = false; crouching = false; crouchK = 0; stamina = 100; staExhaustT = 0; staRegenDelay = 0; hbAcc = 0; stepAcc = 0; flashes.length = 0; rewindFx = null; clockWasCtrl = false; clockLastTick = null; hitFx = null; seenHitSeq = state.hitSeq || 0; ambT = 5.5 + Math.random() * 6; weatherSet = null; shakeT = 0; flashOn = true;
     flashPow = 1; flashState = 'ok'; flashFlickT = 0; flashWarned = false;
 
     ctxObj.player = player;
@@ -1778,6 +1779,9 @@
       var curStat = (itemSel === 11 && state.knifeEquipped) ? '已握' : ('×' + curCnt2);
       pz.push({ main: true, txt: '右手：' + (ITEM_NAMES[curKey2] || '') + ' ' + curStat + ' · [Tab] 轮盘 · 左键用' });
       if (state.knifeEquipped && itemSel !== 11) pz.push({ txt: '柴刀已握' });
+      if (crouching) pz.push({ txt: '蹲伏潜行 (C) · 无干脚印' });
+      if (state.wetFeetT > 0) pz.push({ txt: '湿鞋印 ' + Math.ceil(state.wetFeetT) + 's' });
+      if (state.chaidaoSlash) pz.push({ txt: '⚠ 柴刀锁脚印！速点红烛' });
       if (state.cloakT > 0) pz.push({ txt: '血衣 ' + Math.ceil(state.cloakT) + 's' });
       if (state.musicT > 0) pz.push({ txt: '八音盒 ' + Math.ceil(state.musicT) + 's' });
       if (state.whiteFxT > 0) pz.push({ txt: '白鬼烛 ' + Math.ceil(state.whiteFxT) + 's' });
@@ -1910,6 +1914,7 @@
     if (u.indexOf('door:') === 0) return e.locked ? '解锁并推开房门（已反锁）' : (e.open ? '把门带上（按 X 反锁）' : '推开房门（按 X 反锁阻鬼）');
     if (u.indexOf('breaker:') === 0) return (state && state.powerBoostT > 0) ? '拉下配电总闸（断电 18 秒遮蔽视线）' : '合上配电闸刀（强启照明 28 秒 · 侵蚀 -4%）';
     if (u.indexOf('hide:') === 0) return (state && state.hiding) ? '推开柜门离开' : '钻入躲藏柜屏息（打断追杀）';
+    if (u.indexOf('smash_mirror:') === 0) return '砸碎古旧落地镜（打断镜鬼/鬼画，或声东击西吸引厉鬼）';
     if (u.indexOf('recover:') === 0 || u.indexOf('root:') === 0) return '拿走 ' + (e.name || '它');
     if (u.indexOf('fuse:') === 0) return '把手按上去（' + (e.name || '它') + '）';
     if (u.indexOf('relic:') === 0) return '捡起 ' + (e.name || '它');
@@ -2577,12 +2582,18 @@
     if (k === 'v') { acted = true; E.tryBlink(state, ctxObj, ui); return; }
     if (k === 'g') { acted = true; E.trySubGhost(state, ctxObj, ui); return; }
     if (k === 'x') { acted = true; toggleDoorLock(); return; }
+    if (k === 'c') {
+      crouching = !crouching;
+      if (A && A.play) A.play('ui_tick');
+      showToast(crouching ? '已蹲伏潜行（C）：脚步压轻，干燥地面不留脚印。' : '已起身。');
+      return;
+    }
     if (k === 'f') { flashOn = !flashOn; acted = true; A.play('click'); return; }
-    if (k === 'space') { if (!state.ended && jumpZ <= 0.001) { jumpV = 2.7; if (A && A.play) A.play('jump'); } return; }
+    if (k === 'space') { if (!state.ended && jumpZ <= 0.001) { crouching = false; jumpV = 2.7; if (A && A.play) A.play('jump'); } return; }
     if (k === '[') { cycleItem(-1); return; }
     if (k === ']') { cycleItem(1); return; }
     if (k === '1') { toggleRedCandle(); return; }
-    var DIGIT_SLOT = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '0': 10, '-': 11, 'b': 12, 'c': 13 };
+    var DIGIT_SLOT = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '0': 10, '-': 11, 'b': 12 };
     if (DIGIT_SLOT[k]) {
       var dsl = DIGIT_SLOT[k];
       if (dsl === 13) { useItemSlot(13, true); return; }
@@ -3019,6 +3030,8 @@
     var emb = (E.eyeMoveBonus && state) ? E.eyeMoveBonus(state.eyeLevel) : { speedMul: 1, staDrainMul: 1, staRegenMul: 1 };
     if (staExhaustT > 0) staExhaustT = Math.max(0, staExhaustT - dt);
     var sprinting = moving && !warped && held.has('shift') && stamina > 0.5 && staExhaustT <= 0;
+    if (sprinting && crouching) crouching = false;
+    crouchK += ((crouching ? 1 : 0) - crouchK) * Math.min(1, dt * 10);
     if (sprinting) {
       stamina = Math.max(0, stamina - 28 * emb.staDrainMul * dt);
       staRegenDelay = 0.65;
@@ -3040,17 +3053,36 @@
         var fwd = -dy, str = dx;
         dx = ffx * fwd + rrx * str; dy = ffy * fwd + rry * str;
       }
-      var sp = warped ? 17 : Math.round((sprinting ? 268 : 168) * emb.speedMul);   // 开启鬼眼同步提速并大幅节省奔跑体力；里世界仍受压制
+      var sp = warped ? 17 : Math.round((sprinting ? 268 : (crouching ? 98 : 168)) * emb.speedMul);   // 开启鬼眼同步提速并大幅节省奔跑体力；蹲伏压慢减噪不留干脚印
       var nx = player.x + dx * sp * dt;
       if (!blockedC(nx, player.y, 7)) player.x = nx;
       var ny = player.y + dy * sp * dt;
       if (!blockedC(player.x, ny, 7)) player.y = ny;
+      // 踩过积水洼或雨夜露天行走：鞋底沾水 8 秒，即使蹲伏也会留下更持久的湿脚印（柴刀鬼极易触发）
+      var onWet = false;
+      if (state.env && state.env.mut === 'rain' && world.outdoorMap && world.outdoorMap[Math.floor(player.y / T)] && world.outdoorMap[Math.floor(player.y / T)][Math.floor(player.x / T)]) onWet = true;
+      if (!onWet) {
+        for (var wi0 = 0; wi0 < ents.length; wi0++) {
+          var we0 = ents[wi0];
+          if (we0 && we0.kind === 'decor' && we0.deco === 'puddle' && Math.hypot(we0.x - player.x, we0.y - player.y) < 28) { onWet = true; break; }
+        }
+      }
+      if (onWet) {
+        var wasDry = !(state.wetFeetT > 0.2);
+        state.wetFeetT = 8.0;
+        if (wasDry) {
+          if (A && A.play) A.play('amb_drip');
+          if (state.ghostKind === 'chaidao') showToast('踩过积水打湿鞋底——接下来几秒哪怕蹲伏也会留下长久湿脚印！');
+        }
+      }
       stepAcc += sp * dt;
-      if (stepAcc > 32) {
-        stepAcc = 0; if (A.step) { var thStep = (world.themeMap ? (world.themeMap[Math.floor(player.y / T)] || [])[Math.floor(player.x / T)] : '') || ''; A.step(thStep === 'shelf' || thStep === 'fitting' ? 'carpet' : thStep === 'jewel' || thStep === 'hall' ? 'tile' : thStep === 'electronics' ? 'wood' : 'conc'); } else A.play('step');
-        // 留下一串很快会淡掉的脚印
-        prints.push({ x: player.x + (Math.random() * 4 - 2), y: player.y + 8 + (Math.random() * 4 - 2), t: 0 });
-        if (prints.length > 80) prints.shift();
+      if (stepAcc > (crouching ? 46 : 32)) {
+        stepAcc = 0; if (A.step) { var thStep = (world.themeMap ? (world.themeMap[Math.floor(player.y / T)] || [])[Math.floor(player.x / T)] : '') || ''; A.step(crouching ? 'carpet' : (thStep === 'shelf' || thStep === 'fitting' ? 'carpet' : thStep === 'jewel' || thStep === 'hall' ? 'tile' : thStep === 'electronics' ? 'wood' : 'conc')); } else A.play('step');
+        // 留下一串很快会淡掉的脚印（蹲伏且干鞋时不留）
+        if (!crouching || state.wetFeetT > 0) {
+          prints.push({ x: player.x + (Math.random() * 4 - 2), y: player.y + 8 + (Math.random() * 4 - 2), t: 0 });
+          if (prints.length > 80) prints.shift();
+        }
       }
     }
     // 跳跃（空格）：只影响镜头高度，不改变碰撞
@@ -3066,6 +3098,7 @@
     // 引擎
     ctxObj.moving = moving;
     ctxObj.sprinting = sprinting;
+    ctxObj.crouching = crouching;
     ctxObj.flashOn = !!(flashOn && flashPow > 0.05 && flashState !== 'dead');
     ctxObj.acted = acted;
     acted = false;
@@ -4453,7 +4486,7 @@
   // 现实里几乎看不见鬼：只有 ① 鬼眼（任何一档；红影，有距离上限）② 红鬼烛点着、它进了烛火 128px 里
   // ③ 白鬼烛 / 鬼镜逼它现形（revealT）④ 握紧柴刀近身看「媒介」⑤ 它被钉住 / 定死时现形。
   // 鬼绳、鬼画本来看着就是“一截绳、一幅画”，所以肉眼算 real。
-  var GHOST_REAL_OBJECT = { sheng: 1, guihua: 1 };
+  var GHOST_REAL_OBJECT = { sheng: 1, guihua: 1, chaidao: 1 };
   // 'real' 肉眼现形 / 'eye' 鬼眼视野里的红影（只在这个距离内）/ 'medium' 持刀看见媒介 / 'none' 看不见
   function ghostSeeModeFor(kind) {
     if (!state) return 'none';
@@ -5513,7 +5546,7 @@
       var cHot3 = (cRate3 > 0 && E.CANDLE_BASE) ? Math.max(0, Math.min(1, (cRate3 / E.CANDLE_BASE - 1) / 3.8)) : 0;
       var fv = {
         player: player, yaw: fpYaw, time: time, state: state, ents: ents, npcs: ctxObj.npcs || [], mannequins: mannequins,
-        fx: fxObj, camPush: camPushT, jump: jumpZ, itemSel: itemSel,
+        fx: fxObj, camPush: camPushT, jump: jumpZ, crouch: crouchK, itemSel: itemSel,
         world: world, themeMap: world.themeMap,
         ghost: state.ghost, ghostKind: state.ghostKind, seeMode: ghostSeeMode(),
         eyeLevel: state.eyeLevel, eyePopT: eyePopT, stackFx: stackFx,
