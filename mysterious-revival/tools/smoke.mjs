@@ -3020,6 +3020,64 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     run(sLit, uiJ, cLit, 0.5);
     return sLit.ghost.watchT > sDark.ghost.watchT * 1.2;
   })());
+
+  // 2.45 v6.0 鬼邮局 1~5 楼信使体系 + 普通人起步 + 多厉鬼自由驾驭 + 3D 窗户与独立房屋屋顶
+  ok('鬼邮局 1~5 楼配置与 4 只可驾驭厉鬼（鬼眼/无头鬼影/鬼手/鬼血）及白黄红黑信齐全', (() => {
+    const tC = E.makeTask(0, 'C'), tB = E.makeTask(1, 'B'), tA = E.makeTask(2, 'A'), tS = E.makeTask(3, 'S');
+    return [1, 2, 3, 4, 5].every(f => E.POST_FLOORS[f] && E.POST_FLOORS[f].title) &&
+      ['eye', 'shadow', 'hand', 'blood'].every(g => E.CONTROLLABLE_GHOSTS[g] && E.CONTROLLABLE_GHOSTS[g].cost > 0) &&
+      tC.letter === 'white' && tB.letter === 'yellow' && tA.letter === 'red' && tS.letter === 'black';
+  })());
+  ok('普通人起步模式（eyeMax: 0, ownedGhosts: []）：无法开鬼眼且无法释放副鬼，提示前往邮局驾驭', (() => {
+    const pM = { x: 1024, y: 700 }, cM = makeCtx(pM); const { ui: uiM, log: logM } = makeUi();
+    const sM = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'C', null, { eyeMax: 0, ownedGhosts: [], postFloor: 1 });
+    const r1 = E.openEyeAt(sM, 1, uiM);
+    const r2 = E.eyeStackStart(sM, uiM);
+    const r3 = E.trySubGhost(sM, cM, uiM);
+    return r1 === false && r2 === false && r3 === false && sM.eyeLevel === 0 && /普通人/.test(logM.toast.join(''));
+  })());
+  ok('多厉鬼实战机制：无头鬼影回血减蚀 / 鬼手 4.6s 压制+速盒+致命架挡 / 鬼血洗脚印降蚀+缓回血', (() => {
+    const pG = { x: 1024, y: 700 }, cG = makeCtx(pG); const { ui: uiG } = makeUi();
+    // 1) 无头鬼影：G 键拼接回血 +24，被动鬼眼耗蚀 -20%
+    const sBase = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 3, ownedGhosts: ['eye'] });
+    const sSh = newStateRaw('ying', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 3, ownedGhosts: ['eye', 'shadow'], activeSubGhost: 'shadow' });
+    sSh.hp = 60; sSh.erosion = 40;
+    E.trySubGhost(sSh, cG, uiG);
+    const okSh = sSh.hp === 84 && Math.abs(E.eyeDrain(sSh, 2) - E.eyeDrain(sBase, 2) * 0.8) < 1e-6;
+    // 2) 鬼手：G 键 4.6s 压僵 + 黄金盒缩短 35% + 致命袭击一次架挡保 25 血
+    const sHd = newStateRaw('qiao', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 3, ownedGhosts: ['eye', 'hand'], activeSubGhost: 'hand' });
+    sHd.understood = true; sHd.ghost.x = 1024; sHd.ghost.y = 640; sHd.ghost.mode = 'hunt'; sHd.ghost.huntT = 5;
+    E.trySubGhost(sHd, cG, uiG);
+    const okHandSup = sHd.ghost.staggerT >= 4.5 && sHd.ghost.mode === 'idle';
+    sHd.ghost.mode = 'pinned'; sHd.ghost.pinT = 20; sHd.aim = -Math.PI / 2;
+    E.useItem(sHd, 3, cG, uiG);
+    const okFastBox = sHd.boxCharge > 0 && sHd.boxCharge < E.BOX_HOLD * 0.7;
+    sHd.boxCharge = 0; sHd.hp = 5; sHd.ghost.mode = 'hunt'; sHd.ghost.huntT = 5; sHd.ghost.staggerT = 0; sHd.ghost.x = pG.x; sHd.ghost.y = pG.y + 10; sHd.ghost.hitCool = 0;
+    run(sHd, uiG, cG, 0.15);
+    const okHandParry = sHd.ended === null && sHd.hp === 25 && sHd.flags.handBlockUsed === true;
+    // 3) 鬼血：G 键 -18% 侵蚀并清空脚印与湿鞋，脱战缓回血
+    const sBl = newStateRaw('chaidao', seedPlan, { daylight: false, domain: false }, 'B', null, { eyeMax: 3, ownedGhosts: ['eye', 'blood'], activeSubGhost: 'blood' });
+    sBl.erosion = 50; sBl.wetFeetT = 6; sBl.playerTrail = [{ x: 1, y: 1 }, { x: 2, y: 2 }]; sBl.hp = 70;
+    sBl.ghost.x = 200; sBl.ghost.y = 200; sBl.ghost.mode = 'idle';
+    E.trySubGhost(sBl, cG, uiG);
+    const okBlAct = sBl.erosion === 32 && sBl.wetFeetT === 0 && sBl.playerTrail.length === 0 && sBl.hp === 80;
+    run(sBl, uiG, cG, 1.0);
+    const okBlRegen = sBl.hp > 81.2;
+    return okSh && okHandSup && okFastBox && okHandParry && okBlAct && okBlRegen;
+  })());
+  ok('全 11 处重构建筑地图均具备嵌墙 3D 窗户，且黄岗村/鬼街/大昌中学/七中/小区/殡仪馆/纺织厂均输出独立房屋屋顶元数据', (() => {
+    const outScenes = ['huanggang', 'gujie', 'school', 'qizhong', 'community', 'funeral', 'mill', 'hospital'];
+    const allHaveWins = E.SCENE_LIST.every(id => {
+      const w = W.build({ seed: 20261225, scene: E.SCENES[id] });
+      const wins = w.ents.filter(e => e.kind === 'window');
+      return wins.length >= 6 && wins.every(wn => w.grid[wn.ty][wn.tx] === 0);
+    });
+    const allHaveHouses = outScenes.every(id => {
+      const w = W.build({ seed: 20261225, scene: E.SCENES[id] });
+      return Array.isArray(w.houses) && w.houses.length >= 2;
+    });
+    return allHaveWins && allHaveHouses;
+  })());
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');

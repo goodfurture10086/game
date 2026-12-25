@@ -142,9 +142,9 @@
   var PROFILE_KEY = 'mr_profile_v1';
   var ACTIVE_SLOT_KEY = 'mr_active_slot_v1';
   var SAVE_SLOTS = [
-    { id: 1, key: 'mr_profile_v1',       label: '档案一 · 主档',       defName: '杨间' },
-    { id: 2, key: 'mr_profile_slot2_v1', label: '档案二 · 备用档',     defName: '备用调查员' },
-    { id: 3, key: 'mr_profile_slot3_v1', label: '档案三 · 新开荒/访客', defName: '新调查员' }
+    { id: 1, key: 'mr_profile_v1',       label: '档案一 · 主档',       defName: '一楼信使' },
+    { id: 2, key: 'mr_profile_slot2_v1', label: '档案二 · 备用档',     defName: '备用信使' },
+    { id: 3, key: 'mr_profile_slot3_v1', label: '档案三 · 普通人开荒', defName: '新人信使' }
   ];
   function getSlotMeta(id) {
     for (var i = 0; i < SAVE_SLOTS.length; i++) if (SAVE_SLOTS[i].id === id) return SAVE_SLOTS[i];
@@ -160,17 +160,43 @@
   })();
   var ITEM_NAMES = { candle: '红鬼烛', nail: '棺材钉', box: '黄金盒', doll: '替死娃娃', mirror: '鬼镜', cloak: '血衣', coin: '铜钱', skin: '人皮纸', charm: '镇魂符', incense: '引魂香', white: '白鬼烛', knife: '老旧柴刀', music: '八音盒', porcelain: '鬼瓷' };
   var ITEM_SHOP_COST = { candle: 8, nail: 12, box: 12, coin: 10, incense: 12, white: 16, charm: 18, cloak: 20, mirror: 22, skin: 24, porcelain: 28, doll: 35, music: 40, knife: 45 };
-  function defaultProfile(nameOpt) { return { name: nameOpt || '杨间', pts: 0, inv: { knife: 1, porcelain: 1, music: 1 }, v6Starter: true, endings: {}, best: { C: '', B: '', A: '', S: '' }, runs: 0, caps: 0, deaths: 0, esc: 0, deadlock: false, eyeMax: 1, eyeVersion: 2, relics: {}, ghosts: {}, tasks: [], taskDone: {}, pendingRewards: {}, taskArchive: [], seenHelp: false }; }
-  // 鬼眼成长：从一档开始，用副本赚来的功勋逐档推进死机，最高八档（四档起算第一次死机，睁眼侵蚀减半）
+  function defaultProfile(nameOpt) { return { name: nameOpt || '一楼信使', pts: 0, inv: { knife: 1, porcelain: 1, music: 1 }, v6Starter: true, postVersion: 6, postFloor: 1, ownedGhosts: [], activeSubGhost: '', endings: {}, best: { C: '', B: '', A: '', S: '' }, runs: 0, caps: 0, deaths: 0, esc: 0, deadlock: false, eyeMax: 0, eyeVersion: 2, relics: {}, ghosts: {}, tasks: [], taskDone: {}, pendingRewards: {}, taskArchive: [], seenHelp: false }; }
+  // 鬼眼成长：驾驭鬼眼后从一档起步，用送信功勋逐档推进死机，最高八档（四档起首次死机，睁眼侵蚀减半）
   var EYE_UP_COST = { 1: 50, 2: 90, 3: 150, 4: 240, 5: 360, 6: 520, 7: 750 };
   var EYE_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八'];
-  function eyeMaxNow() { return Math.min(8, Math.max(1, Math.floor(Number(profile && profile.eyeMax) || 1))); }
-  function eyeNextCost() { return eyeMaxNow() < 8 ? EYE_UP_COST[eyeMaxNow()] : 0; }
-  function eyeStateLabel() { var n = eyeMaxNow(); return EYE_NUM[n] + '档 · ' + (n >= 4 ? '已死机' : '未死机'); }
+  function postFloorNow() { return Math.min(5, Math.max(1, Math.floor(Number(profile && profile.postFloor) || 1))); }
+  function postFloorInfo() { return (E.POST_FLOORS && E.POST_FLOORS[postFloorNow()]) || { floor: 1, title: '一楼信使', role: '普通人', letterName: '白信', maxGhosts: 1, upCost: 60, runsNeed: 1, desc: '' }; }
+  function ownedGhostsNow() { return (profile && Array.isArray(profile.ownedGhosts)) ? profile.ownedGhosts : []; }
+  function hasGhostOwned(id) { return ownedGhostsNow().indexOf(id) >= 0; }
+  function activeSubGhostNow() {
+    var cur = (profile && profile.activeSubGhost) || '';
+    if (cur && cur !== 'eye' && hasGhostOwned(cur)) return cur;
+    var og = ownedGhostsNow();
+    for (var i = 0; i < og.length; i++) if (og[i] !== 'eye') return og[i];
+    return '';
+  }
+  function ghostsSummaryText() {
+    var og = ownedGhostsNow();
+    if (!og.length) return '普通人（尚未驾驭厉鬼）';
+    var out = [];
+    for (var i = 0; i < og.length; i++) {
+      var cg = E.CONTROLLABLE_GHOSTS && E.CONTROLLABLE_GHOSTS[og[i]];
+      if (!cg) continue;
+      out.push(og[i] === 'eye' ? (cg.name + '(' + eyeMaxNow() + '层)') : cg.name);
+    }
+    return out.join(' · ') || '普通人';
+  }
+  function eyeMaxNow() {
+    if (!hasGhostOwned('eye')) return 0;
+    return Math.min(8, Math.max(1, Math.floor(Number(profile && profile.eyeMax) || 1)));
+  }
+  function eyeNextCost() { var n = eyeMaxNow(); return (n >= 1 && n < 8) ? EYE_UP_COST[n] : 0; }
+  function eyeStateLabel() { var n = eyeMaxNow(); return n <= 0 ? '未驾驭 · 普通人' : (EYE_NUM[n] + '档 · ' + (n >= 4 ? '已死机' : '未死机')); }
   function eyeNextLabel() { var n = eyeMaxNow() + 1; return EYE_NUM[n] + '档' + (n === 4 ? ' · 首次死机' : ''); }
   function normalizeProfile(p, slotId) {
     var meta = getSlotMeta(slotId || activeSlotId);
     var d = defaultProfile(meta.defName);
+    var isLegacy = !!(p && typeof p === 'object' && !p.postVersion);
     if (!p || typeof p !== 'object') p = d;
     for (var k in d) if (!(k in p) || p[k] === undefined || p[k] === null) p[k] = d[k];
     if (!p.name || !String(p.name).trim()) p.name = meta.defName;
@@ -180,13 +206,31 @@
     if (!p.pendingRewards || typeof p.pendingRewards !== 'object') p.pendingRewards = {};
     if (!Array.isArray(p.taskArchive)) p.taskArchive = [];
     if (!Array.isArray(p.tasks)) p.tasks = [];
+    if (!Array.isArray(p.ownedGhosts)) p.ownedGhosts = [];
     if (!p.v6Starter) {
       p.v6Starter = true;
       if (!p.inv.knife) p.inv.knife = 1;
       if (!p.inv.porcelain) p.inv.porcelain = 1;
       if (!p.inv.music) p.inv.music = 1;
     }
-    p.eyeMax = Math.min(8, Math.max(1, Math.floor(Number(p.eyeMax) || 1)));
+    if (isLegacy) {
+      // 平滑迁移旧版存档：已有进度者保留鬼眼上限与对应邮局楼层，全新零进度档按普通人一楼信使起步
+      var hadProg = (p.runs > 0 || p.pts > 0 || (Number(p.eyeMax) || 0) >= 2);
+      if (hadProg) {
+        if (p.ownedGhosts.indexOf('eye') < 0) p.ownedGhosts.push('eye');
+        var em0 = Math.min(8, Math.max(1, Math.floor(Number(p.eyeMax) || 1)));
+        p.eyeMax = em0;
+        p.postFloor = em0 >= 7 ? 5 : (em0 >= 5 ? 4 : (em0 >= 3 ? 3 : 2));
+      } else {
+        p.ownedGhosts = [];
+        p.eyeMax = 0;
+        p.postFloor = 1;
+      }
+      p.postVersion = 6;
+    }
+    p.postFloor = Math.min(5, Math.max(1, Math.floor(Number(p.postFloor) || 1)));
+    if (p.ownedGhosts.indexOf('eye') >= 0) p.eyeMax = Math.min(8, Math.max(1, Math.floor(Number(p.eyeMax) || 1)));
+    else p.eyeMax = 0;
     p.eyeVersion = 2;
     p.deadlock = p.eyeMax >= 4;
     return p;
@@ -251,14 +295,15 @@
   }
   function refreshProfileStrip() {
     var meta = getSlotMeta(activeSlotId);
-    var pName = (profile && profile.name) || meta.defName || '杨间';
-    var t = '[' + meta.label + '] ' + pName + '　·　鬼眼 ' + eyeMaxNow() + '档　·　功勋 ' + (profile.pts || 0) + '　·　出勤 ' + (profile.runs || 0) + ' 次（关押 ' + (profile.caps || 0) + '）　·　仓库：' + invText();
+    var pName = (profile && profile.name) || meta.defName || '一楼信使';
+    var pf = postFloorInfo();
+    var t = '[' + pf.title + '] ' + pName + '　·　' + ghostsSummaryText() + '　·　功勋 ' + (profile.pts || 0) + '　·　送信 ' + (profile.runs || 0) + ' 次（关押 ' + (profile.caps || 0) + '）';
     if (elTitleProfile) elTitleProfile.textContent = t;
     if (elSelectProfile) elSelectProfile.textContent = t;
     var hdName = document.querySelector('.hub-dossier-name b');
     if (hdName) hdName.textContent = pName;
     var hdSub = document.querySelector('.hub-dossier-name span');
-    if (hdSub) hdSub.textContent = meta.label + ' · 负责人';
+    if (hdSub) hdSub.textContent = '鬼邮局 · ' + pf.title + '（' + pf.letterName + '）';
   }
   var svResetArm = 0;
   function setSvMsg(txt) { if (elSvMsg) elSvMsg.textContent = txt || ''; }
@@ -269,9 +314,11 @@
       var m = SAVE_SLOTS[i];
       var isAct = m.id === activeSlotId;
       var p = isAct ? profile : peekSlotRaw(m.id);
+      var pfM = (E.POST_FLOORS && p && E.POST_FLOORS[p.postFloor || 1]) ? E.POST_FLOORS[p.postFloor || 1].title : '一楼信使';
+      var ogN = (p && Array.isArray(p.ownedGhosts)) ? p.ownedGhosts.length : 0;
       var metaLine = p
-        ? ('鬼眼 ' + Math.min(8, Math.max(1, p.eyeMax | 0)) + '/8 档 · 功勋 ' + (p.pts || 0) + ' · 出勤 ' + (p.runs || 0) + ' 次 · 关押 ' + (p.caps || 0) + ' · 结局 ' + countEndingsOf(p) + '/' + E.ENDING_ORDER.length)
-        : '空存档（点击「新建 / 切换」以 1 层鬼眼白手起家开荒）';
+        ? (pfM + ' · 已驾驭 ' + ogN + ' 鬼 · 鬼眼 ' + Math.min(8, Math.max(0, p.eyeMax | 0)) + '/8 档 · 功勋 ' + (p.pts || 0) + ' · 送信 ' + (p.runs || 0) + ' 次 · 结局 ' + countEndingsOf(p) + '/' + E.ENDING_ORDER.length)
+        : '空存档（点击「新建并切换」以普通人·一楼信使白手起家开荒）';
       var dispName = p ? p.name : m.defName;
       var armed = (svResetArm === m.id);
       h += '<div class="sv-slot' + (isAct ? ' active' : '') + '">' +
@@ -282,7 +329,7 @@
         '<div class="sv-slot-acts">' +
           (isAct ? '' : '<button type="button" class="sv-primary" data-sv-use="' + m.id + '">' + (p ? '切换此档' : '新建并切换') + '</button>') +
           '<button type="button" data-sv-ren="' + m.id + '">改名</button>' +
-          '<button type="button" class="sv-danger" data-sv-rst="' + m.id + '">' + (armed ? '再次点击确认重置' : '重置为 1 层新档') + '</button>' +
+          '<button type="button" class="sv-danger" data-sv-rst="' + m.id + '">' + (armed ? '再次点击确认重置' : '重置为普通人一楼档') + '</button>' +
         '</div></div>';
     }
     elSvSlots.innerHTML = h;
@@ -700,11 +747,12 @@
     ensureTasks();
     refreshProfileStrip();
     if (elHubSummary) {
+      var pfH = postFloorInfo();
       elHubSummary.innerHTML =
-        '<div class="hs-row"><span>功勋</span><b>' + (profile.pts || 0) + '</b></div>' +
-        '<div class="hs-row"><span>出勤</span><b>' + (profile.runs || 0) + ' 次</b></div>' +
-        '<div class="hs-row"><span>鬼眼</span><b>' + eyeStateLabel() + '（' + eyeMaxNow() + '/8）</b></div>' +
-        '<div class="hs-row"><span>图鉴</span><b>' + Object.keys(profile.ghosts || {}).length + ' / ' + E.GHOST_KINDS.length + '</b></div>';
+        '<div class="hs-row"><span>邮局楼层</span><b>' + esc(pfH.title) + '（' + esc(pfH.letterName) + '）</b></div>' +
+        '<div class="hs-row"><span>体内厉鬼</span><b>' + esc(ghostsSummaryText()) + '</b></div>' +
+        '<div class="hs-row"><span>功勋 / 送信</span><b>' + (profile.pts || 0) + ' · ' + (profile.runs || 0) + ' 次</b></div>' +
+        '<div class="hs-row"><span>厉鬼图鉴</span><b>' + Object.keys(profile.ghosts || {}).length + ' / ' + E.GHOST_KINDS.length + '</b></div>';
     }
     if (elHubInventory) {
       var chips = [], baseGo = { candle: 1, nail: 1, box: 1 };
@@ -748,8 +796,69 @@
       : '<b>鬼眼 · ' + eyeStateLabel() + '（' + eyeMaxNow() + '/8）</b> · 下一阶【' + eyeNextLabel() + '】需 ' + eyeNextCost() + ' 功勋（当前 ' + (profile.pts || 0) + '）') + '</div>';
     elMenuItem.innerHTML = html;
   }
+  // 鬼邮局楼层晋升（1F → 5F）+ 自由驾驭多种厉鬼（鬼眼 / 无头鬼影 / 鬼手 / 鬼血）
+  function tryPromotePostFloor() {
+    var cur = postFloorNow();
+    if (cur >= 5) { shopMsg = '你已登临鬼邮局五楼——成为邮局顶层掌权者。'; if (itemsOpen) renderItemsPage(); return; }
+    var info = postFloorInfo();
+    if ((profile.pts || 0) < info.upCost) {
+      shopMsg = '功勋不足：踏上鬼邮局 ' + (cur + 1) + ' 楼需要 ' + info.upCost + ' 功勋（当前 ' + (profile.pts || 0) + '）。先多接几封邮局送信任务！';
+      if (itemsOpen) renderItemsPage();
+      showToast('功勋不够（需 ' + info.upCost + '）');
+      return;
+    }
+    profile.pts -= info.upCost;
+    profile.postFloor = cur + 1;
+    var nf = postFloorInfo();
+    shopMsg = '晋升成功！你踏上了【鬼邮局 · ' + nf.title + '】，可同时驾驭上限提升至 ' + nf.maxGhosts + ' 只厉鬼！';
+    saveProfile(); renderMenu(); if (itemsOpen) renderItemsPage();
+    if (A && A.play) A.play('stamp');
+    showToast('已晋升为鬼邮局·' + nf.title + '！');
+  }
+  function tryBindGhost(id) {
+    var cg = E.CONTROLLABLE_GHOSTS && E.CONTROLLABLE_GHOSTS[id];
+    if (!cg) return;
+    if (hasGhostOwned(id)) {
+      shopMsg = '你体内已经驾驭了【' + cg.name + '】。';
+      if (itemsOpen) renderItemsPage(); return;
+    }
+    var pf = postFloorInfo();
+    if (postFloorNow() < cg.minFloor) {
+      shopMsg = '楼层不足：驾驭【' + cg.name + '】至少须晋升为鬼邮局 ' + cg.minFloor + ' 楼信使。';
+      if (itemsOpen) renderItemsPage(); showToast('须先升至 ' + cg.minFloor + ' 楼信使'); return;
+    }
+    if (ownedGhostsNow().length >= pf.maxGhosts) {
+      shopMsg = '驾驭上限已满（' + pf.title + ' 最多驾驭 ' + pf.maxGhosts + ' 只厉鬼）——请先晋升更高楼层扩容！';
+      if (itemsOpen) renderItemsPage(); showToast('当前楼层驾驭上限已满'); return;
+    }
+    if ((profile.pts || 0) < cg.cost) {
+      shopMsg = '功勋不足：在邮局驾驭【' + cg.name + '】需要 ' + cg.cost + ' 功勋（当前 ' + (profile.pts || 0) + '）。';
+      if (itemsOpen) renderItemsPage(); showToast('功勋不足（需 ' + cg.cost + '）'); return;
+    }
+    profile.pts -= cg.cost;
+    profile.ownedGhosts = ownedGhostsNow().concat([id]);
+    if (id === 'eye') { profile.eyeMax = Math.max(1, profile.eyeMax || 0); }
+    else { profile.activeSubGhost = id; }
+    shopMsg = '驾驭成功！冰冷的灵异与你融为一体——你已驾驭【' + cg.name + '】！' + (id === 'eye' ? '（已解锁 Q 键鬼眼，可继续推进 1→8 层死机）' : '（已自动设为 G 键主动拼图，且被动常驻生效）');
+    saveProfile(); renderMenu(); if (itemsOpen) renderItemsPage();
+    if (A && A.play) { A.play('whisper'); A.play('stamp'); }
+    showToast('成功驾驭厉鬼：' + cg.name + '！');
+  }
+  function tryEquipSubGhost(id) {
+    if (!hasGhostOwned(id) || id === 'eye') return;
+    profile.activeSubGhost = id;
+    var cg = E.CONTROLLABLE_GHOSTS[id];
+    shopMsg = '已将【' + (cg ? cg.name : id) + '】设为局内 G 键主动发动拼图（其余已驾驭厉鬼的被动效果仍全部同时生效）。';
+    saveProfile(); renderMenu(); if (itemsOpen) renderItemsPage();
+    if (A && A.play) A.play('blip');
+  }
+
   // 功勋推进鬼眼死机：每次提升一档上限，四档起为第一次死机（侵蚀减半），逐档到八层
   function tryBuyDeadlock() {
+    if (!hasGhostOwned('eye')) {
+      shopMsg = '你尚未驾驭「鬼眼」——请先在上方【体内厉鬼 · 自由驾驭】栏中驾驭鬼眼。';
+      if (itemsOpen) renderItemsPage(); showToast('请先驾驭鬼眼'); return;
+    }
     var cur = eyeMaxNow();
     if (cur >= 8) { shopMsg = '鬼眼已经走到第八档——八层大范围重启已经解开了。'; if (itemsOpen) renderItemsPage(); showToast('鬼眼已经八档了。'); return; }
     var cost = EYE_UP_COST[cur];
@@ -829,18 +938,21 @@
       var t = profile.tasks[i], ti = E.TASK_INFO[t.mission] || E.TASK_INFO.seal;
       var pending = !!(profile.pendingRewards && profile.pendingRewards[t.id]);
       var done = !pending && !!(profile.taskDone && profile.taskDone[t.id]);
+      var lId = t.letter || ({ C: 'white', B: 'yellow', A: 'red', S: 'black' }[t.grade] || 'yellow');
+      var lName = t.letterName || ({ white: '白信', yellow: '黄信', red: '红信', black: '黑信' }[lId] || '黄信');
       cards += '<button type="button" class="case-card' + (i === taskIdx ? ' sel' : '') + (pending ? ' claimable' : '') + (done ? ' done' : '') + '" data-i="' + i + '">' +
         '<span class="case-grade g-' + esc(t.grade) + '">' + esc(t.grade) + '</span>' +
-        '<span class="case-code">卷宗 ' + (i < 9 ? '0' : '') + (i + 1) + ' · ' + esc(t.place || '大昌市') + ' · ' + (t.env.daylight ? '白班' : '夜班') + '</span>' +
-        '<span class="case-title">' + esc(ti.name) + '事件 · ' + esc(t.sceneName || '封锁区') + '</span>' +
-        '<span class="case-tags"><span class="case-tag">' + esc(ti.name) + '</span><span class="case-tag">' + esc(t.grade) + ' 级</span>' + (t.ghostCount > 1 ? '<span class="case-tag">群鬼 ×' + t.ghostCount + '</span>' : '') + (t.env.mut && t.env.mut !== 'normal' && E.MUT_INFO[t.env.mut] ? '<span class="case-tag">' + esc(E.MUT_INFO[t.env.mut].name) + '</span>' : '') + '</span>' +
-        '<span class="case-reward">' + (pending ? '★ 已完成 · 点击领取酬劳并换新单' : ('酬劳：功勋 ' + t.reward.pts + ' · ' + esc(itemsToText(t.reward.items)))) + '</span>' +
-        '<span class="case-stamp">' + (pending ? '待领奖励' : (done ? '已结案' : (t.ghostCount > 1 ? '群鬼' : '机密'))) + '</span>' +
+        '<span class="case-code"><i class="po-letter l-' + esc(lId) + '">' + esc(lName) + '</i> 卷宗 ' + (i < 9 ? '0' : '') + (i + 1) + ' · ' + esc(t.place || '大昌市') + ' · ' + (t.env.daylight ? '白班' : '夜班') + '</span>' +
+        '<span class="case-title">' + esc(ti.name) + '送信 · ' + esc(t.sceneName || '封锁区') + '</span>' +
+        '<span class="case-tags"><span class="case-tag">' + esc(lName) + '</span><span class="case-tag">' + esc(ti.name) + '</span><span class="case-tag">' + esc(t.grade) + ' 级</span>' + (t.ghostCount > 1 ? '<span class="case-tag">群鬼 ×' + t.ghostCount + '</span>' : '') + (t.env.mut && t.env.mut !== 'normal' && E.MUT_INFO[t.env.mut] ? '<span class="case-tag">' + esc(E.MUT_INFO[t.env.mut].name) + '</span>' : '') + '</span>' +
+        '<span class="case-reward">' + (pending ? '★ 已完成 · 点击领取酬劳并换新信' : ('酬劳：功勋 ' + t.reward.pts + ' · ' + esc(itemsToText(t.reward.items)))) + '</span>' +
+        '<span class="case-stamp">' + (pending ? '待领奖励' : (done ? '已结案' : (t.ghostCount > 1 ? '群鬼' : esc(lName)))) + '</span>' +
         '</button>';
     }
     elCaseList.innerHTML = cards;
-    if (elCaseCount) elCaseCount.textContent = profile.tasks.length + ' 宗待办';
-    if (elCasesProfile) elCasesProfile.innerHTML = '<span>杨间</span> · 功勋 <b>' + (profile.pts || 0) + '</b> · 出勤 ' + (profile.runs || 0) + ' 次 · 鬼眼' + eyeStateLabel();
+    if (elCaseCount) elCaseCount.textContent = profile.tasks.length + ' 封待送';
+    var pfC = postFloorInfo();
+    if (elCasesProfile) elCasesProfile.innerHTML = '<span>' + esc(pfC.title) + '</span> · 功勋 <b>' + (profile.pts || 0) + '</b> · ' + esc(ghostsSummaryText());
     renderCaseDetail();
   }
   function defaultLoadoutFor(grade) {
@@ -1001,7 +1113,46 @@
     if (!elItemsBody) return;
     var prevScroll = elItemsBody.scrollTop, keepBuyFocus = !!(document.activeElement && document.activeElement.id === 'buy-deadlock');
     var baseGo = { candle: 1, nail: 1, box: 1 };
-    var html = '<div class="inv-section"><h3>出勤与配装规则</h3><div class="inv-item ready" style="grid-column:1/-1"><div class="inv-desc">出发前可在卷宗详情里自由勾选本局要带入的仓库道具；<b>副本难度越高，消耗品限带数量越严（C 级 6 件 / B 级 4 件 / A 级 3 件 / S 级 2 件）</b>，未用完的消耗品结算自动归还仓库。<br><b>老旧柴刀</b>为永久灵异武器，挥砍不消耗、不占消耗品携带名额；<b>红鬼烛×1、棺材钉×1、黄金盒×1</b> 由总部基础配发。</div></div></div>';
+    var pfNow = postFloorNow(), pfInf = postFloorInfo();
+    var flSteps = '';
+    for (var fi = 1; fi <= 5; fi++) {
+      var fcl = fi < pfNow ? 'done' : (fi === pfNow ? 'now' : (fi === pfNow + 1 ? 'next' : 'lock'));
+      flSteps += '<span class="eye-step ' + fcl + '">' + fi + 'F·' + (E.POST_FLOORS[fi] ? E.POST_FLOORS[fi].letterName : '') + '</span>';
+    }
+    var html = '<div class="inv-section"><h3>鬼邮局 · 信使楼层晋升（' + pfNow + ' / 5 楼）</h3><div class="inv-grid"><div class="inv-item ready" style="grid-column:1/-1">' +
+      '<div class="inv-name">当前身份：鬼邮局 · ' + esc(pfInf.title) + '（' + esc(pfInf.role) + '）</div>' +
+      '<div class="inv-count">当前功勋 ' + (profile.pts || 0) + ' · 体内厉鬼容量 ' + ownedGhostsNow().length + ' / ' + pfInf.maxGhosts + (pfNow < 5 ? ' · 登临 ' + (pfNow + 1) + ' 楼需 ' + pfInf.upCost + ' 功勋' : ' · 已登顶五楼') + '</div>' +
+      '<div class="inv-desc">' + esc(pfInf.desc) + '</div>' +
+      '<div class="eye-steps">' + flSteps + '</div>' +
+      '<div class="inv-shop">' + (pfNow < 5 ? '<button type="button" id="btn-post-up">' + pfInf.upCost + ' 功勋 · 踏上鬼邮局 ' + (pfNow + 1) + ' 楼（扩容至 ' + (E.POST_FLOORS[pfNow + 1] ? E.POST_FLOORS[pfNow + 1].maxGhosts : 4) + ' 鬼）</button>' : '<span>★ 五楼掌权者 · 全部驾驭槽位已解锁</span>') + '</div>' +
+      '</div></div></div>';
+
+    // 自由驾驭厉鬼大厅（鬼眼 / 无头鬼影 / 鬼手 / 鬼血）
+    var curSubG = activeSubGhostNow();
+    html += '<div class="inv-section"><h3>体内厉鬼 · 自由驾驭与拼图平衡（已驾驭 ' + ownedGhostsNow().length + ' / ' + pfInf.maxGhosts + '）</h3><div class="inv-grid">';
+    var gOrder = E.CONTROLLABLE_ORDER || ['eye', 'shadow', 'hand', 'blood'];
+    for (var gi2 = 0; gi2 < gOrder.length; gi2++) {
+      var gid = gOrder[gi2], cg = E.CONTROLLABLE_GHOSTS[gid];
+      if (!cg) continue;
+      var owned = hasGhostOwned(gid);
+      var isActSub = (owned && gid !== 'eye' && curSubG === gid);
+      var actHtml = '';
+      if (owned) {
+        if (gid === 'eye') actHtml = '<div class="inv-shop" style="margin-top:6px"><button type="button" class="disabled" disabled>✓ 核心已驾驭（Q / V / R 操控）</button></div>';
+        else if (isActSub) actHtml = '<div class="inv-shop" style="margin-top:6px"><button type="button" class="disabled" disabled>★ 当前 G 键主动拼图</button></div>';
+        else actHtml = '<div class="inv-shop" style="margin-top:6px"><button type="button" data-equip-ghost="' + esc(gid) + '">设为 G 键主动技能</button></div>';
+      } else {
+        actHtml = '<div class="inv-shop" style="margin-top:6px"><button type="button" data-bind-ghost="' + esc(gid) + '">' + cg.cost + ' 功勋 · 驾驭「' + esc(cg.name) + '」（需 ' + cg.minFloor + ' 楼）</button></div>';
+      }
+      html += '<div class="inv-item ' + (owned ? 'ready' : 'zero') + '">' +
+        '<div class="inv-name">' + esc(cg.name) + ' <em style="font-size:11px;color:#c9a66b">[' + esc(cg.tag) + ']</em></div>' +
+        '<div class="inv-count">' + (owned ? (gid === 'eye' ? ('已驾驭 · 当前 ' + eyeMaxNow() + '/8 层') : '已驾驭 · 被动常驻生效') : ('未驾驭 · 需 ' + cg.minFloor + ' 楼 · ' + cg.cost + ' 功勋')) + '</div>' +
+        '<div class="inv-desc"><b>主动：</b>' + esc(cg.active) + '<br><b>被动：</b>' + esc(cg.passive) + '</div>' +
+        actHtml + '</div>';
+    }
+    html += '</div></div>';
+
+    html += '<div class="inv-section"><h3>出勤与配装规则</h3><div class="inv-item ready" style="grid-column:1/-1"><div class="inv-desc">出发前可在卷宗详情里自由勾选本局要带入的仓库道具；<b>副本难度越高，消耗品限带数量越严（C 级 6 件 / B 级 4 件 / A 级 3 件 / S 级 2 件）</b>，未用完的消耗品结算自动归还仓库。<br><b>老旧柴刀</b>为永久灵异武器，挥砍不消耗、不占消耗品携带名额；<b>红鬼烛×1、棺材钉×1、黄金盒×1</b> 由邮局基础配发。</div></div></div>';
     html += '<div class="inv-section"><h3>仓库物品（' + (Object.keys(ITEM_NAMES).filter(function (k) { return (profile.inv && profile.inv[k]) > 0; }).length) + ' 种有库存）</h3><div class="inv-grid">';
     for (var k in ITEM_NAMES) {
       var n = (profile.inv && profile.inv[k]) || 0;
@@ -1034,7 +1185,7 @@
       '<div class="inv-desc">从<b>一档</b>起步：做副本拿功勋，一档一档把鬼眼推进到死机。四档＝第一次真正死机（睁眼侵蚀减半）；五档送走、六档静止鬼域、七档重启自身、八档大范围重启逐层解开。也可以在副本里碰到第二只鬼时按 E「死机融合」，免费顶开一档。</div>' +
       '<div class="inv-desc"><b>开得越深，每秒侵蚀越快</b>：一档 3.6 / 二档 6.0 / 三档 9.5 / 四档 12 / 五档 18 / 六档 26 / 七档 34 / 八档 44（每秒，再乘难度系数 C 0.85 / B 1 / A 1.15 / S 1.3；已死机减半）。高层鬼域无免费盾，须实时承受侵蚀代价。</div>' +
       '<div class="eye-steps">' + eyeSteps + '</div>' +
-      '<div class="inv-shop">' + (em < 8 ? '<button type="button" id="buy-deadlock">' + ec + ' 功勋 · 推进到' + eyeNextLabel() + '</button>' : '<span>八档 · 大重启已解开</span>') + '</div>' +
+      '<div class="inv-shop">' + (em <= 0 ? '<span>尚未驾驭鬼眼（请先在上方驾驭「鬼眼」）</span>' : (em < 8 ? '<button type="button" id="buy-deadlock">' + ec + ' 功勋 · 推进到' + eyeNextLabel() + '</button>' : '<span>八档 · 大重启已解开</span>')) + '</div>' +
       '</div></div></div>';
     if (shopMsg) html += '<div class="detail-note" style="margin-top:8px">' + esc(shopMsg) + '</div>';
     elItemsBody.innerHTML = html;
@@ -1314,7 +1465,14 @@
     var extra = {};
     for (var lki in loSel) if (loSel[lki] > 0) extra[lki] = loSel[lki];
     runExtra = extra;
-    state = E.newState(kind, plan, env, diff, extra, { eyeMax: eyeMaxNow(), fused: eyeMaxNow() >= 4, ghostKinds: ghostKinds });
+    state = E.newState(kind, plan, env, diff, extra, {
+      eyeMax: eyeMaxNow(),
+      fused: eyeMaxNow() >= 4,
+      ghostKinds: ghostKinds,
+      postFloor: postFloorNow(),
+      ownedGhosts: ownedGhostsNow(),
+      activeSubGhost: activeSubGhostNow()
+    });
     var ex = [];
     for (var ek2 in extra) if (extra[ek2] > 0 && ITEM_NAMES[ek2]) ex.push(ITEM_NAMES[ek2] + (PERM_ITEMS[ek2] ? '（永久）' : ('×' + extra[ek2])));
     state.brief.push('「这单是 ' + diff + ' 级：消耗品限带 ' + carryMax + ' 件（C6 / B4 / A3 / S2，柴刀不占名额）。' + (ex.length ? '本局携带：' + ex.join('、') + '。」' : '未额外携带仓库消耗品。」'));
@@ -1714,11 +1872,19 @@
     }
     var embHud = E.eyeMoveBonus ? E.eyeMoveBonus(lv) : { speedMul: 1, staDrainMul: 1 };
     var spdTag = lv > 0 ? (' · 移速+' + Math.round((embHud.speedMul - 1) * 100) + '% · 省体力' + Math.round((1 - embHud.staDrainMul) * 100) + '%') : '';
-    var eyeHtml = '鬼眼 <b>' + (lv > 0
-      ? '● ' + CN_STACK[lv] + '（' + lv + '/' + stackMax + '）' +
-        ' · 侵蚀 +' + E.eyeDrain(state).toFixed(1) + '/秒' + spdTag + staticTag + rTag +
-        (state.eyeHeld && !state.eyeFixed && lv < stackMax ? ' · 还在叠…' : '')
-      : (state.eyeLockT > 0 ? '○ 回气 ' + Math.ceil(state.eyeLockT) + 's' : '○ 闭 · Q 开/叠')) + '</b>';
+    var subG = state.activeSubGhost && E.CONTROLLABLE_GHOSTS && E.CONTROLLABLE_GHOSTS[state.activeSubGhost] && E.hasOwnedGhost && E.hasOwnedGhost(state, state.activeSubGhost)
+      ? E.CONTROLLABLE_GHOSTS[state.activeSubGhost] : null;
+    var subTag = subG ? ('　|　G ' + subG.name + ((state.subGhostCd || 0) > 0 ? ('(' + Math.ceil(state.subGhostCd) + 's)') : '就绪')) : '';
+    var eyeHtml;
+    if ((state.eyeMax || 0) <= 0) {
+      eyeHtml = '身份 <b>○ 普通人 · ' + (E.POST_FLOORS && E.POST_FLOORS[state.postFloor || 1] ? E.POST_FLOORS[state.postFloor || 1].title : '一楼信使') + '（未驾驭鬼眼）' + subTag + '</b>';
+    } else {
+      eyeHtml = '鬼眼 <b>' + (lv > 0
+        ? '● ' + CN_STACK[lv] + '（' + lv + '/' + stackMax + '）' +
+          ' · 侵蚀 +' + E.eyeDrain(state).toFixed(1) + '/秒' + spdTag + staticTag + rTag +
+          (state.eyeHeld && !state.eyeFixed && lv < stackMax ? ' · 还在叠…' : '')
+        : (state.eyeLockT > 0 ? '○ 回气 ' + Math.ceil(state.eyeLockT) + 's' : '○ 闭 · Q 开/叠')) + subTag + '</b>';
+    }
     if (elEyeInd._h !== eyeHtml) { elEyeInd._h = eyeHtml; elEyeInd.innerHTML = eyeHtml; }
 
     // 手电：鬼靠近时闪 / 失灵（按 F 拍手电可硬重启；关灯 2.5s 进入暗适应）
@@ -1987,6 +2153,7 @@
     } else if (ctxObj.nearExit()) {
       var exNow = E.canExtract ? E.canExtract(state, ctxObj) : { ok: false };
       if (exNow.ok) txt = 'E  ' + exNow.label + '（任务已达成！）';
+      else if ((state.eyeMax || 0) <= 0) txt = E.candleActive(state) ? (eHeld ? '……借红鬼烛火冲出封锁区（放弃本单）' : '按住 E · 借红鬼烛火强行撤离（放弃本单）') : '完成任务目标后返回南门按 E 撤离（或按 1 点燃红鬼烛强行撤退）';
       else txt = state.eyeLevel >= 1 ? (eHeld ? '……撕开鬼域中（放弃本单）' : '按住 E · 撕开鬼域离开（放弃本单）') : '按住 Q 叠鬼眼，再按住 E · 撕开鬼域离开（放弃本单）';
     } else {
       var e = nearestEnt();
@@ -2860,6 +3027,12 @@
     });
     if (elItemsBack) elItemsBack.addEventListener('click', openMenuFromItems);
     if (elItemsBody) elItemsBody.addEventListener('click', function (ev) {
+      var pu = ev.target && ev.target.closest ? ev.target.closest('#btn-post-up') : null;
+      if (pu) { tryPromotePostFloor(); return; }
+      var bg = ev.target && ev.target.closest ? ev.target.closest('[data-bind-ghost]') : null;
+      if (bg) { tryBindGhost(bg.getAttribute('data-bind-ghost')); return; }
+      var eg = ev.target && ev.target.closest ? ev.target.closest('[data-equip-ghost]') : null;
+      if (eg) { tryEquipSubGhost(eg.getAttribute('data-equip-ghost')); return; }
       var b = ev.target && ev.target.closest ? ev.target.closest('#buy-deadlock') : null;
       if (b) { tryBuyDeadlock(); return; }
       var bi = ev.target && ev.target.closest ? ev.target.closest('[data-buy]') : null;
@@ -3069,6 +3242,7 @@
     // 睁鬼眼 / 点鬼烛 才恢复本来速度；把鬼制住/燎退 才会从里世界跌回现实
     var warped = otherWorld();
     var emb = (E.eyeMoveBonus && state) ? E.eyeMoveBonus(state.eyeLevel) : { speedMul: 1, staDrainMul: 1, staRegenMul: 1 };
+    if (state && E.hasOwnedGhost && E.hasOwnedGhost(state, 'shadow')) emb = { speedMul: emb.speedMul * 1.15, staDrainMul: emb.staDrainMul, staRegenMul: emb.staRegenMul };
     if (staExhaustT > 0) staExhaustT = Math.max(0, staExhaustT - dt);
     var sprinting = moving && !warped && held.has('shift') && stamina > 0.5 && staExhaustT <= 0;
     if (sprinting && crouching) crouching = false;

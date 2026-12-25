@@ -94,6 +94,45 @@ MR.ENGINE = (function () {
   }
   // 鬼眼睁到第几层，每秒侵蚀就按那一层扣（越深越快：一档 3.6 → 八档 44，再乘难度系数；已死机减半）
   // 还原原著：鬼眼上限越高（5~8 层），压制低层鬼眼越游刃有余（例如八层驭鬼者开一/二层几乎无负担），高层 6~8 层仍保持重压。
+  // ---------- 鬼邮局 1~5 楼信使体系 & 自由驾驭厉鬼拼图 ----------
+  var POST_FLOORS = {
+    1: { floor: 1, title: '一楼信使', role: '普通人 · 新人信使', letter: 'white', letterName: '白信', maxGhosts: 1, upCost: 60,  runsNeed: 1, desc: '初入鬼邮局的普通人，体内尚无厉鬼。依靠观察杀人规律与基础灵异物完成白信任务，攒够功勋即可驾驭第一只厉鬼并踏上二楼。' },
+    2: { floor: 2, title: '二楼信使', role: '初入灵异 · 驾驭者', letter: 'yellow', letterName: '黄信', maxGhosts: 2, upCost: 140, runsNeed: 3, desc: '跨过生死线的二楼信使，可同时驾驭 2 只厉鬼形成体内拼图互抑，开始承接黄信与高危灵异现场。' },
+    3: { floor: 3, title: '三楼信使', role: '双鬼平衡 · 资深信使', letter: 'red', letterName: '红信', maxGhosts: 3, upCost: 260, runsNeed: 5, desc: '在邮局红信中活下来的资深驭鬼者，可驾驭 3 只厉鬼，鬼域与副鬼拼图协同压制，直面群鬼绝境。' },
+    4: { floor: 4, title: '四楼信使', role: '邮局老手 · 深层鬼域', letter: 'red', letterName: '红 / 黑信', maxGhosts: 4, upCost: 450, runsNeed: 8, desc: '邮局四楼的老怪物，开放全部 4 只厉鬼驾驭上限，足以凭借多鬼死机硬撼 S 级恐怖事件。' },
+    5: { floor: 5, title: '五楼信使', role: '邮局掌权者 · 黑信执掌', letter: 'black', letterName: '黑信', maxGhosts: 4, upCost: 0,   runsNeed: 12, desc: '鬼邮局五楼掌权者。多鬼死机彻底平衡，黑信尽在掌控，终结大昌市一切灵异源头。' }
+  };
+  var CONTROLLABLE_ORDER = ['eye', 'shadow', 'hand', 'blood'];
+  var CONTROLLABLE_GHOSTS = {
+    eye: {
+      id: 'eye', name: '鬼眼', tag: '核心鬼域 · Q/V/R', slot: 'main', minFloor: 1, cost: 40,
+      summary: '开启 1~8 层猩红鬼域（窥视/展开/凝缩/缩地/送走/静止/重启）',
+      active: 'Q 键短按开关、长按叠层；4 层起 V 键缩地瞬移；7/8 层 R 键重启。',
+      passive: '随鬼眼上限推进至 4 层死机与 8 层大重启，鬼眼是驾驭体系的核心支柱。'
+    },
+    shadow: {
+      id: 'shadow', name: '无头鬼影', tag: '拼图拼接 · G 键', slot: 'sub', minFloor: 1, cost: 75,
+      summary: '主动拼接躯体回血 + 震退厉鬼；被动潜行提速 + 压制鬼眼侵蚀',
+      active: 'G 键发动：拼接残躯立即回复 +24 生命、压低侵蚀并震僵近身厉鬼 2.6 秒。',
+      passive: '与鬼眼互抑形成拼图平衡（鬼眼侵蚀 -20%），且潜行与移动步速提升。'
+    },
+    hand: {
+      id: 'hand', name: '鬼手', tag: '正面压制 · G 键', slot: 'sub', minFloor: 2, cost: 95,
+      summary: '主动 4.6 秒正面强压制；被动黄金盒加速 + 每局一次致命架挡',
+      active: 'G 键发动：朝前方 240px 内厉鬼探出阴冷鬼手，强制压僵 4.6 秒打断追杀（极佳钉/盒窗口）。',
+      passive: '黄金盒封锁蓄力时间缩短 35%；每局首次濒死袭击自动触发「鬼手架挡」保命留 25 血并震僵厉鬼 3 秒。'
+    },
+    blood: {
+      id: 'blood', name: '鬼血', tag: '冲刷复苏 · G 键', slot: 'sub', minFloor: 2, cost: 115,
+      summary: '主动大幅压侵蚀 + 洗净脚印克柴刀鬼；被动全局减蚀 + 脱战缓回血',
+      active: 'G 键发动：鬼血冲刷体内，立即压降 -18% 灵异侵蚀，并洗净湿鞋与全部地面脚印媒介（完克柴刀鬼）。',
+      passive: '全局鬼眼耗蚀额外 -22%；非追杀状态下持续缓慢止血回血（+1.6 HP/秒）。'
+    }
+  };
+  function hasOwnedGhost(state, id) {
+    return !!(state && Array.isArray(state.ownedGhosts) && state.ownedGhosts.indexOf(id) >= 0);
+  }
+
   function eyeDrain(state, lv) {
     var a = (lv == null) ? ((state && state.eyeLevel) || 0) : lv;
     var l = EYE_LEVELS[a];
@@ -110,7 +149,8 @@ MR.ENGINE = (function () {
       if (M && M[a] != null) masteryK = M[a];
     }
     var balMul = (state && state.flags && state.flags.balancedActive && Math.abs(state.balance || 0) <= 30) ? 0.80 : 1;
-    return l.cost * diffOf(state || {}).eye * (state && state.fused ? 0.5 : 1) * masteryK * balMul;
+    var ghostMul = (hasOwnedGhost(state, 'shadow') ? 0.80 : 1) * (hasOwnedGhost(state, 'blood') ? 0.78 : 1);
+    return l.cost * diffOf(state || {}).eye * (state && state.fused ? 0.5 : 1) * masteryK * balMul * ghostMul;
   }
   // ---------- 高难复合附加杀人规律（A 级 +1 条 / S 级 +2 条；绝不与主规律矛盾；柴刀劈中可直接斩断使其失灵） ----------
   var SUB_RULES = {
@@ -588,11 +628,14 @@ MR.ENGINE = (function () {
     var blines = BRIEF_LINES[mission] || BRIEF_LINES.seal;
     var br = blines[Math.floor(Math.random() * blines.length)];
     var desc = '「' + intro + '」' + br + (sc.note ? sc.note + '。' : '') + (ghostCount > 1 ? '总部加急：里面不止一只厉鬼，至少要备好 ' + ghostCount + ' 份关押手段。' : '') + (mut !== 'normal' ? MUT_INFO[mut].desc : '');
+    var letterMap = { C: { id: 'white', name: '白信', floor: 1 }, B: { id: 'yellow', name: '黄信', floor: 2 }, A: { id: 'red', name: '红信', floor: 3 }, S: { id: 'black', name: '黑信', floor: 4 } };
+    var lm = letterMap[grade] || letterMap.B;
     return {
       id: 't' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36) + i,
       v: TASK_VERSION,
-      code: floor + ' · ' + (daylight ? '白天' : '夜里') + ' · ' + ti.name + '单',
+      code: lm.name + ' · ' + floor + ' · ' + (daylight ? '白天' : '夜里') + ' · ' + ti.name + '单',
       grade: grade, mission: mission, kind: kind,
+      letter: lm.id, letterName: lm.name, postFloor: lm.floor,
       ghosts: ghosts, ghostCount: ghosts.length,
       env: { daylight: daylight, domain: dom, mission: mission, scene: sceneId, mut: mut },
       seed: Math.floor(Math.random() * 4294967296),
@@ -1266,9 +1309,16 @@ MR.ENGINE = (function () {
       var issue = Math.min(2, opts.ghostKinds.length - 1);
       items.box += issue; items.nail += issue; items.candle += issue;
     }
+    var initEyeMax = (opts && opts.eyeMax !== undefined && opts.eyeMax !== null) ? Math.min(8, Math.max(0, opts.eyeMax | 0)) : 3;
+    var initOwned = (opts && Array.isArray(opts.ownedGhosts)) ? opts.ownedGhosts.slice() : (initEyeMax > 0 ? ['eye'] : []);
+    var initSub = (opts && typeof opts.activeSubGhost === 'string') ? opts.activeSubGhost : '';
+    var initFloor = (opts && opts.postFloor) ? Math.min(5, Math.max(1, opts.postFloor | 0)) : 1;
     return {
       t: 0,
-      eyeMax: (opts && opts.eyeMax) ? Math.min(8, Math.max(1, opts.eyeMax | 0)) : 3,   // 鬼眼最高能开到第几层（成长：1→8；引擎旧单测默认 3）
+      eyeMax: initEyeMax,   // 鬼眼最高层数：0=普通人未驾驭鬼眼，1~8=已驾驭鬼眼；引擎旧单测默认 3
+      postFloor: initFloor,
+      ownedGhosts: initOwned,
+      activeSubGhost: initSub,
       fused: !!(opts && opts.fused),
       eyeLockT: 0,                                   // 用了重启之后鬼眼要闭一会儿（秒）
       ctrlT: 0, ctrlLv: 0,                           // 保留字段兼容旧档（已取消免费控制时间）
@@ -1489,16 +1539,64 @@ MR.ENGINE = (function () {
     guardErosionDeath(state, 'revive', ui, { cause: 'blink' });
     return true;
   }
-  // 体内双鬼平衡主动技「副鬼拼图压制」（G 键）：
-  // 鬼眼开启会把体内平衡推向正侧（+），催动副鬼拼图拉向负侧（-），在平衡区间内可大幅压回鬼眼侵蚀并震退近身厉鬼；过度滥用则触发副鬼反噬。
+  // 体内多鬼拼图主动技（G 键）：
+  // 若已驾驭并装备指定副鬼（无头鬼影 / 鬼手 / 鬼血），释放对应厉鬼的专属主动能力；
+  // 普通人（未驾驭任何副鬼且显式为空）则提示前往鬼邮局驾驭厉鬼；旧单测默认走原双鬼平衡反压制。
   function trySubGhost(state, ctx, ui) {
     if (!state || state.ended || !ctx || !ctx.player) return false;
+    var sub = state.activeSubGhost || '';
+    var hasSub = !!(sub && hasOwnedGhost(state, sub));
+    if (!hasSub && Array.isArray(state.ownedGhosts) && state.ownedGhosts.length === 0) {
+      if (ui && ui.toast) ui.toast('你目前仍是普通人，体内尚未驾驭任何厉鬼——先完成鬼邮局任务攒功勋驾驭拼图。');
+      return false;
+    }
     if ((state.subGhostCd || 0) > 0) {
-      if (ui && ui.toast) ui.toast('副鬼拼图尚在平息中（剩 ' + state.subGhostCd.toFixed(1) + 's）。');
+      if (ui && ui.toast) ui.toast('体内厉鬼拼图尚在平息中（剩 ' + state.subGhostCd.toFixed(1) + 's）。');
       return false;
     }
     var g = state.ghost, p = ctx.player;
     var prevBal = state.balance || 0;
+    // 1) 鬼手：4.6 秒正面强压制 + 打断追杀（极佳钉入/装盒窗口）
+    if (sub === 'hand' && hasSub) {
+      state.subGhostCd = 11.0;
+      state.balance = Math.max(-100, prevBal - 26);
+      var dH = g ? dist(g.x, g.y, p.x, p.y) : 999;
+      if (g && g.mode !== 'pinned' && g.mode !== 'vanish' && dH <= 240) {
+        g.staggerT = Math.max(g.staggerT || 0, 4.6);
+        if (g.mode === 'hunt' || g.mode === 'attack') { g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; }
+        g.cryOn = false; g.knockOn = false;
+        state.erosion = Math.min(100, (state.erosion || 0) + 4);
+        if (ui) {
+          if (ui.sfx) ui.sfx('windup');
+          if (ui.flash) ui.flash('gold');
+          if (ui.shake) ui.shake(3.8, 0.28);
+          if (ui.toast) ui.toast('【鬼手压制】阴冷鬼手按住目标——强制压僵 4.6 秒！趁机钉死或装盒！');
+        }
+        guardErosionDeath(state, 'revive', ui, { cause: 'sub_backlash' });
+        return true;
+      }
+      state.subGhostCd = 4.0;
+      if (ui && ui.toast) ui.toast('【鬼手】前方 240px 内未触及厉鬼本体（冷却 4 秒）。');
+      return true;
+    }
+    // 2) 鬼血：大幅压降侵蚀 -18% + 洗净湿鞋与地面全部脚印媒介（完美克制柴刀鬼）
+    if (sub === 'blood' && hasSub) {
+      state.subGhostCd = 12.0;
+      state.balance = Math.max(-100, prevBal - 24);
+      state.erosion = Math.max(MIN_EROSION, (state.erosion || 0) - 18);
+      state.wetFeetT = 0;
+      if (Array.isArray(state.playerTrail)) state.playerTrail.length = 0;
+      state.hp = Math.min(state.maxHp || 100, (state.hp || 100) + 10);
+      if (state.flags) state.flags.balancedActive = Math.abs(state.balance) <= 30;
+      if (ui) {
+        if (ui.sfx) ui.sfx('whisper');
+        if (ui.flash) ui.flash('blood');
+        if (ui.shake) ui.shake(2.4, 0.2);
+        if (ui.toast) ui.toast('【鬼血冲刷】体内鬼血奔涌：侵蚀骤降 18%、回复 10 生命，并洗净了地面全部脚印媒介！');
+      }
+      return true;
+    }
+    // 3) 无头鬼影（或默认双鬼平衡压制）
     state.subGhostCd = 8.5;
     state.balance = Math.max(-100, prevBal - 34);
     if (prevBal < -55) {
@@ -1516,6 +1614,9 @@ MR.ENGINE = (function () {
     }
     var eroDrop = prevBal >= 10 ? 12 : 8;
     state.erosion = Math.max(MIN_EROSION, (state.erosion || 0) - eroDrop);
+    if (sub === 'shadow' && hasSub) {
+      state.hp = Math.min(state.maxHp || 100, (state.hp || 100) + 24);
+    }
     if (state.flags) state.flags.balancedActive = Math.abs(state.balance) <= 30;
     var pushed = false;
     if (g && g.mode !== 'pinned' && g.mode !== 'vanish') {
@@ -1531,7 +1632,7 @@ MR.ENGINE = (function () {
       if (ui.flash) ui.flash('gold');
       if (ui.shake) ui.shake(3.0, 0.25);
       if (ui.toast) {
-        ui.toast('副鬼拼图反压制：鬼眼侵蚀回落 ' + eroDrop + '%' +
+        ui.toast((sub === 'shadow' && hasSub ? '【无头鬼影·拼接】回复 24 生命、侵蚀回落 ' : '副鬼拼图反压制：鬼眼侵蚀回落 ') + eroDrop + '%' +
           (pushed ? '，并震僵近身厉鬼 2.6 秒！' : '。') +
           (state.flags && state.flags.balancedActive ? '（已入双鬼平衡态：鬼眼耗蚀 -20%）' : ''));
       }
@@ -1930,6 +2031,15 @@ MR.ENGINE = (function () {
     ui.shake(7, 0.45); ui.flash('blood');
     if (state.erosion < 100 && state.hp > 0 && !state.understood) gainInsight(state, ctx, ui, 1, '挨了这一下，你摸到一点门道');   // 挨了一下没死：只算一条凭据，还看不透
     if (state.hp <= 0) {
+      if (hasOwnedGhost(state, 'hand') && state.flags && !state.flags.handBlockUsed) {
+        state.flags.handBlockUsed = true;
+        state.hp = 25;
+        g.staggerT = Math.max(g.staggerT || 0, 3.0);
+        g.mode = 'idle'; g.huntT = 0; g.huntLoseT = 0; g.calmT = 2.6; g.hitCool = 3.2;
+        if (ui && ui.flash) ui.flash('gold');
+        if (ui && ui.toast) ui.toast('【鬼手被动·架挡】鬼手本能抬起硬扛致命一击！保住 25 生命并震僵厉鬼 3 秒（每局一次）。');
+        return;
+      }
       state.hp = 0;
       end(state, 'devoured', ui, { cause: 'ghost_strike', killer: kind });
       return;
@@ -3475,6 +3585,9 @@ MR.ENGINE = (function () {
     } else {
       state.hideBreath = Math.min(100, (state.hideBreath == null ? 100 : state.hideBreath) + 22 * dt);
     }
+    if (hasOwnedGhost(state, 'blood') && state.hp > 0 && state.hp < (state.maxHp || 100) && state.ghost && state.ghost.mode !== 'hunt' && state.ghost.mode !== 'attack') {
+      state.hp = Math.min(state.maxHp || 100, state.hp + 1.6 * dt);
+    }
     // 黄金盒扣下去要按住 BOX_HOLD 秒：期间它得一直被钉住 / 被鬼域定死，你也得贴在跟前；它一挣开这盒就白扣
     if (state.boxCharge > 0 && !state.ended) {
       var gbx = state.ghost, pbx = ctx.player;
@@ -3907,11 +4020,15 @@ MR.ENGINE = (function () {
   // 下面的 setEyeHold 保留为旧的“按住逐层加深”引擎接口（旧规则测试仍会使用）。
   function openEyeAt(state, level, ui) {
     if (!state || state.ended) return false;
+    if ((state.eyeMax || 0) <= 0) {
+      if (ui && ui.toast) ui.toast('你目前仍是普通人，尚未驾驭「鬼眼」——先在鬼邮局攒功勋驾驭厉鬼。');
+      return false;
+    }
     if (state.eyeLockT > 0) {
       if (ui && ui.toast) ui.toast('鬼眼还在回气，再等 ' + Math.ceil(state.eyeLockT) + ' 秒。');
       return false;
     }
-    var maxLv = Math.min(8, Math.max(1, state.eyeMax || 3));
+    var maxLv = Math.min(8, Math.max(1, state.eyeMax));
     var lv = Math.max(1, Math.min(maxLv, level | 0));
     var prevLv = state.eyeLevel || 0;
     var sameActive = !!(state.eyeHeld && state.eyeFixed && state.eyeLevel === lv);
@@ -3948,6 +4065,10 @@ MR.ENGINE = (function () {
   // 开始叠：闭着就睁开第一只；已经睁着（松手锁住过）就接着往上叠（eyeHoldT 接到当前重数的阈值上）。
   function eyeStackStart(state, ui) {
     if (!state || state.ended) return false;
+    if ((state.eyeMax || 0) <= 0) {
+      if (ui && ui.toast) ui.toast('你目前仍是普通人，尚未驾驭「鬼眼」——先完成邮局送信攒功勋驾驭厉鬼。');
+      return false;
+    }
     if (state.eyeLockT > 0) {
       if (ui && ui.toast) ui.toast('鬼眼还在回气，再等 ' + Math.ceil(state.eyeLockT) + ' 秒。');
       return false;
@@ -3989,6 +4110,7 @@ MR.ENGINE = (function () {
 
   function setEyeHold(state, held, ui) {
     if (state.ended) return;
+    if (held && (state.eyeMax || 0) <= 0) return;
     if (held && state.eyeLockT > 0) return;      // 用了七 / 八层回溯之后：鬼眼要先闭一会儿才能再睁
     if (state.eyeHeld === held) return;
     state.eyeHeld = held;
@@ -4292,17 +4414,18 @@ MR.ENGINE = (function () {
       knifeSwing(state, ctx, ui);
       return;
     }
-    if (slot === 3) { // 黄金盒：只扣得下被钉住 / 被鬼域定死的鬼，而且要按住 0.75 秒（期间它挣开就白扣）
+    if (slot === 3) { // 黄金盒：只扣得下被钉住 / 被鬼域定死的鬼，而且要按住 0.75 秒（驾驭鬼手时加速 35%）
       if (state.items.box <= 0) return;
       if (state.boxCharge > 0) return;
+      var holdNeed = hasOwnedGhost(state, 'hand') ? +(BOX_HOLD * 0.65).toFixed(3) : BOX_HOLD;
       if (g.mode === 'pinned' && f.d < BOX_RANGE) {
-        state.boxCharge = BOX_HOLD; state.boxBy = 'nail';
+        state.boxCharge = holdNeed; state.boxBy = 'nail';
         if (ui.toast) ui.toast('黄金盒正在合盖封锁，按住别松手。');
         ui.sfx('box_hold');
         return;
       }
       if (g.mode === 'trapped' && f.d <= EYE_LEVELS[3].radius + 12) {
-        state.boxCharge = BOX_HOLD; state.boxBy = 'domain';
+        state.boxCharge = holdNeed; state.boxBy = 'domain';
         if (ui.toast) ui.toast('黄金盒正在合盖封锁，按住别松手。');
         ui.sfx('box_hold');
         return;
@@ -4551,7 +4674,8 @@ MR.ENGINE = (function () {
   // ---------- 撕开鬼域（逃生） ----------
   function tearTick(state, dt, ctx, ui, holdingE) {
     if (state.ended) return;
-    if (holdingE && state.eyeLevel >= 1 && ctx.nearExit()) {
+    var canTear = (state.eyeLevel >= 1) || ((state.eyeMax || 0) <= 0 && candleActive(state));
+    if (holdingE && canTear && ctx.nearExit()) {
       state.tear += dt;
       if (state.tear >= TEAR_TIME) {
         state.tear = 0;
@@ -4674,6 +4798,7 @@ MR.ENGINE = (function () {
     return n;
   }
   return {
+    POST_FLOORS: POST_FLOORS, CONTROLLABLE_GHOSTS: CONTROLLABLE_GHOSTS, CONTROLLABLE_ORDER: CONTROLLABLE_ORDER, hasOwnedGhost: hasOwnedGhost,
     EYE_LEVELS: EYE_LEVELS, LEVEL2_T: LEVEL2_T, LEVEL3_T: LEVEL3_T,
     REGEN: REGEN, HIT_DMG: HIT_DMG, WATCH_LIMIT: WATCH_LIMIT,
     PIN_TIME: PIN_TIME, CANDLE_R: CANDLE_R, CANDLE_SECONDS: CANDLE_SECONDS, CANDLE_BASE: CANDLE_BASE, CANDLE_ATTACK: CANDLE_ATTACK,

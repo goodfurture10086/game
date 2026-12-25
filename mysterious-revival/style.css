@@ -2190,3 +2190,14 @@ canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: no
   border-color: #f5d37e !important; color: #fff8e2 !important;
   box-shadow: 0 6px 22px rgba(212, 152, 46, 0.4) !important;
 }
+
+/* v6.0 鬼邮局信封色标（白信 / 黄信 / 红信 / 黑信） */
+.po-letter {
+  display: inline-block; font-style: normal; font-weight: 700; font-size: .85em;
+  padding: .08em .42em; margin-right: .35em; border-radius: 2px; letter-spacing: .08em;
+  vertical-align: baseline;
+}
+.po-letter.l-white  { background: #e8e4d8; color: #24221e; border: 1px solid #b8b09a; }
+.po-letter.l-yellow { background: #c49834; color: #1b1408; border: 1px solid #e6c468; }
+.po-letter.l-red    { background: #941e1c; color: #ffe6dc; border: 1px solid #d4483e; }
+.po-letter.l-black  { background: #141216; color: #e2c078; border: 1px solid #967238; box-shadow: 0 0 8px rgba(180,40,36,.45); }

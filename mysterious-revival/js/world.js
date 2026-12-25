@@ -74,8 +74,14 @@ MR.WORLD = (function () {
     var grid = [];
     var outdoorMap = [];
     for (var gy = 0; gy < H; gy++) { grid.push(new Array(W).fill(0)); outdoorMap.push(new Array(W).fill(0)); }
-    var leaves = [], doors = [], landmarks = [];
+    var leaves = [], doors = [], landmarks = [], houses = [];
     var millInfo = null;
+    function addHouse(x0, y0, x1, y1, roofStyle, opt) {
+      var h = { x0: x0, y0: y0, x1: x1, y1: y1, roofStyle: roofStyle || 'gable_tile' };
+      if (opt) for (var hk in opt) h[hk] = opt[hk];
+      houses.push(h);
+      return h;
+    }
     function carveR(x0, y0, x1, y1) { for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) if (xx >= 0 && yy >= 0 && xx < W && yy < H) grid[yy][xx] = 1; }
     function markOutdoor(x0, y0, x1, y1) { for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) if (xx >= 0 && yy >= 0 && xx < W && yy < H) outdoorMap[yy][xx] = 1; }
     function carveOut(x0, y0, x1, y1) { carveR(x0, y0, x1, y1); markOutdoor(x0, y0, x1, y1); }
@@ -481,84 +487,105 @@ MR.WORLD = (function () {
 
     if (isTpl) {
       if (tplId === 'mall') {
-        // 大昌福仁商场（84×48）：彻底抛弃外环方盒，改为中央挑高星翼中庭 + 十字商业画廊 + 9 间无遮挡旗舰店与后勤区
-        carveR(25, 12, 58, 33);                                              // 环绕中庭的宽阔商业连廊
-        carveR(37, 33, 46, 45);                                              // 南门大入口通道
-        carveR(36, 4, 47, 12);                                               // 北扶梯厅
-        carveR(4, 20, 25, 24); carveR(58, 20, 80, 24);                       // 东西商业画廊
-        tplRoom(29, 15, 54, 30, 'hall');                                     // 中央挑高中庭广场
-        addLandmark('plaza', 41.5, 22.5, { w: 5.4, h: 3.4 });
-        tplRoom(14, 4, 34, 10, 'jewel'); tplDoorH(11, 28); tplDoorV(35, 7);
-        tplRoom(49, 4, 69, 10, 'electronics'); tplDoorH(11, 53); tplDoorV(48, 7);
-        tplRoom(4, 4, 12, 18, 'shelf'); tplDoorH(19, 8); tplDoorV(13, 8);
-        tplRoom(71, 4, 80, 18, 'shelf'); tplDoorH(19, 75); tplDoorV(70, 8);
-        tplRoom(4, 26, 23, 42, 'fitting'); tplDoorH(25, 13); tplDoorV(24, 29);
-        tplRoom(26, 35, 35, 43, 'security'); tplDoorH(34, 30); tplDoorV(36, 39);
-        tplRoom(48, 35, 62, 43, 'warehouse'); tplDoorH(34, 53); tplDoorV(47, 39);
-        tplRoom(64, 26, 80, 43, 'power'); tplDoorH(25, 72); tplDoorV(63, 39);
+        // 大昌福仁商场（84×48）：挑高星翼中庭 + 四向宽阔商业长廊 + 退界玻璃橱窗专柜 + 独立后勤配电翼
+        carveR(24, 13, 59, 32);                                              // 环绕中庭的宽阔商业连廊
+        carveR(37, 32, 46, 45);                                              // 南门旋转门大入口大厅
+        carveR(36, 4, 47, 13);                                               // 北翼扶梯厅
+        carveR(4, 20, 24, 25); carveR(59, 20, 80, 25);                       // 东西商业长廊
+        carveR(16, 12, 23, 20); carveR(60, 25, 67, 34);                      // 错落侧翼采光连廊（打破死板对称）
+        tplRoom(29, 16, 54, 29, 'hall');                                     // 中央挑高中庭广场
+        addLandmark('plaza', 41.5, 22.5, { w: 5.6, h: 3.6 });
+        addLandmark('streetlamp', 31.5, 17.5); addLandmark('streetlamp', 51.5, 27.5);
+        tplRoom(14, 4, 34, 11, 'jewel'); tplDoorH(12, 28); tplDoorV(35, 7);
+        tplRoom(49, 4, 70, 11, 'electronics'); tplDoorH(12, 54); tplDoorV(48, 7);
+        tplRoom(4, 4, 14, 18, 'shelf'); tplDoorH(19, 9); tplDoorV(15, 14);
+        tplRoom(72, 4, 80, 18, 'shelf'); tplDoorH(19, 75); tplDoorV(71, 8);
+        tplRoom(4, 27, 22, 43, 'fitting'); tplDoorH(26, 12); tplDoorV(23, 30);
+        tplRoom(25, 34, 35, 44, 'security'); tplDoorH(33, 30); tplDoorV(36, 39);
+        tplRoom(48, 34, 62, 44, 'warehouse'); tplDoorH(33, 53); tplDoorV(47, 39);
+        tplRoom(64, 27, 80, 44, 'power'); tplDoorH(26, 72); tplDoorV(63, 39);
         leaves[0].name = '中央挑高中庭广场'; leaves[1].name = '黄金珠宝旗舰店'; leaves[2].name = '大型家电数码城';
         leaves[3].name = '西翼鞋包精品区'; leaves[4].name = '东翼生活超市'; leaves[5].name = '品牌服装试衣区';
         leaves[6].name = '保安监控指挥中心'; leaves[7].name = '后勤冷链货梯间'; leaves[8].name = '配电与中央空调机房';
       } else if (tplId === 'mill') {
-        // 旧纺织厂（84×48）：超大锯齿主纺纱车间（1200 格！）+ 东翼印染锅炉区 + 南侧露天货车装卸坪
-        carveR(4, 29, 79, 32);                                               // 横贯厂区的宽阔物流主道
-        carveOut(34, 33, 50, 45);                                            // 南门露天装卸货场
-        tplRoom(4, 4, 53, 27, 'loom');                                       // 超巨型无隔断主纺纱大车间
-        carveR(12, 28, 16, 28); carveR(39, 28, 44, 28); tplDoorH(28, 26);    // 宽卷帘货门 + 侧门
-        tplRoom(55, 4, 79, 15, 'warehouse'); tplDoorV(54, 9);
-        tplRoom(55, 17, 79, 27, 'power'); tplDoorV(54, 22); tplDoorH(16, 67); tplDoorH(28, 67);
-        tplRoom(4, 34, 17, 44, 'locker'); tplDoorH(33, 10);
-        tplRoom(19, 34, 32, 44, 'office'); tplDoorH(33, 25); tplDoorV(18, 39); tplDoorV(33, 39);
-        tplRoom(36, 35, 48, 42, 'hall', true);                               // 厂区露天装卸坪
-        addLandmark('streetlamp', 35.0, 36.0); addLandmark('streetlamp', 49.0, 36.0);
-        tplRoom(52, 34, 65, 44, 'warehouse'); tplDoorH(33, 58); tplDoorV(51, 39);
-        tplRoom(67, 34, 79, 44, 'security'); tplDoorH(33, 73); tplDoorV(66, 39);
+        // 旧纺织厂（84×48）：锯齿屋顶主纺纱大车间 + 露天货车装卸院坪 + 独立门房/澡堂/调度办公楼 + 东翼印染锅炉车间
+        carveOut(24, 32, 60, 45);                                            // 南侧宽阔露天水泥装卸院坪
+        carveR(4, 28, 79, 31);                                               // 横贯南北厂区的物流主干道
+        carveOut(52, 28, 60, 31);                                            // 东侧露天通道口
+        tplRoom(4, 4, 51, 26, 'loom');                                       // 一号巨型锯齿顶纺纱大车间
+        carveR(14, 27, 17, 27); carveR(38, 27, 42, 27); tplDoorH(27, 27);    // 双卷帘货门 + 车间中门
+        addHouse(3, 3, 52, 27, 'sawtooth', { ridgeAxis: 'x', name: '一号纺纱主厂房' });
+        tplRoom(54, 4, 79, 14, 'warehouse'); tplDoorV(53, 9);
+        tplRoom(54, 16, 79, 26, 'power'); tplDoorV(53, 21); tplDoorH(15, 67); tplDoorH(27, 67);
+        addHouse(53, 3, 80, 27, 'sawtooth', { ridgeAxis: 'x', name: '东翼印染锅炉房' });
+        tplRoom(4, 33, 14, 44, 'locker'); tplDoorH(32, 9);
+        tplRoom(16, 33, 22, 44, 'office'); tplDoorH(32, 19); tplDoorV(15, 38); tplDoorV(23, 38);
+        addHouse(3, 32, 23, 45, 'flat_parapet', { name: '西翼办公与澡堂楼' });
+        tplRoom(28, 34, 56, 43, 'hall', true);                               // 厂区露天装卸坪
+        addLandmark('streetlamp', 27.0, 35.0); addLandmark('streetlamp', 57.0, 35.0);
+        addLandmark('streetlamp', 36.0, 42.0); addLandmark('tree', 26.0, 42.0); addLandmark('tree', 58.0, 42.0);
+        tplRoom(62, 33, 71, 44, 'warehouse'); tplDoorH(32, 66); tplDoorV(61, 38);
+        tplRoom(73, 33, 80, 44, 'security'); tplDoorH(32, 76); tplDoorV(72, 38);
+        addHouse(61, 32, 81, 45, 'gable_tile', { ridgeAxis: 'x', name: '东门保卫与原料库' });
         leaves[0].name = '一号巨型纺纱大车间'; leaves[1].name = '成品坯布大仓库'; leaves[2].name = '印染锅炉配电房';
         leaves[3].name = '工人更衣澡堂'; leaves[4].name = '厂长调度办公室'; leaves[5].name = '厂区露天装卸坪';
         leaves[6].name = '棉纱原料后仓'; leaves[7].name = '厂区保卫门房';
       } else if (tplId === 'hospital') {
-        // 康宁医院（84×48）：真实「工 / 王」字形住院大楼 —— 东西主干廊 + 双侧翼纵廊 + 东侧露天急救车停靠院落 + 隔离北翼手术室/太平间
-        carveR(4, 22, 79, 26);                                               // 东西向医院主干长廊
-        carveR(38, 14, 45, 45);                                              // 南门急诊大厅至北翼手术廊纵轴
-        carveR(19, 5, 21, 42);                                               // 西住院翼纵廊
-        carveR(62, 5, 64, 42);                                               // 东住院翼纵廊
-        carveOut(47, 29, 60, 42);                                            // 东南露天急救车停靠院落
-        carveR(46, 35, 46, 38); tplDoorV(61, 35);
-        addLandmark('streetlamp', 50.0, 32.0); addLandmark('streetlamp', 57.0, 39.0);
-        addLandmark('tree', 57.0, 32.0);
-        tplRoom(33, 20, 50, 26, 'hall');                                     // 中央护士分诊大厅
-        tplRoom(4, 5, 17, 20, 'fitting'); tplDoorV(18, 12); tplDoorH(21, 10);
-        tplRoom(4, 28, 17, 42, 'fitting'); tplDoorV(18, 34); tplDoorH(27, 10);
-        tplRoom(66, 5, 79, 20, 'fitting'); tplDoorV(65, 12); tplDoorH(21, 72);
-        tplRoom(66, 28, 79, 42, 'warehouse'); tplDoorV(65, 34); tplDoorH(27, 72);
-        tplRoom(23, 4, 40, 12, 'electronics'); tplDoorH(13, 38); tplDoorV(22, 8);
-        addLandmark('opLamp', 28.5, 8.0); addLandmark('opLamp', 34.5, 8.0);
-        tplRoom(43, 4, 60, 12, 'power'); tplDoorH(13, 43); tplDoorV(61, 8);
-        tplRoom(23, 28, 36, 42, 'security'); tplDoorH(27, 28); tplDoorV(37, 35); tplDoorV(22, 35);
+        // 康宁医院（84×48）：南侧露天急诊落客院落 + 「工」字主住院楼 + 东西病房纵翼 + 北翼隔离手术/太平间
+        carveOut(48, 28, 61, 44);                                            // 东南露天急救车停靠院落
+        carveOut(36, 41, 47, 45);                                            // 南门露天急诊落客檐廊
+        carveR(4, 22, 79, 25);                                               // 东西向主住院长廊
+        carveR(37, 13, 46, 41);                                              // 急诊大厅至北翼手术廊中轴
+        carveR(18, 5, 20, 42);                                               // 西住院翼纵廊
+        carveR(63, 5, 65, 42);                                               // 东住院翼纵廊
+        carveR(47, 34, 47, 38); tplDoorV(62, 34);
+        addLandmark('streetlamp', 51.0, 31.0); addLandmark('streetlamp', 58.0, 40.0);
+        addLandmark('tree', 58.0, 31.0); addLandmark('tree', 50.0, 41.0);
+        tplRoom(32, 19, 51, 26, 'hall');                                     // 中央护士分诊大厅
+        tplRoom(4, 5, 16, 20, 'fitting'); tplDoorV(17, 12); tplDoorH(21, 10);
+        tplRoom(4, 27, 16, 43, 'fitting'); tplDoorV(17, 35); tplDoorH(26, 10);
+        tplRoom(67, 5, 79, 20, 'fitting'); tplDoorV(66, 12); tplDoorH(21, 73);
+        tplRoom(67, 27, 79, 43, 'warehouse'); tplDoorV(66, 35); tplDoorH(26, 73);
+        tplRoom(22, 4, 40, 12, 'electronics'); tplDoorH(13, 38); tplDoorV(21, 8);
+        addLandmark('opLamp', 28.0, 8.0); addLandmark('opLamp', 35.0, 8.0);
+        tplRoom(43, 4, 61, 12, 'power'); tplDoorH(13, 44); tplDoorV(62, 8);
+        tplRoom(22, 27, 35, 42, 'security'); tplDoorH(26, 28); tplDoorV(36, 34); tplDoorV(21, 34);
+        addHouse(3, 4, 36, 43, 'flat_parapet', { name: '西翼住院大楼' });
+        addHouse(66, 4, 80, 44, 'flat_parapet', { name: '东翼住院与药房楼' });
+        addHouse(21, 3, 62, 26, 'flat_parapet', { name: '门诊手术主楼' });
         leaves[0].name = '中央护士分诊大厅'; leaves[1].name = '西一重症住院病区'; leaves[2].name = '西二急诊观察区';
         leaves[3].name = '东一隔离住院病区'; leaves[4].name = '中心药房与血库'; leaves[5].name = '一号无影手术室';
         leaves[6].name = '地下太平间冷库'; leaves[7].name = '急诊挂号与值班大厅';
       } else if (tplId === 'school') {
-        // 大昌中学（84×48）：彻底打破对称！左半区超大露天田径操场 + 右侧单面敞廊 L 型教学大楼
-        carveOut(4, 4, 45, 45);                                              // 整个西半区全露天田径操场与跑道
-        carveR(47, 4, 50, 44);                                               // 东侧教学楼单面通透外廊
-        carveR(46, 15, 46, 18); carveR(46, 30, 46, 33); carveR(46, 41, 46, 44); // 三处风雨连廊入口
-        tplRoom(6, 7, 42, 38, 'hall', true);                                 // 露天田径大操场
-        addLandmark('flagpole', 24.0, 22.5);
-        addLandmark('hoop', 14.0, 22.5); addLandmark('hoop', 34.0, 22.5);
-        addLandmark('tree', 8.0, 9.0); addLandmark('tree', 40.0, 9.0);
-        addLandmark('tree', 8.0, 36.0); addLandmark('tree', 40.0, 36.0);
-        addLandmark('streetlamp', 18.0, 41.0); addLandmark('streetlamp', 34.0, 41.0); addLandmark('streetlamp', 44.0, 22.5);
+        // 大昌中学（84×48）：西半区大露天田径操场 + 西南独栋传达门房 + 东侧带檐单面敞廊 L 型教学主楼（满排教室窗直望操场）
+        carveOut(3, 3, 46, 45);                                              // 整个西半区全露天田径操场与校园林荫道
+        carveR(47, 4, 50, 44);                                               // 东侧教学楼单面通透风雨连廊
+        carveR(46, 10, 46, 12); carveR(46, 24, 46, 27); carveR(46, 38, 46, 42); // 三处风雨连廊入口
+        // 西南角独栋门卫传达室（打破操场空荡感，有屋顶和窗户！）
+        for (var sy0 = 36; sy0 <= 44; sy0++) for (var sx0 = 4; sx0 <= 15; sx0++) {
+          if (sy0 === 36 || sy0 === 44 || sx0 === 4 || sx0 === 15) { grid[sy0][sx0] = 0; outdoorMap[sy0][sx0] = 0; }
+          else { grid[sy0][sx0] = 1; outdoorMap[sy0][sx0] = 0; }
+        }
+        tplDoorV(15, 39);
+        addHouse(4, 36, 15, 44, 'flat_parapet', { name: '校门值班门房' });
+        tplRoom(8, 6, 42, 33, 'hall', true);                                 // 露天田径大操场
+        addLandmark('flagpole', 25.0, 20.0);
+        addLandmark('hoop', 15.0, 20.0); addLandmark('hoop', 35.0, 20.0);
+        addLandmark('tree', 7.0, 8.0); addLandmark('tree', 41.0, 8.0);
+        addLandmark('tree', 7.0, 31.0); addLandmark('tree', 41.0, 33.0);
+        addLandmark('streetlamp', 20.0, 40.0); addLandmark('streetlamp', 36.0, 40.0); addLandmark('streetlamp', 44.5, 20.0);
         tplRoom(52, 4, 80, 11, 'fitting'); tplDoorV(51, 7); addLandmark('blackboard', 66.0, 4.3);
         tplRoom(52, 13, 80, 20, 'fitting'); tplDoorV(51, 16); addLandmark('blackboard', 66.0, 13.3);
         tplRoom(52, 22, 80, 29, 'electronics'); tplDoorV(51, 25); addLandmark('blackboard', 66.0, 22.3);
         tplRoom(52, 31, 80, 38, 'fitting'); tplDoorV(51, 34); addLandmark('blackboard', 66.0, 31.3);
         tplRoom(52, 40, 66, 45, 'security'); tplDoorV(51, 42);
         tplRoom(68, 40, 80, 45, 'warehouse'); tplDoorH(39, 74); tplDoorV(67, 42);
+        leaves.push({ x0: 5, y0: 37, x1: 14, y1: 43, theme: 'office', name: '校门传达值班室', outdoor: false });
+        addHouse(51, 3, 81, 46, 'gable_tile', { ridgeAxis: 'z', name: '东翼主教学大楼' });
         leaves[0].name = '露天田径大操场'; leaves[1].name = '高一(1)班教室'; leaves[2].name = '高一(2)班教室';
-        leaves[3].name = '理化阶梯实验室'; leaves[4].name = '高二合班大教室'; leaves[5].name = '校门值班与教务室'; leaves[6].name = '体育器材与广播室';
+        leaves[3].name = '理化阶梯实验室'; leaves[4].name = '高二合班大教室'; leaves[5].name = '教务与年级办公室'; leaves[6].name = '体育器材与广播室';
       } else if (tplId === 'qizhong') {
-        // 大昌七中（84×48）：原著经典封闭式「回」字形天井老教学楼 —— 中央露天天井 + 四面环绕回廊 + 四向教室围合
+        // 大昌七中（84×48）：原著经典封闭式「回」字形青瓦天井老教学楼 —— 中央阴雾露天天井 + 四面回廊 + 四翼老式瓦顶教学楼
         carveOut(25, 16, 58, 31);                                            // 中央下沉露天阴雾天井
         carveR(20, 12, 63, 14); carveR(20, 33, 63, 35);                      // 南北封闭回廊
         carveR(20, 12, 22, 35); carveR(61, 12, 63, 35);                      // 东西封闭回廊
@@ -577,35 +604,47 @@ MR.WORLD = (function () {
         tplRoom(65, 12, 79, 35, 'jewel'); tplDoorV(64, 18); tplDoorV(64, 29);
         tplRoom(4, 37, 37, 44, 'security'); tplDoorH(36, 26); tplDoorV(38, 40);
         tplRoom(46, 37, 79, 44, 'office'); tplDoorH(36, 56); tplDoorV(45, 40);
+        addHouse(3, 3, 80, 14, 'gable_tile', { ridgeAxis: 'x', name: '北翼高三教学楼' });
+        addHouse(3, 33, 38, 45, 'gable_tile', { ridgeAxis: 'x', name: '南西翼政教楼' });
+        addHouse(45, 33, 80, 45, 'gable_tile', { ridgeAxis: 'x', name: '南东翼办公楼' });
+        addHouse(3, 12, 22, 35, 'gable_tile', { ridgeAxis: 'z', name: '西翼旧图书馆' });
+        addHouse(61, 12, 80, 35, 'gable_tile', { ridgeAxis: 'z', name: '东翼自习楼' });
         leaves[0].name = '回字露天天井中庭'; leaves[1].name = '高三(7)班教室'; leaves[2].name = '高三(8)班教室';
         leaves[3].name = '校园广播播音室'; leaves[4].name = '西翼旧书图书馆'; leaves[5].name = '东翼晚自习大楼';
         leaves[6].name = '政教处与宿管室'; leaves[7].name = '高三教师办公室';
       } else if (tplId === 'community') {
-        // 光明小区 · 七号楼（84×48）：十字露天小区行车道与花园 + 四象限独立多室居民单元楼（无外环假墙廊）
-        carveOut(3, 21, 80, 27);                                             // 东西向露天小区主干道
-        carveOut(38, 4, 45, 45);                                             // 南北向露天小区中轴车道
-        tplRoom(14, 22, 34, 26, 'hall', true);                               // 小区露天中心花园
-        addLandmark('streetlamp', 20.0, 21.5); addLandmark('streetlamp', 41.5, 14.0);
-        addLandmark('streetlamp', 62.0, 21.5); addLandmark('streetlamp', 41.5, 36.0);
-        addLandmark('tree', 10.0, 24.0); addLandmark('tree', 32.0, 24.0);
-        addLandmark('tree', 52.0, 24.0); addLandmark('tree', 72.0, 24.0);
-        // 1 号楼（北侧东西两单元，含内部电梯厅联通门）
-        tplRoom(4, 4, 19, 19, 'fitting'); tplDoorH(20, 11);
-        tplRoom(21, 4, 36, 19, 'shelf'); tplDoorH(20, 28); tplDoorV(20, 11); tplDoorV(37, 11);
-        tplRoom(47, 4, 62, 19, 'shelf'); tplDoorH(20, 54); tplDoorV(46, 11);
-        tplRoom(64, 4, 79, 19, 'fitting'); tplDoorH(20, 71); tplDoorV(63, 11);
-        // 2 号 / 3 号楼（南侧两栋单元楼与物业配电）
-        tplRoom(4, 29, 21, 44, 'shelf'); tplDoorH(28, 12);
-        tplRoom(23, 29, 36, 44, 'security'); tplDoorH(28, 29); tplDoorV(22, 36); tplDoorV(37, 36);
-        tplRoom(47, 29, 63, 44, 'warehouse'); tplDoorH(28, 55); tplDoorV(46, 36);
-        tplRoom(65, 29, 79, 44, 'power'); tplDoorH(28, 72); tplDoorV(64, 36);
+        // 光明小区 · 七号楼（84×48）：露天老小区十字院路与中心小花园 + 4 栋独立带屋顶/阳台的九十年代板式居民单元楼
+        carveOut(3, 20, 80, 28);                                             // 东西向露天小区主干道与绿化带
+        carveOut(37, 3, 46, 45);                                             // 南北向露天小区中轴车道
+        carveOut(3, 3, 80, 4);                                               // 北侧小区围墙林荫小径
+        tplRoom(14, 21, 34, 27, 'hall', true);                               // 小区露天中心花园
+        addLandmark('streetlamp', 20.0, 21.0); addLandmark('streetlamp', 41.5, 12.0);
+        addLandmark('streetlamp', 62.0, 21.0); addLandmark('streetlamp', 41.5, 37.0);
+        addLandmark('tree', 9.0, 24.0); addLandmark('tree', 31.0, 24.0);
+        addLandmark('tree', 53.0, 24.0); addLandmark('tree', 73.0, 24.0);
+        // 1 号楼（西北板式单元楼：101 户 + 西电梯厅）
+        tplRoom(5, 6, 19, 18, 'fitting'); tplDoorH(19, 11);
+        tplRoom(21, 6, 35, 18, 'shelf'); tplDoorH(19, 27); tplDoorV(20, 12); tplDoorV(36, 12);
+        addHouse(4, 5, 36, 19, 'flat_parapet', { name: '1号楼西单元' });
+        // 2 号楼（东北板式单元楼：东电梯厅 + 102 户）
+        tplRoom(48, 6, 62, 18, 'shelf'); tplDoorH(19, 54); tplDoorV(47, 12);
+        tplRoom(64, 6, 78, 18, 'fitting'); tplDoorH(19, 70); tplDoorV(63, 12);
+        addHouse(47, 5, 79, 19, 'flat_parapet', { name: '1号楼东单元' });
+        // 3 号楼（西南居民单元 + 物业值班室）
+        tplRoom(5, 30, 20, 43, 'shelf'); tplDoorH(29, 12);
+        tplRoom(22, 30, 35, 43, 'security'); tplDoorH(29, 28); tplDoorV(21, 36); tplDoorV(36, 36);
+        addHouse(4, 29, 36, 44, 'flat_parapet', { name: '2号楼与物业楼' });
+        // 4 号楼（东南地下储藏楼 + 小区高压配电房）
+        tplRoom(48, 30, 62, 43, 'warehouse'); tplDoorH(29, 54); tplDoorV(47, 36);
+        tplRoom(64, 30, 78, 43, 'power'); tplDoorH(29, 71); tplDoorV(63, 36);
+        addHouse(47, 29, 79, 44, 'flat_parapet', { name: '3号楼与配电房' });
         leaves[0].name = '小区露天中心花园'; leaves[1].name = '1号楼 101 单元'; leaves[2].name = '1号楼 西电梯厅';
         leaves[3].name = '1号楼 东电梯厅'; leaves[4].name = '1号楼 102 单元'; leaves[5].name = '2号楼 201 住户单元';
         leaves[6].name = '小区物业值班室'; leaves[7].name = '3号楼 地下储藏间'; leaves[8].name = '小区高压配电房';
       } else if (tplId === 'huanggang') {
-        // 黄岗村（84×48）：非对称错落的北方阴雾荒村 —— 曲折土路 + 断垣土墙 + 7 栋不同大小与朝向的农村老宅 + 古井晒谷场
+        // 黄岗村（84×48）：曲折阴雾荒村 —— 独立青瓦泥砖老宅群（带真实坡屋顶/挑檐/木格窗/青石门槛）+ 古井晒谷场 + 村口牌坊与断垣院墙
         carveOut(2, 2, 81, 45);
-        function villageHouse(x0, y0, x1, y1, theme, doorSide, name) {
+        function villageHouse(x0, y0, x1, y1, theme, doorSide, name, roofStyle) {
           for (var vy = y0 - 1; vy <= y1 + 1; vy++) for (var vx = x0 - 1; vx <= x1 + 1; vx++) {
             if (vy === y0 - 1 || vy === y1 + 1 || vx === x0 - 1 || vx === x1 + 1) { grid[vy][vx] = 0; outdoorMap[vy][vx] = 0; }
             else { grid[vy][vx] = 1; outdoorMap[vy][vx] = 0; }
@@ -615,27 +654,29 @@ MR.WORLD = (function () {
           else if (doorSide === 'N') tplDoorH(y0 - 1, midX);
           else if (doorSide === 'E') tplDoorV(x1 + 1, midY);
           else if (doorSide === 'W') tplDoorV(x0 - 1, midY);
+          addHouse(x0 - 1, y0 - 1, x1 + 1, y1 + 1, roofStyle || 'gable_tile', { ridgeAxis: (x1 - x0) >= (y1 - y0) ? 'x' : 'z', name: name });
           leaves.push({ x0: x0, y0: y0, x1: x1, y1: y1, theme: theme, name: name, outdoor: false });
         }
-        leaves.push({ x0: 28, y0: 19, x1: 53, y1: 32, theme: 'hall', name: '黄岗村古井晒谷场', outdoor: true });
-        addLandmark('well', 40.5, 25.5);
-        addLandmark('tree', 26.0, 17.0); addLandmark('tree', 55.0, 17.0);
-        addLandmark('tree', 25.0, 32.0); addLandmark('tree', 51.0, 34.0);
-        addLandmark('tree', 21.0, 26.0); addLandmark('tree', 57.0, 24.0);
-        addLandmark('streetlamp', 37.0, 41.0); addLandmark('streetlamp', 45.5, 41.0);
-        // 7 栋非对称错落独栋老宅
-        villageHouse(26, 3, 55, 13, 'jewel', 'S', '黄岗村百年老祠堂');
-        villageHouse(4, 6, 18, 17, 'fitting', 'E', '村长泥砖大宅');
-        villageHouse(61, 4, 78, 14, 'warehouse', 'S', '停棺阴冷堂屋');
-        villageHouse(5, 22, 19, 31, 'electronics', 'E', '荒废老灶房');
-        villageHouse(59, 19, 77, 29, 'shelf', 'W', '村东破败牛棚');
-        villageHouse(7, 36, 26, 43, 'warehouse', 'N', '村西石磨坊');
-        villageHouse(54, 34, 76, 43, 'fitting', 'N', '村尾旧粮仓');
-        // 两段低矮断垣泥土院墙，拉出自然曲折的村巷视线
+        leaves.push({ x0: 27, y0: 19, x1: 53, y1: 31, theme: 'hall', name: '黄岗村古井晒谷场', outdoor: true });
+        addLandmark('well', 40.5, 25.0);
+        addLandmark('arch', 41.5, 41.5, { text: '黄 岗 村' });
+        addLandmark('tree', 25.0, 17.0); addLandmark('tree', 55.0, 17.0);
+        addLandmark('tree', 24.0, 32.0); addLandmark('tree', 51.0, 33.0);
+        addLandmark('tree', 21.0, 26.0); addLandmark('tree', 57.0, 23.0);
+        addLandmark('streetlamp', 36.0, 38.0); addLandmark('streetlamp', 46.5, 38.0);
+        // 7 栋错落独栋北方农村老宅（每栋都有完整四面外墙、木门、木格窗与坡面瓦顶！）
+        villageHouse(26, 3, 55, 13, 'jewel', 'S', '黄岗村百年老祠堂', 'hip_tile');
+        villageHouse(4, 5, 18, 16, 'fitting', 'E', '村长泥砖大宅', 'gable_tile');
+        villageHouse(61, 4, 78, 14, 'warehouse', 'S', '停棺阴冷堂屋', 'gable_tile');
+        villageHouse(5, 21, 18, 30, 'electronics', 'E', '荒废老灶房', 'gable_tile');
+        villageHouse(60, 19, 77, 29, 'shelf', 'W', '村东破败牛棚', 'gable_tile');
+        villageHouse(7, 35, 26, 43, 'warehouse', 'N', '村西石磨坊', 'gable_tile');
+        villageHouse(55, 34, 76, 43, 'fitting', 'N', '村尾旧粮仓', 'gable_tile');
+        // 曲折村巷泥土院墙
         for (var mw1 = 14; mw1 <= 18; mw1++) { grid[mw1][22] = 0; outdoorMap[mw1][22] = 0; }
         for (var mw2 = 30; mw2 <= 32; mw2++) { grid[mw2][56] = 0; outdoorMap[mw2][56] = 0; }
       } else if (tplId === 'gujie') {
-        // 鬼街（84×48）：12 格宽露天青石古长街 + 4 座朱红牌坊 + 2 条幽暗侧巷 + 8 间参差纵深古铺
+        // 鬼街（84×48）：青石红灯古长街 + 4 座朱红牌坊 + 参差纵深飞檐铺面（全部带歇山瓦顶与临街雕花木格窗）+ 阴暗纸人后巷
         carveOut(2, 18, 81, 29);                                             // 12 格宽露天青石主长街
         carveOut(37, 30, 46, 45);                                            // 南街口入街大道
         carveOut(37, 2, 46, 17);                                             // 北巷通幽处
@@ -646,19 +687,28 @@ MR.WORLD = (function () {
         addLandmark('arch', 21.0, 23.5, { text: '当 铺 坊', rot: Math.PI / 2 });
         addLandmark('arch', 61.5, 23.5, { text: '寿 衣 巷', rot: Math.PI / 2 });
         addLandmark('arch', 41.5, 17.0, { text: '阴 司 街' });
-        tplRoom(3, 3, 17, 16, 'jewel'); carveR(8, 17, 12, 17); tplDoorV(18, 9);
-        tplRoom(23, 4, 35, 16, 'shelf'); carveR(27, 17, 31, 17); tplDoorV(22, 10);
-        tplRoom(48, 3, 63, 16, 'warehouse'); carveR(53, 17, 57, 17);
-        tplRoom(65, 5, 80, 16, 'fitting'); carveR(70, 17, 74, 17);
-        tplRoom(3, 31, 20, 44, 'shelf'); carveR(9, 30, 13, 30);
-        tplRoom(22, 31, 35, 43, 'fitting'); carveR(27, 30, 30, 30);
-        tplRoom(48, 31, 60, 44, 'warehouse'); carveR(52, 30, 56, 30); tplDoorV(61, 37);
-        tplRoom(66, 31, 80, 44, 'electronics'); carveR(71, 30, 75, 30); tplDoorV(65, 37);
+        addLandmark('streetlamp', 31.0, 20.0); addLandmark('streetlamp', 52.0, 27.0);
+        tplRoom(3, 3, 17, 16, 'jewel'); tplDoorH(17, 9); tplDoorV(18, 9);
+        addHouse(2, 2, 18, 17, 'hip_tile', { ridgeAxis: 'x', eavesCol: 0x3b1210, name: '朱红老当铺' });
+        tplRoom(23, 4, 35, 16, 'shelf'); tplDoorH(17, 28); tplDoorV(22, 10);
+        addHouse(22, 3, 36, 17, 'gable_tile', { ridgeAxis: 'x', eavesCol: 0x341010, name: '寿衣扎纸铺' });
+        tplRoom(48, 3, 63, 16, 'warehouse'); tplDoorH(17, 54);
+        addHouse(47, 2, 64, 17, 'hip_tile', { ridgeAxis: 'x', eavesCol: 0x261214, name: '黑木棺材老铺' });
+        tplRoom(65, 5, 80, 16, 'fitting'); tplDoorH(17, 71);
+        addHouse(64, 4, 81, 17, 'gable_tile', { ridgeAxis: 'x', eavesCol: 0x341010, name: '古玩冥器阁' });
+        tplRoom(3, 31, 20, 44, 'shelf'); tplDoorH(30, 10);
+        addHouse(2, 30, 21, 45, 'gable_tile', { ridgeAxis: 'x', eavesCol: 0x341010, name: '西街旧货杂铺' });
+        tplRoom(22, 31, 35, 43, 'fitting'); tplDoorH(30, 28);
+        addHouse(21, 30, 36, 44, 'hip_tile', { ridgeAxis: 'x', eavesCol: 0x3b1210, name: '阴山老茶寮' });
+        tplRoom(48, 31, 60, 44, 'warehouse'); tplDoorH(30, 53); tplDoorV(61, 37);
+        addHouse(47, 30, 61, 45, 'gable_tile', { ridgeAxis: 'x', eavesCol: 0x2c1012, name: '百年药材老馆' });
+        tplRoom(66, 31, 80, 44, 'electronics'); tplDoorH(30, 72); tplDoorV(65, 37);
+        addHouse(65, 30, 81, 45, 'hip_tile', { ridgeAxis: 'x', eavesCol: 0x3b1210, name: '街尾纸人暗库' });
         leaves[0].name = '阴雾鬼街青石长街'; leaves[1].name = '朱红老当铺'; leaves[2].name = '寿衣扎纸铺';
         leaves[3].name = '黑木棺材老铺'; leaves[4].name = '古玩冥器阁'; leaves[5].name = '西街旧货杂铺';
         leaves[6].name = '阴山老茶寮'; leaves[7].name = '百年药材老馆'; leaves[8].name = '街尾纸人暗库';
       } else if (tplId === 'subway') {
-        // 三号线地铁站（84×48）：北端 80 格漆黑双轨隧道 + 岛式长站台 + 3 座独立扶梯换乘井 + 闸机大厅 + 南翼站务设备间
+        // 三号线地铁站（84×48）：80 格漆黑双轨隧道 + 岛式长站台 + 3 座独立扶梯换乘井 + 闸机大厅 + 南翼站务设备间
         tplRoom(2, 3, 81, 10, 'loom');                                       // 80 格地下铁轨隧道
         addLandmark('tracks', 41.5, 6.5, { len: 76 });
         carveR(2, 11, 81, 13);                                               // 站台安全线敞开边沿
@@ -674,7 +724,7 @@ MR.WORLD = (function () {
         leaves[0].name = '三号线地下铁轨隧道'; leaves[1].name = '地下岛式候车站台'; leaves[2].name = '地下检票闸机大厅';
         leaves[3].name = '地铁安检监控室'; leaves[4].name = '失物招领寄存库'; leaves[5].name = '行车信号调度室'; leaves[6].name = '牵引高压变电房';
       } else if (tplId === 'hotel') {
-        // 凯撒大酒店（84×48）：压抑的「丁」字形红毯长廊 + 绝无外环逃生道的封闭套房群 + 豪华前厅大堂
+        // 凯撒大酒店（84×48）：压抑的「丁」字形错折红毯长廊 + 绝无外环逃生道的封闭灵异套房群 + 退界玄关门厅 + 前厅大堂
         carveR(4, 19, 79, 23);                                               // 76 格深邃暗红地毯主长廊
         carveR(38, 24, 45, 30);                                              // 大堂电梯厅纵廊
         carveR(37, 42, 46, 45);                                              // 南门旋转门前厅通道
@@ -691,7 +741,7 @@ MR.WORLD = (function () {
         leaves[3].name = '404 灵异禁闭房'; leaves[4].name = '306 客房'; leaves[5].name = '308 总统套房';
         leaves[6].name = '西翼布草洗衣房'; leaves[7].name = '东翼总控监控室';
       } else if (tplId === 'funeral') {
-        // 阴冷殡仪馆（84×48）：庄严中轴礼仪建筑 —— 南侧露天石阶前庭 → 巨型中央告别灵堂 → 东西对称冰棺冷库 → 独立北翼火化炉车间
+        // 阴冷殡仪馆（84×48）：南侧露天石阶礼仪前庭 + 歇山青瓦中央告别灵堂 + 东西对称停尸冷库翼 + 独立北翼锯齿顶火化炉车间
         carveOut(22, 33, 61, 45);                                            // 南侧露天石阶礼仪前庭
         carveR(39, 30, 44, 32);                                              // 灵堂宽大仪仗门洞
         carveR(20, 4, 22, 37);                                               // 西侧停尸冷库通廊
@@ -700,14 +750,19 @@ MR.WORLD = (function () {
         addLandmark('tree', 26.0, 36.0); addLandmark('tree', 57.0, 36.0);
         addLandmark('tree', 26.0, 42.0); addLandmark('tree', 57.0, 42.0);
         addLandmark('streetlamp', 36.0, 38.0); addLandmark('streetlamp', 47.0, 38.0);
+        addLandmark('arch', 41.5, 43.0, { text: '永 安 殡 仪' });
         tplRoom(24, 14, 59, 29, 'hall');                                     // 中央告别灵堂
         addLandmark('altar', 41.5, 18.0);
         tplDoorH(13, 30); tplDoorH(13, 52); tplDoorV(23, 21); tplDoorV(60, 21);
+        addHouse(23, 13, 60, 30, 'hip_tile', { ridgeAxis: 'x', eavesCol: 0x202630, name: '中央告别灵堂' });
         tplRoom(24, 3, 59, 9, 'loom'); tplDoorH(10, 41);                     // 独立北翼火化炉车间
+        addHouse(23, 2, 60, 10, 'sawtooth', { ridgeAxis: 'x', name: '北翼火化炉车间' });
         tplRoom(4, 11, 18, 29, 'warehouse'); tplDoorV(19, 17); tplDoorV(19, 25);
         tplRoom(65, 11, 79, 29, 'warehouse'); tplDoorV(64, 17); tplDoorV(64, 25);
         tplRoom(4, 31, 18, 43, 'fitting'); tplDoorV(19, 34);
         tplRoom(65, 31, 79, 43, 'security'); tplDoorV(64, 34);
+        addHouse(3, 10, 19, 44, 'gable_tile', { ridgeAxis: 'z', eavesCol: 0x202630, name: '西翼冰棺与整容楼' });
+        addHouse(64, 10, 80, 44, 'gable_tile', { ridgeAxis: 'z', eavesCol: 0x202630, name: '东翼停尸与值班楼' });
         tplRoom(4, 3, 18, 9, 'office'); tplDoorV(19, 6);
         tplRoom(65, 3, 79, 9, 'power'); tplDoorV(64, 6);
         leaves[0].name = '中央告别灵堂'; leaves[1].name = '北翼火化炉车间'; leaves[2].name = '西翼冰棺冷库';
@@ -1096,13 +1151,59 @@ MR.WORLD = (function () {
         de._solid = solids[solids.length - 1];
         spots.push({ x: de.x, y: de.y, r: 20 });
       }
-      var wCount = 0;
-      for (var wri = 0; wri < rooms.length && wCount < 8; wri++) {
-        var wr0 = rooms[wri];
-        if (wr0.y0 < 4 || rng() < 0.35) continue;
-        var wx0 = Math.round((wr0.x0 + 0.35 + rng() * 0.3) * T);
-        add({ id: 'win_' + wCount, kind: 'window', x: wx0, y: wr0.y0 * T - T / 2, w: 34, h: 12 });
-        wCount++;
+      // 智能建筑窗户扫描：在真实 1 格实墙（优先建筑外墙，其次室内隔墙）上精准嵌入 3D 窗户，远离门框且互不重叠
+      var winStyle = (tplId === 'huanggang' || tplId === 'gujie' || tplId === 'funeral' || tplId === 'hotel')
+        ? 'lattice'
+        : ((tplId === 'hospital' || tplId === 'mill' || tplId === 'subway' || tplId === 'community') ? 'bar' : 'casement');
+      var winCands = [];
+      function nearDoorOrWin(tx, ty, placedList) {
+        for (var di3 = 0; di3 < doors.length; di3++) {
+          var dr3 = doors[di3];
+          var dtx = dr3.v ? dr3.c : (dr3.d + (dr3.len || 2) * 0.5);
+          var dty = dr3.v ? (dr3.d + (dr3.len || 2) * 0.5) : dr3.r;
+          if (Math.abs(tx - dtx) + Math.abs(ty - dty) < 3.4) return true;
+        }
+        for (var wi3 = 0; wi3 < placedList.length; wi3++) {
+          if (Math.abs(tx - placedList[wi3].tx) + Math.abs(ty - placedList[wi3].ty) < 4.5) return true;
+        }
+        return false;
+      }
+      for (var wy2 = 3; wy2 < H - 3; wy2++) {
+        for (var wx2 = 3; wx2 < W - 3; wx2++) {
+          if (grid[wy2][wx2] !== 0) continue;
+          // 水平墙（上下都是地板，左右是墙）
+          if (grid[wy2 - 1][wx2] === 1 && grid[wy2 + 1][wx2] === 1 && grid[wy2][wx2 - 1] === 0 && grid[wy2][wx2 + 1] === 0) {
+            var extH = (outdoorMap[wy2 - 1][wx2] !== outdoorMap[wy2 + 1][wx2]);
+            winCands.push({ tx: wx2, ty: wy2, horiz: true, isExterior: extH, outDir: outdoorMap[wy2 + 1][wx2] ? 1 : (outdoorMap[wy2 - 1][wx2] ? -1 : 0) });
+          } else if (grid[wy2][wx2 - 1] === 1 && grid[wy2][wx2 + 1] === 1 && grid[wy2 - 1][wx2] === 0 && grid[wy2 + 1][wx2] === 0) {
+            var extV = (outdoorMap[wy2][wx2 - 1] !== outdoorMap[wy2][wx2 + 1]);
+            winCands.push({ tx: wx2, ty: wy2, horiz: false, isExterior: extV, outDir: outdoorMap[wy2][wx2 + 1] ? 1 : (outdoorMap[wy2][wx2 - 1] ? -1 : 0) });
+          }
+        }
+      }
+      // 优先铺设建筑外墙窗户，再补室内走廊/病房观测窗
+      var extWins = shuffle(winCands.filter(function (c) { return c.isExterior; }));
+      var intWins = shuffle(winCands.filter(function (c) { return !c.isExterior; }));
+      var orderedWins = extWins.concat(intWins);
+      var placedWins = [];
+      for (var wci = 0; wci < orderedWins.length && placedWins.length < 30; wci++) {
+        var wc = orderedWins[wci];
+        if (nearDoorOrWin(wc.tx, wc.ty, placedWins)) continue;
+        placedWins.push(wc);
+        add({
+          id: 'win_' + placedWins.length,
+          kind: 'window',
+          x: wc.tx * T + T / 2,
+          y: wc.ty * T + T / 2,
+          tx: wc.tx,
+          ty: wc.ty,
+          w: wc.horiz ? 36 : 14,
+          h: wc.horiz ? 14 : 36,
+          horiz: wc.horiz,
+          isExterior: wc.isExterior,
+          outDir: wc.outDir,
+          style: winStyle
+        });
       }
     }
 
@@ -1289,7 +1390,7 @@ MR.WORLD = (function () {
       sceneName: (opts.scene && opts.scene.name) || '福仁商场',
       grid: grid, ents: ents, solids: solids, mannequins: mannequins,
       rooms: rooms, SPAWN: SPAWN, EXIT: EXIT,
-      themeMap: themeMap, outdoorMap: outdoorMap, landmarks: landmarks, doors: doors
+      themeMap: themeMap, outdoorMap: outdoorMap, landmarks: landmarks, doors: doors, houses: houses
     };
   }
 

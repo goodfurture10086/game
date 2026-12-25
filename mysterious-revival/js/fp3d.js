@@ -155,12 +155,22 @@ MR.FP3D = (function () {
   function furnMats(id) {
     var k = 'fm' + id;
     if (!matCache[k]) {
-      var metal = (id === 21 || id === 22 || id === 25 || id === 28) ? 0.35 : (id === 20 ? 0.25 : 0.04);
+      var metal = (id === 21 || id === 22 || id === 25 || id === 28) ? 0.38 : (id === 20 ? 0.24 : 0.06);
       var face, side, top;
       if (TX) {
-        face = new THREE.MeshStandardMaterial({ map: texHi(TX.furn(id, 'face'), 4), roughness: 0.62, metalness: metal });
-        side = new THREE.MeshStandardMaterial({ map: texHi(TX.furn(id, 'side'), 4), roughness: 0.72, metalness: metal, color: 0xc4c4c4 });
-        top = new THREE.MeshStandardMaterial({ map: texHi(TX.furn(id, 'top'), 4), roughness: 0.76, metalness: metal, color: 0xf2f2f2 });
+        var fCv = TX.furn(id, 'face'), sCv = TX.furn(id, 'side'), tCv = TX.furn(id, 'top');
+        var fTx = texHi(fCv, 4), sTx = texHi(sCv, 4), tTx = texHi(tCv, 4);
+        var fNm = TX.normalFrom ? texLin(TX.normalFrom(fCv, 2.2), 4) : null;
+        var sNm = TX.normalFrom ? texLin(TX.normalFrom(sCv, 1.8), 4) : null;
+        var fRg = TX.roughFrom ? texLin(TX.roughFrom(fCv, 0.52, 0.34, false), 4) : null;
+        var fOpt = { map: fTx, roughness: fRg ? 1.0 : 0.56, metalness: metal };
+        if (fNm) { fOpt.normalMap = fNm; fOpt.normalScale = new THREE.Vector2(0.85, 0.85); }
+        if (fRg) fOpt.roughnessMap = fRg;
+        var sOpt = { map: sTx, roughness: 0.68, metalness: metal, color: 0xc8c8c8 };
+        if (sNm) { sOpt.normalMap = sNm; sOpt.normalScale = new THREE.Vector2(0.7, 0.7); }
+        face = new THREE.MeshStandardMaterial(fOpt);
+        side = new THREE.MeshStandardMaterial(sOpt);
+        top = new THREE.MeshStandardMaterial({ map: tTx, roughness: 0.70, metalness: metal, color: 0xeeeeee });
       } else {
         na(face, side, top, id);
       }
@@ -179,9 +189,16 @@ MR.FP3D = (function () {
     var k = 'dm' + id;
     if (!matCache[k]) {
       if (TX) {
+        var dCv = TX.door(id, 'face'), dsCv = TX.door(id, 'side');
+        var dTx = texHi(dCv, 4), dsTx = texHi(dsCv, 4);
+        var dNm = TX.normalFrom ? texLin(TX.normalFrom(dCv, 2.5), 4) : null;
+        var dRg = TX.roughFrom ? texLin(TX.roughFrom(dCv, id === 30 ? 0.62 : 0.44, 0.30, false), 4) : null;
+        var dOpt = { map: dTx, roughness: dRg ? 1.0 : (id === 30 ? 0.66 : 0.46), metalness: id === 30 ? 0.04 : 0.42 };
+        if (dNm) { dOpt.normalMap = dNm; dOpt.normalScale = new THREE.Vector2(0.95, 0.95); }
+        if (dRg) dOpt.roughnessMap = dRg;
         matCache[k] = {
-          face: new THREE.MeshStandardMaterial({ map: texHi(TX.door(id, 'face'), 4), roughness: id === 30 ? 0.72 : 0.5, metalness: id === 30 ? 0.02 : 0.4 }),
-          side: new THREE.MeshStandardMaterial({ map: texHi(TX.door(id, 'side'), 4), roughness: 0.78, metalness: 0.1 })
+          face: new THREE.MeshStandardMaterial(dOpt),
+          side: new THREE.MeshStandardMaterial({ map: dsTx, roughness: 0.74, metalness: 0.12 })
         };
       } else {
         var m = new THREE.MeshLambertMaterial({ map: texOfData(lib.matTex[id] || lib.tex.door), side: THREE.DoubleSide });
@@ -401,6 +418,364 @@ MR.FP3D = (function () {
       return true;
     }
     return false;
+  }
+
+  // 通用精细 3D 立体家具/橱柜建模（彻底淘汰 6 面纯方块盒：货架/织布机/橱柜/木箱/柜台/铁皮柜/售货机/方柱/衣架）
+  function addSculptedFurn(e, fk2, fw, fdpt, fh) {
+    var cx = e.x / TP, cz = e.y / TP;
+    var longX = fw >= fdpt;
+    var rotY = longX ? 0 : Math.PI / 2;
+    var L = Math.max(fw, fdpt), D = Math.min(fw, fdpt);
+    var fm = furnMats(fk2);
+    var g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    g.rotation.y = rotY;
+    function bx(w, h, d, mat, x, y, z) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
+    }
+    function cy(rt, rb, h, mat, x, y, z, seg) {
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 10), mat);
+      m.position.set(x, y, z); m.castShadow = true; g.add(m); return m;
+    }
+    var steelDk = solidMat('sf_stDk', 0x262c30, 0.44, 0.72);
+    var steelMd = solidMat('sf_stMd', 0x525c64, 0.38, 0.76);
+    var brassM = solidMat('sf_brass', 0x9c8044, 0.34, 0.82);
+    var woodDk = solidMat('sf_wdDk', 0x2e1f16, 0.76, 0.06);
+    var woodMd = solidMat('sf_wdMd', 0x4c3525, 0.72, 0.05);
+    var seamM = solidMat('sf_seam', 0x101012, 0.95, 0.0);
+
+    if (fk2 === 20) {
+      // 开放式多层钢木货架 + 隔板 + 陈列货箱/瓶罐
+      var postW = 0.045;
+      for (var px = -1; px <= 1; px += 2) for (var pz = -1; pz <= 1; pz += 2) {
+        bx(postW, fh, postW, steelDk, px * (L * 0.5 - postW * 0.6), fh * 0.5, pz * (D * 0.5 - postW * 0.6));
+      }
+      if (L > 1.8) {
+        for (var mpz = -1; mpz <= 1; mpz += 2) bx(postW, fh, postW, steelDk, 0, fh * 0.5, mpz * (D * 0.5 - postW * 0.6));
+      }
+      // 4 层隔板 + 前缘封边
+      var tiers = [0.10, fh * 0.34, fh * 0.62, fh * 0.90];
+      var itemCols = [0x6e543a, 0x3b4e58, 0x5c302c, 0x4c5442, 0x7c6a46];
+      var seedS = Math.abs(Math.round(e.x * 7 + e.y * 13));
+      for (var ti = 0; ti < tiers.length; ti++) {
+        bx(L, 0.036, D, fm.top, 0, tiers[ti], 0);
+        bx(L, 0.046, 0.018, steelMd, 0, tiers[ti] - 0.005, D * 0.5);
+        bx(L, 0.046, 0.018, steelMd, 0, tiers[ti] - 0.005, -D * 0.5);
+        if (ti < 3) {
+          var slots = Math.max(2, Math.min(5, Math.floor(L / 0.42)));
+          for (var si = 0; si < slots; si++) {
+            var hs = (seedS + ti * 11 + si * 7) % 17;
+            if (hs % 5 === 0) continue; // 留几格空位更自然
+            var ix = -L * 0.42 + (si + 0.5) * (L * 0.84 / slots);
+            var iw = 0.16 + (hs % 3) * 0.06, ih = 0.14 + (hs % 4) * 0.045, id2 = Math.min(D * 0.68, 0.18 + (hs % 2) * 0.08);
+            bx(iw, ih, id2, solidMat('sf_it_' + (hs % 5), itemCols[hs % 5], 0.78, 0.12), ix, tiers[ti] + 0.02 + ih * 0.5, ((hs % 3) - 1) * 0.03);
+          }
+        }
+      }
+      // 顶帽横梁
+      bx(L + 0.02, 0.05, D + 0.02, steelDk, 0, fh, 0);
+      geomGroup.add(g); return true;
+    }
+
+    if (fk2 === 22 || fk2 === 25) {
+      // 立体多门橱柜 / 档案柜 / 钢制更衣柜（底座踢脚 + 顶帽檐 + 凹陷双开门板 + 百叶通风孔 + 金属拉手）
+      var isLocker = (fk2 === 25);
+      var bodyMat = isLocker ? fm.face : (curSceneId === 'gujie' || curSceneId === 'huanggang' || curSceneId === 'hotel' ? woodDk : fm.face);
+      var trimMat = isLocker ? steelDk : woodMd;
+      var hdlMat = isLocker ? steelMd : brassM;
+      bx(L * 0.98, 0.09, D * 0.94, trimMat, 0, 0.045, 0);                        // 底座踢脚
+      bx(L * 0.96, fh - 0.16, D * 0.90, bodyMat, 0, 0.09 + (fh - 0.16) * 0.5, 0); // 柜体主箱
+      bx(L + 0.05, 0.075, D + 0.06, trimMat, 0, fh - 0.035, 0);                  // 挑出顶帽檐
+      var bays = Math.max(2, Math.min(4, Math.round(L / 0.48)));
+      var bayW = (L * 0.92) / bays;
+      for (var bi = 0; bi < bays; bi++) {
+        var bx0 = -L * 0.46 + (bi + 0.5) * bayW;
+        // 门板浮雕框（双面可见）
+        for (var fz = -1; fz <= 1; fz += 2) {
+          var zFace = fz * (D * 0.45 + 0.014);
+          bx(bayW - 0.026, fh - 0.24, 0.024, fm.face, bx0, 0.09 + (fh - 0.16) * 0.5, zFace);
+          // 门框立体压线（上下左右边条）
+          bx(bayW - 0.026, 0.026, 0.034, trimMat, bx0, fh - 0.14, zFace);
+          bx(bayW - 0.026, 0.026, 0.034, trimMat, bx0, 0.17, zFace);
+          // 通风百叶缝（上部 3 条）
+          for (var vi = 0; vi < 3; vi++) {
+            bx(bayW * 0.56, 0.016, 0.036, seamM, bx0, fh - 0.28 - vi * 0.045, zFace);
+          }
+          // 金属拉手 + 锁孔片
+          bx(0.022, 0.13, 0.036, hdlMat, bx0 + bayW * 0.30, fh * 0.52, zFace + fz * 0.018);
+          bx(0.032, 0.032, 0.02, brassM, bx0 + bayW * 0.30, fh * 0.62, zFace + fz * 0.01);
+        }
+        if (bi > 0) bx(0.016, fh - 0.18, D * 0.96, seamM, -L * 0.46 + bi * bayW, 0.09 + (fh - 0.16) * 0.5, 0);
+      }
+      geomGroup.add(g); return true;
+    }
+
+    if (fk2 === 24) {
+      // 立体柜台 / 办公桌（挑出桌面 + 抽屉组 + 金属拉手 + 桌下踢脚退进 + 桌面积灰账本）
+      bx(L * 0.94, 0.10, D * 0.84, woodDk, 0, 0.05, 0);                          // 踢脚退进
+      bx(L * 0.96, fh - 0.18, D * 0.90, fm.face, 0, 0.10 + (fh - 0.18) * 0.5, 0);
+      bx(L + 0.09, 0.075, D + 0.10, woodMd, 0, fh - 0.035, 0);                   // 挑出厚实桌面
+      var drN = Math.max(2, Math.min(4, Math.round(L / 0.55)));
+      var drW = (L * 0.90) / drN;
+      for (var di = 0; di < drN; di++) {
+        var dx0 = -L * 0.45 + (di + 0.5) * drW;
+        for (var dSide = -1; dSide <= 1; dSide += 2) {
+          var zD = dSide * (D * 0.45 + 0.015);
+          // 上下两层立体抽屉面 + 拉手
+          bx(drW - 0.04, (fh - 0.28) * 0.44, 0.022, woodMd, dx0, fh * 0.68, zD);
+          bx(0.11, 0.022, 0.032, brassM, dx0, fh * 0.68, zD + dSide * 0.016);
+          bx(drW - 0.04, (fh - 0.28) * 0.44, 0.022, woodMd, dx0, fh * 0.34, zD);
+          bx(0.11, 0.022, 0.032, brassM, dx0, fh * 0.34, zD + dSide * 0.016);
+        }
+      }
+      // 桌上摆放旧账本/文件夹
+      bx(0.28, 0.032, 0.20, solidMat('sf_book', 0x5c241e, 0.85, 0), -L * 0.22, fh + 0.018, 0.04);
+      geomGroup.add(g); return true;
+    }
+
+    if (fk2 === 23) {
+      // 加强筋工业木箱（底托木栈板 + 凹陷箱板 + 边角加固木条 + 斜撑木档）
+      var slatM = woodMd;
+      for (var sk = -1; sk <= 1; sk++) bx(L, 0.06, 0.08, woodDk, 0, 0.03, sk * (D * 0.40));
+      bx(L * 0.90, fh - 0.12, D * 0.90, fm.face, 0, 0.06 + (fh - 0.12) * 0.5, 0);
+      // 4 根垂直角柱 + 上下横木框
+      for (var cx2 = -1; cx2 <= 1; cx2 += 2) for (var cz2 = -1; cz2 <= 1; cz2 += 2) {
+        bx(0.065, fh - 0.06, 0.065, slatM, cx2 * (L * 0.46), 0.06 + (fh - 0.06) * 0.5, cz2 * (D * 0.46));
+      }
+      bx(L, 0.06, D, slatM, 0, fh - 0.03, 0);
+      bx(L, 0.055, D, slatM, 0, 0.09, 0);
+      // 侧面斜木撑
+      for (var ds = -1; ds <= 1; ds += 2) {
+        var diag = bx(Math.sqrt(L * L + (fh - 0.18) * (fh - 0.18)) * 0.78, 0.055, 0.025, slatM, 0, fh * 0.52, ds * (D * 0.47));
+        diag.rotation.z = ds * Math.atan2(fh - 0.24, L - 0.18);
+      }
+      geomGroup.add(g); return true;
+    }
+
+    if (fk2 === 26) {
+      // 老式荧光售货机（外机壳 + 凹入暗淡微亮陈列玻璃窗 + 货道罐饮 + 底部取货槽）
+      bx(L, fh, D * 0.88, fm.side, 0, fh * 0.5, -D * 0.04);
+      bx(L + 0.03, 0.07, D + 0.02, steelDk, 0, fh - 0.035, 0);
+      bx(L + 0.03, 0.08, D + 0.02, steelDk, 0, 0.04, 0);
+      var vGlass = new THREE.MeshStandardMaterial({ color: 0x8eb8c4, emissive: 0x26444e, emissiveIntensity: 0.42, roughness: 0.15, metalness: 0.25 });
+      bx(L * 0.68, fh * 0.54, 0.04, vGlass, -L * 0.10, fh * 0.62, D * 0.42);
+      // 取货槽凹口 + 按键区
+      bx(L * 0.64, fh * 0.16, 0.06, seamM, -L * 0.10, fh * 0.20, D * 0.42);
+      bx(L * 0.20, fh * 0.36, 0.05, steelMd, L * 0.34, fh * 0.56, D * 0.42);
+      bx(0.05, 0.04, 0.06, new THREE.MeshBasicMaterial({ color: 0xe64a38 }), L * 0.34, fh * 0.68, D * 0.43);
+      geomGroup.add(g); return true;
+    }
+
+    if (fk2 === 21) {
+      // 工业纺纱/织布机（铸铁重底座 + 左右机箱 + 金属滚轴 + 顶梁龙门架 + 纱锭布卷）
+      bx(L, 0.22, D, steelDk, 0, 0.11, 0);
+      bx(0.22, fh * 0.72, D * 0.92, fm.side, -L * 0.42, fh * 0.42, 0);
+      bx(0.22, fh * 0.72, D * 0.92, fm.side, L * 0.42, fh * 0.42, 0);
+      bx(L * 0.88, 0.26, D * 0.74, fm.face, 0, 0.48, 0);
+      var roll1 = cy(0.09, 0.09, L * 0.80, solidMat('sf_cloth', 0xb6ae9c, 0.92, 0), 0, 0.86, 0.10, 10);
+      roll1.rotation.z = Math.PI / 2;
+      var roll2 = cy(0.045, 0.045, L * 0.84, steelMd, 0, 1.12, -0.08, 8);
+      roll2.rotation.z = Math.PI / 2;
+      bx(L * 0.94, 0.09, 0.12, steelDk, 0, fh * 0.88, 0);
+      var wheel = cy(0.22, 0.22, 0.05, steelMd, L * 0.52, 0.62, 0, 12);
+      wheel.rotation.z = Math.PI / 2;
+      geomGroup.add(g); return true;
+    }
+
+    if (fk2 === 27) {
+      // 立体建筑承重柱（阶梯石墩底座 + 柱身 + 顶部柱帽线脚）
+      var pilMat = fm.face;
+      var capMat = solidMat('sf_pilcap', 0x3b3e42, 0.82, 0.08);
+      var pH = Math.min(WALL_H, Math.max(fh, WALL_H));
+      bx(L + 0.14, 0.18, D + 0.14, capMat, 0, 0.09, 0);
+      bx(L + 0.06, 0.12, D + 0.06, capMat, 0, 0.24, 0);
+      bx(L * 0.92, pH - 0.48, D * 0.92, pilMat, 0, 0.30 + (pH - 0.48) * 0.5, 0);
+      bx(L + 0.08, 0.12, D + 0.08, capMat, 0, pH - 0.18, 0);
+      bx(L + 0.16, 0.12, D + 0.16, capMat, 0, pH - 0.06, 0);
+      geomGroup.add(g); return true;
+    }
+
+    if (fk2 === 28) {
+      // 镀铬挂衣架 / 物料架（底架 + 双立杆 + 顶横杠 + 悬挂衣物布帘）
+      bx(L, 0.04, D * 0.9, steelDk, 0, 0.03, 0);
+      cy(0.022, 0.024, fh - 0.06, steelMd, -L * 0.46, fh * 0.5, 0, 8);
+      cy(0.022, 0.024, fh - 0.06, steelMd, L * 0.46, fh * 0.5, 0, 8);
+      var bar = cy(0.02, 0.02, L * 0.94, steelMd, 0, fh - 0.06, 0, 8);
+      bar.rotation.z = Math.PI / 2;
+      var clothCols = [0x3c4048, 0x563834, 0x384a40, 0x4e483c];
+      var gCnt = Math.max(3, Math.min(7, Math.floor(L / 0.26)));
+      for (var gi = 0; gi < gCnt; gi++) {
+        var gx = -L * 0.38 + (gi + 0.5) * (L * 0.76 / gCnt);
+        bx(0.08, 0.78 + (gi % 2) * 0.14, Math.max(0.24, D * 0.7), solidMat('sf_cl_' + (gi % 4), clothCols[gi % 4], 0.92, 0), gx, fh - 0.52, 0);
+      }
+      geomGroup.add(g); return true;
+    }
+
+    return false;
+  }
+
+  // 3D 嵌入式建筑窗户（实墙透光窗框 + 凸出窗台 + 中式木格/铁栏/老式窗棂 + 幽冷磨砂月光玻璃）
+  function addWindow3D(e) {
+    var cx = e.x / TP, cz = e.y / TP;
+    var horiz = !!e.horiz;
+    var winW = 1.06, winH = 0.98, sillY = 0.92;
+    var depth = WS + 0.08;
+    var g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    if (!horiz) g.rotation.y = Math.PI / 2;
+    var isFolk = (e.style === 'lattice');
+    var frmM = solidMat(isFolk ? 'win_wd' : 'win_st', isFolk ? 0x2f1c14 : 0x2e353a, isFolk ? 0.76 : 0.48, isFolk ? 0.06 : 0.52);
+    var sillM = solidMat('win_sill', isFolk ? 0x3b2c22 : 0x52585c, 0.84, 0.08);
+    var glassCol = e.isExterior
+      ? (curSceneId === 'gujie' ? 0x6c2420 : (curSceneId === 'huanggang' ? 0x424a58 : 0x4e6678))
+      : (curSceneId === 'hospital' ? 0x4a7068 : 0x38464c);
+    var glassEmi = e.isExterior
+      ? (curSceneId === 'gujie' ? 0x3a0c0a : 0x1a2a3c)
+      : 0x0e181c;
+    var glassM = new THREE.MeshStandardMaterial({
+      color: glassCol, emissive: glassEmi, emissiveIntensity: e.isExterior ? 0.72 : 0.38,
+      roughness: 0.14, metalness: 0.36
+    });
+    function bx(w, h, d, mat, x, y, z) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z); g.add(m); return m;
+    }
+    // 窗台石/木板（向内外两侧挑出）
+    bx(winW + 0.18, 0.075, depth + 0.14, sillM, 0, sillY, 0);
+    // 外窗框（上梁 + 左右竖梃）
+    bx(winW + 0.14, 0.08, depth + 0.06, frmM, 0, sillY + winH, 0);
+    bx(0.075, winH, depth + 0.06, frmM, -winW * 0.5 - 0.02, sillY + winH * 0.5, 0);
+    bx(0.075, winH, depth + 0.06, frmM, winW * 0.5 + 0.02, sillY + winH * 0.5, 0);
+    // 嵌于墙面两侧的磨砂冷光玻璃 + 窗棂
+    for (var side = -1; side <= 1; side += 2) {
+      var gz = side * (WS * 0.5 + 0.015);
+      bx(winW - 0.04, winH - 0.04, 0.022, glassM, 0, sillY + winH * 0.5, gz);
+      var mz = gz + side * 0.018;
+      if (e.style === 'lattice') {
+        // 中式「田/回」字木格窗棂
+        bx(winW - 0.04, 0.032, 0.026, frmM, 0, sillY + winH * 0.5, mz);
+        bx(0.032, winH - 0.04, 0.026, frmM, 0, sillY + winH * 0.5, mz);
+        bx(winW * 0.54, 0.022, 0.024, frmM, 0, sillY + winH * 0.72, mz);
+        bx(winW * 0.54, 0.022, 0.024, frmM, 0, sillY + winH * 0.28, mz);
+        bx(0.022, winH * 0.44, 0.024, frmM, -winW * 0.26, sillY + winH * 0.5, mz);
+        bx(0.022, winH * 0.44, 0.024, frmM, winW * 0.26, sillY + winH * 0.5, mz);
+      } else if (e.style === 'bar') {
+        // 医院/旧厂房/老小区防盗铁栏 + 顶亮窗横杠
+        bx(winW - 0.04, 0.034, 0.028, frmM, 0, sillY + winH * 0.72, mz);
+        for (var bi = -2; bi <= 2; bi++) {
+          bx(0.018, winH - 0.04, 0.022, frmM, bi * (winW * 0.18), sillY + winH * 0.5, mz);
+        }
+      } else {
+        // 学校/商场老式双开玻璃窗（上亮窗 + 中竖梃）
+        bx(winW - 0.04, 0.036, 0.028, frmM, 0, sillY + winH * 0.68, mz);
+        bx(0.036, winH - 0.04, 0.028, frmM, 0, sillY + winH * 0.5, mz);
+        bx(winW - 0.04, 0.02, 0.022, frmM, 0, sillY + winH * 0.34, mz);
+      }
+    }
+    geomGroup.add(g);
+  }
+
+  // 3D 独立建筑屋顶与外立面（中式硬山青瓦顶 / 歇山飞檐顶 / 锯齿厂房顶 / 老式混凝土女儿墙平顶）
+  function addHouseRoof3D(h) {
+    if (!h) return;
+    var x0 = h.x0 * WS, x1 = (h.x1 + 1) * WS;
+    var z0 = h.y0 * WS, z1 = (h.y1 + 1) * WS;
+    var bw = x1 - x0, bd = z1 - z0;
+    if (bw < 1.5 || bd < 1.5) return;
+    var cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
+    var g = new THREE.Group();
+    g.position.set(cx, WALL_H, cz);
+    var roofCol = curSceneId === 'gujie' ? 0x261a1c : (curSceneId === 'huanggang' ? 0x2a2c2e : (curSceneId === 'funeral' ? 0x1e242c : 0x30363c));
+    var tileM = solidMat('rf_tile_' + curSceneId, roofCol, 0.84, 0.10);
+    var ridgeM = solidMat('rf_ridge_' + curSceneId, 0x1a1c20, 0.78, 0.16);
+    var eaveM = solidMat('rf_eave_' + (h.eavesCol || curSceneId), h.eavesCol || (curSceneId === 'gujie' ? 0x3b1210 : 0x2b221a), 0.82, 0.08);
+    var gableM = solidMat('rf_gbl_' + curSceneId, sceneTheme().wall, 0.90, 0.04);
+
+    if (h.roofStyle === 'flat_parapet') {
+      // 九十年代板楼/医院/门房：挑檐压顶 + 四周女儿墙 + 顶层水箱剪影
+      var pH = 0.58, pT = 0.24, ov = 0.22;
+      var slab = new THREE.Mesh(new THREE.BoxGeometry(bw + ov * 2, 0.16, bd + ov * 2), ridgeM);
+      slab.position.y = 0.08; g.add(slab);
+      var nW = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.06, pH, pT), gableM); nW.position.set(0, 0.16 + pH * 0.5, -bd * 0.5 + pT * 0.5); g.add(nW);
+      var sW = nW.clone(); sW.position.z = bd * 0.5 - pT * 0.5; g.add(sW);
+      var wW = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, bd + 0.06), gableM); wW.position.set(-bw * 0.5 + pT * 0.5, 0.16 + pH * 0.5, 0); g.add(wW);
+      var eW = wW.clone(); eW.position.x = bw * 0.5 - pT * 0.5; g.add(eW);
+      // 压顶混凝土帽线
+      var capN = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.18, 0.09, pT + 0.12), ridgeM); capN.position.set(0, 0.16 + pH + 0.04, -bd * 0.5 + pT * 0.5); g.add(capN);
+      var capS = capN.clone(); capS.position.z = bd * 0.5 - pT * 0.5; g.add(capS);
+      if (bw > 8 && bd > 6) {
+        var tank = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.35, 1.8), ridgeM);
+        tank.position.set(-bw * 0.2, 0.85, -bd * 0.15); g.add(tank);
+      }
+      geomGroup.add(g); return;
+    }
+
+    if (h.roofStyle === 'sawtooth') {
+      // 老式工业锯齿厂房顶（多跨锯齿坡顶 + 采光天窗带）
+      var spans = Math.max(2, Math.min(5, Math.round(bd / 6.0)));
+      var spanD = bd / spans, sH = 1.45;
+      var skyM = new THREE.MeshStandardMaterial({ color: 0x4c626e, emissive: 0x162228, roughness: 0.2, metalness: 0.3 });
+      for (var si = 0; si < spans; si++) {
+        var sz = -bd * 0.5 + (si + 0.5) * spanD;
+        var slopeL = Math.sqrt(spanD * spanD + sH * sH);
+        var slp = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.5, 0.14, slopeL), tileM);
+        slp.position.set(0, sH * 0.5, sz);
+        slp.rotation.x = Math.atan2(sH, spanD);
+        g.add(slp);
+        var glass = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.2, sH, 0.12), skyM);
+        glass.position.set(0, sH * 0.5, sz - spanD * 0.5);
+        g.add(glass);
+      }
+      geomGroup.add(g); return;
+    }
+
+    // 中式硬山青瓦顶（gable_tile）与歇山飞檐瓦顶（hip_tile）
+    var alongX = (h.ridgeAxis === 'x') || (h.ridgeAxis !== 'z' && bw >= bd);
+    if (!alongX) { g.rotation.y = Math.PI / 2; var tmp = bw; bw = bd; bd = tmp; }
+    var ovX = 0.55, ovZ = 0.62;
+    var roofH = Math.max(1.35, Math.min(3.4, bd * 0.24));
+    var halfSpan = bd * 0.5 + ovZ;
+    var slopeLen = Math.sqrt(halfSpan * halfSpan + roofH * roofH);
+    var pitch = Math.atan2(roofH, halfSpan);
+    // 挑檐木托板
+    var fascia = new THREE.Mesh(new THREE.BoxGeometry(bw + ovX * 1.6, 0.16, bd + ovZ * 1.4), eaveM);
+    fascia.position.y = -0.06; g.add(fascia);
+    // 双坡青瓦屋面
+    var slopeF = new THREE.Mesh(new THREE.BoxGeometry(bw + ovX * 2, 0.15, slopeLen), tileM);
+    slopeF.position.set(0, roofH * 0.5 - 0.04, halfSpan * 0.5);
+    slopeF.rotation.x = pitch;
+    g.add(slopeF);
+    var slopeB = new THREE.Mesh(new THREE.BoxGeometry(bw + ovX * 2, 0.15, slopeLen), tileM);
+    slopeB.position.set(0, roofH * 0.5 - 0.04, -halfSpan * 0.5);
+    slopeB.rotation.x = -pitch;
+    g.add(slopeB);
+    // 屋脊正脊大梁 + 歇山两端翘角吻兽
+    var ridge = new THREE.Mesh(new THREE.BoxGeometry(bw + ovX * 2.1, 0.24, 0.26), ridgeM);
+    ridge.position.y = roofH + 0.06; g.add(ridge);
+    if (h.roofStyle === 'hip_tile') {
+      for (var fin = -1; fin <= 1; fin += 2) {
+        var horn = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.28), ridgeM);
+        horn.position.set(fin * (bw * 0.5 + ovX * 0.95), roofH + 0.20, 0);
+        horn.rotation.z = -fin * 0.28;
+        g.add(horn);
+      }
+    }
+    // 两侧山墙封顶（阶梯收尖）
+    var gblH = roofH * 0.72;
+    for (var gx = -1; gx <= 1; gx += 2) {
+      var gWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, gblH, bd * 0.62), gableM);
+      gWall.position.set(gx * (bw * 0.5 - 0.12), gblH * 0.5, 0);
+      g.add(gWall);
+    }
+    // 沿檐口分布的深木挑椽（屋檐下的传统椽头立体细节）
+    var raftStep = 1.6;
+    for (var rx = -bw * 0.48; rx <= bw * 0.48; rx += raftStep) {
+      var rft = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, bd + ovZ * 1.9), eaveM);
+      rft.position.set(rx, -0.02, 0);
+      g.add(rft);
+    }
+    geomGroup.add(g);
   }
 
   // 地面可交互物件 3D 建模（纸质笔记 / 回收目标物 / 灵异遗物 / 拼图残影）
@@ -685,7 +1060,7 @@ MR.FP3D = (function () {
     mill = (curSceneId === 'mill');
     if (!mill) for (var ri = 0; ri < world.rooms.length; ri++) if (world.rooms[ri].theme === 'loom') { mill = true; break; }
     clearGroup();
-    var wallBatches = {}, wallUpBatches = {}, floorBatches = {}, outdoorFloorB = new Batch(), ceilB = new Batch(), skirtB = new Batch(), beamB = new Batch(), eaveB = new Batch(), dadoB = new Batch(), deadB = new Batch(), deadCells = [], pipeB = new Batch();
+    var wallBatches = {}, wallUpBatches = {}, floorBatches = {}, outdoorFloorB = new Batch(), ceilB = new Batch(), skirtB = new Batch(), trimB = new Batch(), beamB = new Batch(), eaveB = new Batch(), dadoB = new Batch(), deadB = new Batch(), deadCells = [], pipeB = new Batch();
     var hasOutdoor = false;
     // 沿 x / z 方向的一小段顶棚管线（盒子只画朝下的三面；双面材质，绕序无所谓）
     function pipeX(x0, x1, z, yy, w, h) {
@@ -752,15 +1127,36 @@ MR.FP3D = (function () {
             if ((x & 3) === 2 && (y & 1) === 0 && y + 1 < H && grid[y + 1][x] === 1) pipeZ(wz, wz1, wx + 0.32 * WS, WALL_H - 0.20, 0.04, 0.04);
           }
         }
-        // 四面墙 + 踢脚线 + 露天外墙斜屋檐 + 医院墙裙腰线
+        // 四面墙 + 踢脚线 + 立体护墙腰线/顶角压条/壁柱 + 露天外墙斜屋檐 + 医院墙裙腰线
         var wid = lib.themeWall(th, mill);
         var wb = wallBatches[wid] || (wallBatches[wid] = new Batch());
         var wub = wallUpBatches[wid] || (wallUpBatches[wid] = new Batch());
         var eaveOut = 0.38, eaveDrop = 0.26;
+        function addWallTrim(dir, xA, zA, xB, zB, nx, nz, putPilaster) {
+          var o1 = 0.028, o2 = 0.042, yR0 = 0.98, yR1 = 1.045, yC0 = WALL_H - 0.105, yC1 = WALL_H;
+          // 立体护墙腰线（腰线凸起面 + 顶边小斜面）
+          trimB.quad(xA + nx * o1, yR0, zA + nz * o1, xB + nx * o1, yR0, zB + nz * o1, xB + nx * o1, yR1, zB + nz * o1, xA + nx * o1, yR1, zA + nz * o1, nx, 0, nz, 0, 0, 1, 1);
+          trimB.quad(xA, yR1, zA, xB, yR1, zB, xB + nx * o1, yR1, zB + nz * o1, xA + nx * o1, yR1, zA + nz * o1, 0, 1, 0, 0, 0, 1, 1);
+          // 顶部阴角线（冠顶压条）
+          trimB.quad(xA + nx * o2, yC0, zA + nz * o2, xB + nx * o2, yC0, zB + nz * o2, xB + nx * o2, yC1, zB + nz * o2, xA + nx * o2, yC1, zA + nz * o2, nx, 0, nz, 0, 0, 1, 1);
+          trimB.quad(xA, yC0, zA, xB, yC0, zB, xB + nx * o2, yC0, zB + nz * o2, xA + nx * o2, yC0, zA + nz * o2, 0, -1, 0, 0, 0, 1, 1);
+          // 垂直壁柱（打破大面平整墙体的单调感）
+          if (putPilaster) {
+            var pw = 0.13, pd = 0.055;
+            var mx = (xA + xB) * 0.5, mz = (zA + zB) * 0.5;
+            var tx = (xB - xA), tz = (zB - zA), tl = Math.sqrt(tx * tx + tz * tz) || 1;
+            tx = (tx / tl) * (pw * 0.5); tz = (tz / tl) * (pw * 0.5);
+            var p1x = mx - tx, p1z = mz - tz, p2x = mx + tx, p2z = mz + tz;
+            trimB.quad(p1x + nx * pd, 0, p1z + nz * pd, p2x + nx * pd, 0, p2z + nz * pd, p2x + nx * pd, WALL_H, p2z + nz * pd, p1x + nx * pd, WALL_H, p1z + nz * pd, nx, 0, nz, 0, 0, 1, 1);
+            trimB.quad(p1x, 0, p1z, p1x + nx * pd, 0, p1z + nz * pd, p1x + nx * pd, WALL_H, p1z + nz * pd, p1x, WALL_H, p1z, -tx / (pw * 0.5), 0, -tz / (pw * 0.5), 0, 0, 1, 1);
+            trimB.quad(p2x + nx * pd, 0, p2z + nz * pd, p2x, 0, p2z, p2x, WALL_H, p2z, p2x + nx * pd, WALL_H, p2z + nz * pd, tx / (pw * 0.5), 0, tz / (pw * 0.5), 0, 0, 1, 1);
+          }
+        }
         if (y === 0 || grid[y - 1][x] !== 1) {
           wb.quad(wx, 0, wz, wx1, 0, wz, wx1, 1, wz, wx, 1, wz, 0, 0, 1, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
           wub.quad(wx, 1, wz, wx1, 1, wz, wx1, WALL_H, wz, wx, WALL_H, wz, 0, 0, 1, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
           skirtB.quad(wx, 0, wz + 0.014, wx1, 0, wz + 0.014, wx1, SKH, wz + 0.014, wx, SKH, wz + 0.014, 0, 0, 1, 0, 0, 1, 1);
+          if (!isOut) addWallTrim(0, wx, wz, wx1, wz, 0, 1, (x & 3) === 0);
           if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx, 0.94, wz + 0.016, wx1, 0.94, wz + 0.016, wx1, 1.07, wz + 0.016, wx, 1.07, wz + 0.016, 0, 0, 1, 0, 0, 1, 1);
           if (isOut && y > 1) eaveB.quad(wx, WALL_H + 0.16, wz - 0.04, wx1, WALL_H + 0.16, wz - 0.04, wx1, WALL_H - eaveDrop, wz + eaveOut, wx, WALL_H - eaveDrop, wz + eaveOut, 0, 0.8, 0.6, 0, 0, 1, 1);
           var hp0 = hash3(x, y, 1);
@@ -770,6 +1166,7 @@ MR.FP3D = (function () {
           wb.quad(wx1, 0, wz1, wx, 0, wz1, wx, 1, wz1, wx1, 1, wz1, 0, 0, -1, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
           wub.quad(wx1, 1, wz1, wx, 1, wz1, wx, WALL_H, wz1, wx1, WALL_H, wz1, 0, 0, -1, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
           skirtB.quad(wx1, 0, wz1 - 0.014, wx, 0, wz1 - 0.014, wx, SKH, wz1 - 0.014, wx1, SKH, wz1 - 0.014, 0, 0, -1, 0, 0, 1, 1);
+          if (!isOut) addWallTrim(1, wx1, wz1, wx, wz1, 0, -1, (x & 3) === 0);
           if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx1, 0.94, wz1 - 0.016, wx, 0.94, wz1 - 0.016, wx, 1.07, wz1 - 0.016, wx1, 1.07, wz1 - 0.016, 0, 0, -1, 0, 0, 1, 1);
           if (isOut && y < H - 2) eaveB.quad(wx1, WALL_H + 0.16, wz1 + 0.04, wx, WALL_H + 0.16, wz1 + 0.04, wx, WALL_H - eaveDrop, wz1 - eaveOut, wx1, WALL_H - eaveDrop, wz1 - eaveOut, 0, 0.8, -0.6, 0, 0, 1, 1);
           var hp1 = hash3(x, y, 2);
@@ -779,6 +1176,7 @@ MR.FP3D = (function () {
           wb.quad(wx, 0, wz1, wx, 0, wz, wx, 1, wz, wx, 1, wz1, 1, 0, 0, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
           wub.quad(wx, 1, wz1, wx, 1, wz, wx, WALL_H, wz, wx, WALL_H, wz1, 1, 0, 0, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
           skirtB.quad(wx + 0.014, 0, wz1, wx + 0.014, 0, wz, wx + 0.014, SKH, wz, wx + 0.014, SKH, wz1, 1, 0, 0, 0, 0, 1, 1);
+          if (!isOut) addWallTrim(2, wx, wz1, wx, wz, 1, 0, (y & 3) === 0);
           if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx + 0.016, 0.94, wz1, wx + 0.016, 0.94, wz, wx + 0.016, 1.07, wz, wx + 0.016, 1.07, wz1, 1, 0, 0, 0, 0, 1, 1);
           if (isOut && x > 1) eaveB.quad(wx - 0.04, WALL_H + 0.16, wz1, wx - 0.04, WALL_H + 0.16, wz, wx + eaveOut, WALL_H - eaveDrop, wz, wx + eaveOut, WALL_H - eaveDrop, wz1, 0.6, 0.8, 0, 0, 0, 1, 1);
           var hp2 = hash3(x, y, 3);
@@ -788,6 +1186,7 @@ MR.FP3D = (function () {
           wb.quad(wx1, 0, wz, wx1, 0, wz1, wx1, 1, wz1, wx1, 1, wz, -1, 0, 0, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
           wub.quad(wx1, 1, wz, wx1, 1, wz1, wx1, WALL_H, wz1, wx1, WALL_H, wz, -1, 0, 0, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
           skirtB.quad(wx1 - 0.014, 0, wz, wx1 - 0.014, 0, wz1, wx1 - 0.014, SKH, wz1, wx1 - 0.014, SKH, wz, -1, 0, 0, 0, 0, 1, 1);
+          if (!isOut) addWallTrim(3, wx1, wz, wx1, wz1, -1, 0, (y & 3) === 0);
           if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx1 - 0.016, 0.94, wz, wx1 - 0.016, 0.94, wz1, wx1 - 0.016, 1.07, wz1, wx1 - 0.016, 1.07, wz, -1, 0, 0, 0, 0, 1, 1);
           if (isOut && x < W - 2) eaveB.quad(wx1 + 0.04, WALL_H + 0.16, wz, wx1 + 0.04, WALL_H + 0.16, wz1, wx1 - eaveOut, WALL_H - eaveDrop, wz1, wx1 - eaveOut, WALL_H - eaveDrop, wz, -0.6, 0.8, 0, 0, 0, 1, 1);
           var hp3 = hash3(x, y, 4);
@@ -845,11 +1244,20 @@ MR.FP3D = (function () {
         : new THREE.MeshLambertMaterial({ color: st0.ceil, side: THREE.DoubleSide, vertexColors: true });
     }
     var cm = ceilB.mesh(matCache[ck], false); if (cm) geomGroup.add(cm);
-    // 踢脚线 + 室内立体顶棚横梁
+    // 踢脚线 + 立体墙壁护墙线脚/壁柱 + 室内立体顶棚横梁
     var skm = skirtB.mesh(solidMat('skirt_' + curSceneId, st0.skirt, 0.72, 0.05), true); if (skm) geomGroup.add(skm);
+    if (trimB.p.length) {
+      var trimCol = curSceneId === 'hotel' ? 0x3b1a14 : (curSceneId === 'hospital' ? 0x2c4e48 : (curSceneId === 'gujie' ? 0x3a1814 : st0.skirt));
+      var tmh = trimB.mesh(solidMat('wtrim_' + curSceneId, trimCol, 0.72, 0.08), true);
+      if (tmh) geomGroup.add(tmh);
+    }
     if (beamB.p.length) {
       var bmh = beamB.mesh(solidMat('beam_' + curSceneId, st0.skirt, 0.85, 0.08), true);
       if (bmh) geomGroup.add(bmh);
+    }
+    // 3D 独立建筑屋顶（青瓦硬山顶 / 歇山飞檐顶 / 锯齿厂房顶 / 老式混凝土女儿墙）
+    if (world.houses && world.houses.length) {
+      for (var hri2 = 0; hri2 < world.houses.length; hri2++) addHouseRoof3D(world.houses[hri2]);
     }
     // 3D 场景建筑地标（枯树 / 古井 / 朱红牌坊 / 旗杆 / 篮球架 / 黑板 / 街灯 / 手术灯 / 铁轨 / 祭台）
     if (world.landmarks && world.landmarks.length) {
@@ -887,20 +1295,22 @@ MR.FP3D = (function () {
       var pmesh = pbo.b.mesh(pmat, true); if (pmesh) geomGroup.add(pmesh);
     }
 
-    // 家具 / 门 / 出口 / 灯位 / 贴花与小件
+    // 家具 / 窗 / 门 / 出口 / 灯位 / 贴花与小件
     for (i = 0; i < ents.length; i++) {
       var e = ents[i];
       if (!e) continue;
       if (e.kind === 'decor') { addDecor(e); continue; }
+      if (e.kind === 'window') { addWindow3D(e); continue; }
       var fk2 = e.solid ? isFurn(e.kind) : 0;
       if (fk2) {
         var fw = e.w / TP, fdpt = e.h / TP, fh = FURN_H[fk2] || 1.1;
         if (addSceneFurn(e, fk2, fw, fdpt, fh)) continue;
+        if (addSculptedFurn(e, fk2, fw, fdpt, fh)) continue;
         var fmats = furnMats(fk2);
         var longX = fw >= fdpt;
         var arr = longX
-          ? [fmats.side, fmats.side, fmats.top, fmats.side, fmats.face, fmats.face]   // ±z 是长面
-          : [fmats.face, fmats.face, fmats.top, fmats.side, fmats.side, fmats.side];  // ±x 是长面
+          ? [fmats.side, fmats.side, fmats.top, fmats.side, fmats.face, fmats.face]
+          : [fmats.face, fmats.face, fmats.top, fmats.side, fmats.side, fmats.side];
         var box = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, fdpt), arr);
         box.position.set(e.x / TP, fh / 2, e.y / TP);
         box.castShadow = true; box.receiveShadow = true;
@@ -909,7 +1319,7 @@ MR.FP3D = (function () {
       }
       if (e.kind === 'door') {
         var horiz = e.w > e.h;
-        var dw = horiz ? e.w / TP : e.h / TP, dth = 0.09, dh = 1.74;
+        var dw = horiz ? e.w / TP : e.h / TP, dth = 0.095, dh = 1.76;
         var dm = doorMats(30);
         var darr = horiz ? [dm.side, dm.side, dm.side, dm.side, dm.face, dm.face] : [dm.face, dm.face, dm.side, dm.side, dm.side, dm.side];
         var piv = new THREE.Group();
@@ -918,27 +1328,46 @@ MR.FP3D = (function () {
         else { piv.position.set(e.x / TP, 0, e.y / TP - e.h / 2 / TP); panel.position.set(0, dh / 2, e.h / 2 / TP); }
         panel.castShadow = true;
         piv.add(panel);
-        // 3D 黄铜门把手 + 锁舌底板（告别平面方块门）
+        // 3D 凹凸雕花门板 + 上部磨砂小视窗 + 合页 + 黄铜拉手（双面精细建模）
+        var dTrimM = solidMat('door_trim', 0x261a14, 0.76, 0.08);
+        var dGlassM = new THREE.MeshStandardMaterial({ color: 0x5c7278, emissive: 0x162226, roughness: 0.16, metalness: 0.35 });
         var knobM = solidMat('door_brass', 0x9e8242, 0.34, 0.82);
         var kOff = dw * 0.36;
         for (var ks = -1; ks <= 1; ks += 2) {
-          var plate = new THREE.Mesh(new THREE.BoxGeometry(horiz ? 0.045 : 0.012, 0.14, horiz ? 0.012 : 0.045), knobM);
-          var knob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), knobM);
+          var zOut = ks * (dth * 0.5 + 0.008);
+          var upWin = new THREE.Mesh(new THREE.BoxGeometry(horiz ? dw * 0.52 : 0.012, 0.42, horiz ? 0.012 : dw * 0.52), dGlassM);
+          var loRec = new THREE.Mesh(new THREE.BoxGeometry(horiz ? dw * 0.62 : 0.014, 0.54, horiz ? 0.014 : dw * 0.62), dTrimM);
+          var plate = new THREE.Mesh(new THREE.BoxGeometry(horiz ? 0.048 : 0.014, 0.15, horiz ? 0.014 : 0.048), knobM);
+          var lever = new THREE.Mesh(new THREE.BoxGeometry(horiz ? 0.11 : 0.022, 0.022, horiz ? 0.022 : 0.11), knobM);
           if (horiz) {
-            plate.position.set(dw * 0.5 + kOff, 0.88, ks * (dth * 0.5 + 0.008));
-            knob.position.set(dw * 0.5 + kOff, 0.88, ks * (dth * 0.5 + 0.036));
+            upWin.position.set(dw * 0.5, 1.32, zOut);
+            loRec.position.set(dw * 0.5, 0.44, zOut);
+            plate.position.set(dw * 0.5 + kOff, 0.88, zOut);
+            lever.position.set(dw * 0.5 + kOff - 0.03, 0.88, ks * (dth * 0.5 + 0.038));
           } else {
-            plate.position.set(ks * (dth * 0.5 + 0.008), 0.88, dw * 0.5 + kOff);
-            knob.position.set(ks * (dth * 0.5 + 0.036), 0.88, dw * 0.5 + kOff);
+            upWin.position.set(zOut, 1.32, dw * 0.5);
+            loRec.position.set(zOut, 0.44, dw * 0.5);
+            plate.position.set(zOut, 0.88, dw * 0.5 + kOff);
+            lever.position.set(ks * (dth * 0.5 + 0.038), 0.88, dw * 0.5 + kOff - 0.03);
           }
-          piv.add(plate); piv.add(knob);
+          piv.add(upWin); piv.add(loRec); piv.add(plate); piv.add(lever);
+        }
+        // 门轴合页
+        for (var hi = 0; hi < 2; hi++) {
+          var hng = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.032), knobM);
+          if (horiz) hng.position.set(0.02, 0.36 + hi * 1.02, 0);
+          else hng.position.set(0, 0.36 + hi * 1.02, 0.02);
+          piv.add(hng);
         }
         geomGroup.add(piv);
         doorObjs.push({ id: e.id, piv: piv, horiz: horiz, ang: 0, target: 0, dir: 1 });
-        // 门框（两侧门柱 + 上梁）
+        // 门框（两侧门柱 + 石质门槛 + 上梁）
         var fmat2 = solidMat('dframe', 0x2b2622, 0.82, 0.05);
-        var jw = 0.07, jd = 0.16, jh = 1.78;
+        var sillDoorM = solidMat('dsill', 0x484a4c, 0.86, 0.06);
+        var jw = 0.075, jd = 0.18, jh = 1.80;
         var cx = e.x / TP, cz = e.y / TP;
+        var thresh = new THREE.Mesh(new THREE.BoxGeometry(horiz ? dw + jw * 2 : jd + 0.12, 0.035, horiz ? jd + 0.12 : dw + jw * 2), sillDoorM);
+        thresh.position.set(cx, 0.0175, cz); geomGroup.add(thresh);
         if (horiz) {
           for (var sgn = -1; sgn <= 1; sgn += 2) {
             var jamb = new THREE.Mesh(new THREE.BoxGeometry(jw, jh, jd), fmat2);
