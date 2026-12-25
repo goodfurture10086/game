@@ -556,9 +556,6 @@ MR.ENGINE = (function () {
         if (ex.indexOf(sid) < 0) pool.push(sid);
       }
     }
-    if (!pool.length) {
-      for (var j = 0; j < SCENE_LIST.length; j++) if (ex.indexOf(SCENE_LIST[j]) < 0) pool.push(SCENE_LIST[j]);
-    }
     if (!pool.length) pool = fallback.length ? fallback : SCENE_LIST.slice();
     return pool[Math.floor(Math.random() * pool.length)];
   }
@@ -659,7 +656,7 @@ MR.ENGINE = (function () {
     while (bag.length < n) bag = bag.concat(TASK_GRADE_BAG);
     for (var b = bag.length - 1; b > 0; b--) { var j = Math.floor(Math.random() * (b + 1)); var tmp = bag[b]; bag[b] = bag[j]; bag[j] = tmp; }
     for (var i = 0; i < n; i++) {
-      if (usedScenes.length >= SCENE_LIST.length) usedScenes = [];
+      if (i % 6 === 0) usedScenes = [];
       var tk = makeTask(i, bag[i], usedScenes);
       usedScenes.push(tk.scene);
       out.push(tk);
