@@ -544,14 +544,22 @@ MR.ENGINE = (function () {
   var SCENE_LIST = ['mall', 'mill', 'community', 'school', 'hospital', 'hotel', 'funeral', 'subway', 'qizhong', 'huanggang', 'gujie'];
   for (var _sid in SCENES) SCENES[_sid].id = _sid;   // 给每个现场带上自己的 id（world.js 按 id 选地图模板）
   function sceneOf(state) { return SCENES[state && state.scene] || SCENES.mall; }
-  function pickScene(grade) {
+  function pickScene(grade, exclude) {
     if (typeof window !== 'undefined' && window.MR_SCENE_LOCK && SCENES[window.MR_SCENE_LOCK]) return window.MR_SCENE_LOCK;
-    var pool = [];
+    var ex = Array.isArray(exclude) ? exclude : [];
+    var pool = [], fallback = [];
     for (var i = 0; i < SCENE_LIST.length; i++) {
-      var sc = SCENES[SCENE_LIST[i]];
-      if (sc.grades.indexOf(grade || 'B') >= 0) pool.push(SCENE_LIST[i]);
+      var sid = SCENE_LIST[i];
+      var sc = SCENES[sid];
+      if (sc.grades.indexOf(grade || 'B') >= 0) {
+        fallback.push(sid);
+        if (ex.indexOf(sid) < 0) pool.push(sid);
+      }
     }
-    if (!pool.length) pool = SCENE_LIST.slice();
+    if (!pool.length) {
+      for (var j = 0; j < SCENE_LIST.length; j++) if (ex.indexOf(SCENE_LIST[j]) < 0) pool.push(SCENE_LIST[j]);
+    }
+    if (!pool.length) pool = fallback.length ? fallback : SCENE_LIST.slice();
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
@@ -572,7 +580,7 @@ MR.ENGINE = (function () {
     guicha: '门上贴着一张发黄的告示：单人不得入内。',
     chaidao: '地板上有一道很深的铁器拖痕，湿脚印一路延伸进暗廊。'
   };
-  var TASK_VERSION = 4;
+  var TASK_VERSION = 6;
   var TASK_GRADE_BAG = ['C', 'B', 'B', 'A', 'A', 'S'];
   var TASK_BONUS = {
     C: ['coin', 'white', 'incense', 'porcelain'],
@@ -580,7 +588,7 @@ MR.ENGINE = (function () {
     A: ['doll', 'mirror', 'charm', 'white', 'porcelain', 'incense', 'knife', 'music'],
     S: ['doll', 'box', 'cloak', 'knife', 'music', 'white', 'porcelain']
   };
-  function makeTask(i, forcedGrade) {
+  function makeTask(i, forcedGrade, excludeScenes) {
     var grade = (forcedGrade && DIFFS[forcedGrade]) ? forcedGrade : TASK_GRADE_BAG[Math.floor(Math.random() * TASK_GRADE_BAG.length)];
     // 高危 / 重大更可能一次性醒着 2~3 只不同的厉鬼；群鬼单优先是「特级关押」。
     var ghostCount = 1;
@@ -620,7 +628,7 @@ MR.ENGINE = (function () {
       if (bonuses.indexOf(bk) < 0) bonuses.push(bk);
     }
     var rewardNote = [note, ghostCount > 1 ? ghostCount + ' 鬼悬赏' : ''].filter(function (x) { return !!x; }).join(' · ');
-    var sceneId = pickScene(grade);
+    var sceneId = pickScene(grade, excludeScenes);
     var sc = SCENES[sceneId];
     var mut = pickMut();
     var floor = sc.floors[Math.floor(Math.random() * sc.floors.length)];
@@ -647,10 +655,15 @@ MR.ENGINE = (function () {
   function makeTasks(n) {
     n = n || 6;
     if (n === 1) return [makeTask(0)];
-    var out = [], bag = [];
+    var out = [], bag = [], usedScenes = [];
     while (bag.length < n) bag = bag.concat(TASK_GRADE_BAG);
     for (var b = bag.length - 1; b > 0; b--) { var j = Math.floor(Math.random() * (b + 1)); var tmp = bag[b]; bag[b] = bag[j]; bag[j] = tmp; }
-    for (var i = 0; i < n; i++) out.push(makeTask(i, bag[i]));
+    for (var i = 0; i < n; i++) {
+      if (usedScenes.length >= SCENE_LIST.length) usedScenes = [];
+      var tk = makeTask(i, bag[i], usedScenes);
+      usedScenes.push(tk.scene);
+      out.push(tk);
+    }
     return out;
   }
 

@@ -695,9 +695,25 @@
     if (!profile.pendingRewards || typeof profile.pendingRewards !== 'object') profile.pendingRewards = {};
     if (!Array.isArray(profile.taskArchive)) profile.taskArchive = [];
     if (!profile.tasks || !profile.tasks.length) { profile.tasks = E.makeTasks(6); taskIdx = 0; }
-    // v3.5 之前的旧单没有「群鬼 / 独立悬赏」字段：打开新版时自动整批换新，避免一直看到没变化的老副本。
-    if (profile.tasks && profile.tasks.length && profile.tasks.some(function (tk) { return !tk || tk.v !== E.TASK_VERSION || !Array.isArray(tk.ghosts) || !tk.reward || tk.reward.basePts == null; })) {
-      profile.tasks = E.makeTasks(6); taskIdx = 0; currentTask = null;
+    // 旧版任务单（缺少 v6.0 邮局信件字段，或因历史锁图导致多个栏位全撞同一场景名）自动整批换新（保留待领奖励项不动）
+    var uniqScenes = {};
+    for (var us = 0; us < (profile.tasks || []).length; us++) if (profile.tasks[us] && profile.tasks[us].scene) uniqScenes[profile.tasks[us].scene] = true;
+    var needUpgrade = profile.tasks && profile.tasks.length && (
+      profile.tasks.some(function (tk) { return !tk || tk.v !== E.TASK_VERSION || !tk.letter || !Array.isArray(tk.ghosts) || !tk.reward || tk.reward.basePts == null; }) ||
+      Object.keys(uniqScenes).length < Math.min(4, profile.tasks.length)
+    );
+    if (needUpgrade) {
+      var keepPending = (profile.tasks || []).filter(function (tk) { return tk && profile.pendingRewards && profile.pendingRewards[tk.id]; });
+      var freshBatch = E.makeTasks(6);
+      var usedS = keepPending.map(function (tk) { return tk.scene; });
+      for (var fi2 = 0; fi2 < freshBatch.length && keepPending.length < 6; fi2++) {
+        if (usedS.indexOf(freshBatch[fi2].scene) < 0) { keepPending.push(freshBatch[fi2]); usedS.push(freshBatch[fi2].scene); }
+      }
+      while (keepPending.length < 6) {
+        var extraT = E.makeTask(Math.floor(Math.random() * 1000000), null, usedS);
+        keepPending.push(extraT); usedS.push(extraT.scene);
+      }
+      profile.tasks = keepPending; taskIdx = 0; currentTask = null;
       saveProfile();
     }
     // 旧存档迁移：已结案且已领奖的卡归档并补新单；若仍有待领取奖励则保留在列表中等待玩家点击领取。
@@ -709,7 +725,11 @@
       } else if (tk1) active.push(tk1);
     }
     profile.tasks = active;
-    while (profile.tasks.length < 6) profile.tasks.push(E.makeTask(Math.floor(Math.random() * 1000000)));
+    var actScenes = profile.tasks.map(function (tk) { return tk && tk.scene; }).filter(Boolean);
+    while (profile.tasks.length < 6) {
+      var addT = E.makeTask(Math.floor(Math.random() * 1000000), null, actScenes);
+      profile.tasks.push(addT); actScenes.push(addT.scene);
+    }
     saveProfile();
   }
   // 领取副本酬劳并自动把该栏位更换为全新卷宗
@@ -727,7 +747,8 @@
     profile.taskArchive = profile.taskArchive || [];
     var idx = -1;
     for (var i = 0; i < profile.tasks.length; i++) if (profile.tasks[i] && profile.tasks[i].id === taskId) { idx = i; break; }
-    var nt = E.makeTask(Math.floor(Math.random() * 1000000));
+    var curScenes = profile.tasks.map(function (tk) { return tk && tk.scene; }).filter(Boolean);
+    var nt = E.makeTask(Math.floor(Math.random() * 1000000), null, curScenes);
     nt.id += 'x' + Date.now().toString(36);
     if (idx >= 0) {
       profile.taskArchive.push(Object.assign({}, profile.tasks[idx], { doneAt: Date.now() }));
@@ -735,7 +756,11 @@
     } else if (profile.tasks.length < 6) {
       profile.tasks.push(nt);
     }
-    while (profile.tasks.length < 6) profile.tasks.push(E.makeTask(Math.floor(Math.random() * 1000000)));
+    curScenes.push(nt.scene);
+    while (profile.tasks.length < 6) {
+      var nt2 = E.makeTask(Math.floor(Math.random() * 1000000), null, curScenes);
+      profile.tasks.push(nt2); curScenes.push(nt2.scene);
+    }
     currentTask = nt;
     if (activeEndingClaimId === taskId) activeEndingClaimId = null;
     saveProfile();
@@ -943,7 +968,7 @@
       cards += '<button type="button" class="case-card' + (i === taskIdx ? ' sel' : '') + (pending ? ' claimable' : '') + (done ? ' done' : '') + '" data-i="' + i + '">' +
         '<span class="case-grade g-' + esc(t.grade) + '">' + esc(t.grade) + '</span>' +
         '<span class="case-code"><i class="po-letter l-' + esc(lId) + '">' + esc(lName) + '</i> 卷宗 ' + (i < 9 ? '0' : '') + (i + 1) + ' · ' + esc(t.place || '大昌市') + ' · ' + (t.env.daylight ? '白班' : '夜班') + '</span>' +
-        '<span class="case-title">' + esc(ti.name) + '送信 · ' + esc(t.sceneName || '封锁区') + '</span>' +
+        '<span class="case-title">' + esc(t.sceneName || '封锁区') + ' · ' + esc(ti.name) + '送信</span>' +
         '<span class="case-tags"><span class="case-tag">' + esc(lName) + '</span><span class="case-tag">' + esc(ti.name) + '</span><span class="case-tag">' + esc(t.grade) + ' 级</span>' + (t.ghostCount > 1 ? '<span class="case-tag">群鬼 ×' + t.ghostCount + '</span>' : '') + (t.env.mut && t.env.mut !== 'normal' && E.MUT_INFO[t.env.mut] ? '<span class="case-tag">' + esc(E.MUT_INFO[t.env.mut].name) + '</span>' : '') + '</span>' +
         '<span class="case-reward">' + (pending ? '★ 已完成 · 点击领取酬劳并换新信' : ('酬劳：功勋 ' + t.reward.pts + ' · ' + esc(itemsToText(t.reward.items)))) + '</span>' +
         '<span class="case-stamp">' + (pending ? '待领奖励' : (done ? '已结案' : (t.ghostCount > 1 ? '群鬼' : esc(lName)))) + '</span>' +
@@ -1047,7 +1072,7 @@
     var ghostLine = t.ghostCount > 1 ? ('已确认 <b>' + t.ghostCount + ' 只厉鬼</b>。收押一只后还会再醒；全部处理完才算结案。') : '一只厉鬼，种类不明——先进去验尸、观察，看透它的规律。';
     var html = '';
     html += '<div class="detail-kicker">' + (pending ? '大昌市总部 · 已结案待领酬劳' : ('大昌市总部 · 未办结卷宗 ' + (taskIdx < 9 ? '0' : '') + (taskIdx + 1))) + '</div>';
-    html += '<div class="detail-head"><span class="detail-grade g-' + esc(t.grade) + '">' + esc(t.grade) + '</span><div><div class="detail-title">' + esc(ti.name) + '事件 · ' + esc(t.sceneName || '封锁区') + '</div><div class="detail-code">' + esc(t.code) + '</div></div></div>';
+    html += '<div class="detail-head"><span class="detail-grade g-' + esc(t.grade) + '">' + esc(t.grade) + '</span><div><div class="detail-title">' + esc(t.sceneName || '封锁区') + ' · ' + esc(ti.name) + '送信</div><div class="detail-code">' + esc(t.code) + '</div></div></div>';
     html += '<div class="detail-tags">' + caseTagsHtml(t) + '</div>';
     if (pending) {
       html += '<div class="detail-claim-banner"><b>✓ 副本已完成（' + esc(pending.note || '总部核验通过') + '）</b><br>点击下方「领取奖励并更换新副本」，功勋与灵异物品立即入库，该栏位自动下发一宗全新卷宗。</div>';

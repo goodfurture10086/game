@@ -3078,6 +3078,13 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
     });
     return allHaveWins && allHaveHouses;
   })());
+  ok('单批 6 宗卷宗保证 6 个副本场景互不重复（绝不刷出清一色同名副本）', (() => {
+    for (let t = 0; t < 15; t++) {
+      const b6 = E.makeTasks(6);
+      if (new Set(b6.map(x => x.scene)).size !== 6) return false;
+    }
+    return true;
+  })());
 }
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
