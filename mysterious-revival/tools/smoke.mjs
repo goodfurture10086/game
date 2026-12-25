@@ -1565,7 +1565,7 @@ ok('鬼眼 9 档定义（0~8；4 极限 / 5 送走 / 6 静止 / 7 重启自身 /
   ok('挣开之后再钉：只钉得住 7 成久（S 级压迫感）', sSp.ghost.mode === 'pinned' && Math.abs(sSp.ghost.pinT - E.PIN_TIME * E.DIFFS.S.pin * 0.7) < 0.01, sSp.ghost.pinT.toFixed(2) + ' vs ' + pinFirst.toFixed(2));
   // 副本：8 种现场、按级别出、房间名各不一样、任务单上带现场名
   const sids = Object.keys(E.SCENES);
-  ok('副本 11 种：商场 / 纺织厂 / 小区 / 学校 / 医院 / 酒店 / 殡仪馆 / 地铁 / 七中 / 黄岗村 / 鬼街', sids.length === 11 && ['mall', 'mill', 'community', 'school', 'hospital', 'hotel', 'funeral', 'subway', 'qizhong', 'huanggang', 'gujie'].every(k => E.SCENES[k] && E.SCENES[k].name && E.SCENES[k].names.length >= 8 && E.SCENES[k].floors.length >= 3));
+  ok('副本 12 种：商场 / 纺织厂 / 城市老街 / 学校 / 医院 / 酒店 / 殡仪馆 / 地铁 / 七中 / 黄岗村 / 鬼街 / 阴雾荒山', sids.length === 12 && ['mall', 'mill', 'community', 'school', 'hospital', 'hotel', 'funeral', 'subway', 'qizhong', 'huanggang', 'gujie', 'mountain'].every(k => E.SCENES[k] && E.SCENES[k].name && E.SCENES[k].names.length >= 8 && E.SCENES[k].floors.length >= 3));
   ok('每个副本有自己的房间名 / 楼层 / 怪毛病说明（至少 4 个带机制，其余也有一句现场怪事）', sids.filter(k => E.SCENES[k].twist).length >= 4 && ['community', 'school', 'hospital', 'funeral', 'subway', 'hotel'].every(k => !!E.SCENES[k].note));
   const ts30 = E.makeTasks(80);
   ok('任务单带现场（scene / sceneName），desc 用的是现场名而不是清一色商场', ts30.every(t => E.SCENES[t.scene] && t.sceneName === E.SCENES[t.scene].name && t.env.scene === t.scene && t.desc.indexOf(E.SCENES[t.scene].site) >= 0));
@@ -2601,20 +2601,20 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
   E.useItem(sMed, 10, ctx, ui);
   ok('白鬼烛点燃后激活 12 秒黑火状态（whiteFxT=12, revealT=12）', sMed.whiteFxT === 12 && sMed.revealT === 12, sMed.whiteFxT + '/' + sMed.revealT);
 
-  // 11 处副本均输出正确 sceneId 与 sceneName，且全部具备合法可行走出生点与差异化房间骨架
+  // 12 处副本均输出正确 sceneId 与 sceneName，且全部具备合法可行走出生点与差异化房间骨架
   const builtScenes = E.SCENE_LIST.map(id => W.build({ seed: 20261223, scene: E.SCENES[id] }));
-  ok('11 处副本全部按副本名称生成专属骨架、带 sceneId/sceneName 且出生点站立合法',
-    builtScenes.length === 11 &&
+  ok('12 处副本全部按副本名称生成专属骨架、带 sceneId/sceneName 且出生点站立合法',
+    builtScenes.length === 12 &&
     builtScenes.every((w0, i0) => w0.sceneId === E.SCENE_LIST[i0] && w0.sceneName === E.SCENES[E.SCENE_LIST[i0]].name && w0.grid[Math.floor(w0.SPAWN.y / T)][Math.floor(w0.SPAWN.x / T)] === 1 && w0.rooms.length >= 4) &&
-    new Set(builtScenes.map(w0 => w0.rooms.map(r => r.x0 + ',' + r.y0 + ',' + r.name).join('|'))).size >= 9);
+    new Set(builtScenes.map(w0 => w0.rooms.map(r => r.x0 + ',' + r.y0 + ',' + r.name).join('|'))).size >= 10);
 
-  // 11 处副本专属现场笔记（SCENE_NOTES + noteOf）及文案纠偏校验
+  // 12 处副本专属现场笔记（SCENE_NOTES + noteOf）及文案纠偏校验
   const sceneNoteTitles = E.SCENE_LIST.map(id => E.noteOf({ scene: id }, 'n1').name);
-  ok('11 处副本均具备独立 3 篇现场笔记（n1/n2/n3）且标题互不相同',
+  ok('12 处副本均具备独立 3 篇现场笔记（n1/n2/n3）且标题互不相同',
     E.SCENE_LIST.every(id => ['n1', 'n2', 'n3'].every(nid => {
       const nt = E.noteOf({ scene: id }, nid);
       return nt && nt.name && typeof nt.text === 'string' && nt.text.length >= 20;
-    })) && new Set(sceneNoteTitles).size === 11,
+    })) && new Set(sceneNoteTitles).size === 12,
     'unique=' + new Set(sceneNoteTitles).size);
   ok('banish 结局文案正确指向五层鬼域（无六层穿帮）',
     E.ENDINGS.banish.lines.join('').indexOf('五层鬼域') >= 0 && E.ENDINGS.banish.lines.join('').indexOf('六层鬼域') < 0);
@@ -3084,6 +3084,17 @@ ok('开局随身：手里一根红鬼烛 + 棺材钉 / 黄金盒 各 1，其余�
       if (new Set(b6.map(x => x.scene)).size !== 6) return false;
     }
     return true;
+  })());
+  ok('v7.0 开放地貌大世界：阴雾荒山(3D起伏山地+密林孤坟+无外围墙)、大昌老城(柏油马路+高楼+轿车红绿灯)、黄岗村(开放村野+草垛) 全部合法', (() => {
+    const wM = W.build({ seed: 20261225, scene: E.SCENES.mountain });
+    const wC = W.build({ seed: 20261225, scene: E.SCENES.community });
+    const wV = W.build({ seed: 20261225, scene: E.SCENES.huanggang });
+    const yLow = W.terrainY('mountain', 41 * 1.62, 44 * 1.62, wM.houses, 1.62);
+    const yHigh = W.terrainY('mountain', 41 * 1.62, 10 * 1.62, wM.houses, 1.62);
+    return wM.openBorder === true && wM.terrainMode === 'mountain' && yHigh > yLow + 2.0 &&
+      wM.landmarks.some(l => l.kind === 'boulder') && wM.landmarks.some(l => l.kind === 'grave') &&
+      wC.openBorder === true && wC.houses.some(h => (h.stories || 1) >= 5) && wC.landmarks.some(l => l.kind === 'car') && wC.landmarks.some(l => l.kind === 'trafficlight') &&
+      wV.openBorder === true && wV.terrainMode === 'village' && wV.landmarks.some(l => l.kind === 'haystack');
   })());
 }
 

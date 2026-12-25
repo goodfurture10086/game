@@ -30,10 +30,15 @@ MR.FP3D = (function () {
     hotel:     { wall: 0xa8766e, floor: 0x782428, ceil: 0x8a6860, skirt: 0x28100e, wallH: 2.16, lamp: 0xff8c52, glow: 0xe66634, nAmb: 0x8c5e56, nFog: 0x100505, dAmb: 0xbc9488, dFog: 0x1a0c0b, pipes: false, openSky: false },
     funeral:   { wall: 0xa4b0b8, floor: 0x76808a, ceil: 0x8e9aa4, skirt: 0x1a222a, wallH: 2.76, lamp: 0xbcd8f4, glow: 0x92bae6, nAmb: 0x6e8296, nFog: 0x04080e, dAmb: 0xb0c0ce, dFog: 0x0c131c, pipes: false, openSky: false },
     subway:    { wall: 0x8296a2, floor: 0x66727c, ceil: 0x58646e, skirt: 0x182228, wallH: 2.86, lamp: 0x92c4dc, glow: 0x6ca4c4, nAmb: 0x607a8e, nFog: 0x03080c, dAmb: 0x8ea6b6, dFog: 0x091218, pipes: true,  openSky: false },
-    huanggang: { wall: 0xb49a74, floor: 0x72664e, ceil: 0x242822, skirt: 0x2c2016, wallH: 2.82, lamp: 0xea7e42, glow: 0xd45c2c, nAmb: 0x746c56, nFog: 0x0a0805, dAmb: 0xb2aa8e, dFog: 0x14140d, pipes: false, openSky: true  },
-    gujie:     { wall: 0xac6860, floor: 0x645656, ceil: 0x220e10, skirt: 0x281210, wallH: 3.05, lamp: 0xff4e3a, glow: 0xe22c20, nAmb: 0x885650, nFog: 0x120405, dAmb: 0xb88078, dFog: 0x1c0a0b, pipes: false, openSky: true  }
+    huanggang: { wall: 0xb49a74, floor: 0x72664e, ceil: 0x242822, skirt: 0x2c2016, wallH: 2.72, lamp: 0xea7e42, glow: 0xd45c2c, nAmb: 0x746c56, nFog: 0x0a0805, dAmb: 0xb2aa8e, dFog: 0x14140d, pipes: false, openSky: true  },
+    gujie:     { wall: 0xac6860, floor: 0x645656, ceil: 0x220e10, skirt: 0x281210, wallH: 2.95, lamp: 0xff4e3a, glow: 0xe22c20, nAmb: 0x885650, nFog: 0x120405, dAmb: 0xb88078, dFog: 0x1c0a0b, pipes: false, openSky: true  },
+    mountain:  { wall: 0x8c8472, floor: 0x4c5844, ceil: 0x1a221c, skirt: 0x242018, wallH: 2.55, lamp: 0xdca058, glow: 0xc27e38, nAmb: 0x5c7262, nFog: 0x070d0a, dAmb: 0x98aa9a, dFog: 0x121c16, pipes: false, openSky: true  }
   };
   function sceneTheme() { return SCENE_THEMES[curSceneId] || SCENE_THEMES.mall; }
+  function groundY(wx, wz) {
+    if (!worldRef || !worldRef.terrainMode || worldRef.terrainMode === 'flat' || !MR.WORLD || !MR.WORLD.terrainY) return 0;
+    return MR.WORLD.terrainY(worldRef.terrainMode, wx, wz, worldRef.houses, WS);
+  }
   // 一鬼一域：12 种厉鬼各自独立的鬼域光照、雾效、粒子形态、空间异象与后处理色彩
   var GHOST_DOMAINS_3D = {
     ying:     { name: '暗影死域',     ambI: 0.045, ambC: 0x3a404c, hemiI: 0.08, hemiC: 0x2a303c, hemiG: 0x050608, fogC: 0x040508, fogD: 0.34, postCol: [0.10, 0.12, 0.18], desat: 0.88, mode: 0, ca: 0.002, vig: 0.22, scan: 0.01, pCol: [0.08, 0.09, 0.12], pShape: 3, pDens: 0.72, prop: 'tendril' },
@@ -360,7 +365,7 @@ MR.FP3D = (function () {
 
     // 5. 黄岗村：老旧黑木棺材 / 供桌神龛
     if (curSceneId === 'huanggang' && (fk2 === 24 || fk2 === 23 || fk2 === 22)) {
-      var gV = new THREE.Group(); gV.position.set(cx, 0, cz); gV.rotation.y = rotY;
+      var gV = new THREE.Group(); gV.position.set(cx, groundY(cx, cz), cz); gV.rotation.y = rotY;
       var darkW = solidMat('vil_wood', 0x241a12, 0.88, 0);
       var trimW = solidMat('vil_trim', 0x3b2a1c, 0.84, 0);
       var L5 = Math.min(len, 1.85), W6 = Math.min(wid, 0.78);
@@ -428,7 +433,7 @@ MR.FP3D = (function () {
     var L = Math.max(fw, fdpt), D = Math.min(fw, fdpt);
     var fm = furnMats(fk2);
     var g = new THREE.Group();
-    g.position.set(cx, 0, cz);
+    g.position.set(cx, groundY(cx, cz), cz);
     g.rotation.y = rotY;
     function bx(w, h, d, mat, x, y, z) {
       var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -618,11 +623,12 @@ MR.FP3D = (function () {
   // 3D 嵌入式建筑窗户（实墙透光窗框 + 凸出窗台 + 中式木格/铁栏/老式窗棂 + 幽冷磨砂月光玻璃）
   function addWindow3D(e) {
     var cx = e.x / TP, cz = e.y / TP;
+    var gy = groundY(cx, cz);
     var horiz = !!e.horiz;
     var winW = 1.06, winH = 0.98, sillY = 0.92;
     var depth = WS + 0.08;
     var g = new THREE.Group();
-    g.position.set(cx, 0, cz);
+    g.position.set(cx, gy, cz);
     if (!horiz) g.rotation.y = Math.PI / 2;
     var isFolk = (e.style === 'lattice');
     var frmM = solidMat(isFolk ? 'win_wd' : 'win_st', isFolk ? 0x2f1c14 : 0x2e353a, isFolk ? 0.76 : 0.48, isFolk ? 0.06 : 0.52);
@@ -676,7 +682,7 @@ MR.FP3D = (function () {
     geomGroup.add(g);
   }
 
-  // 3D 独立建筑屋顶与外立面（中式硬山青瓦顶 / 歇山飞檐顶 / 锯齿厂房顶 / 老式混凝土女儿墙平顶）
+  // 3D 独立建筑外立面（支持 1~6 层真实高楼、二层古街雕花回廊、发光/漆黑楼层窗）与屋顶（青瓦硬山/歇山飞檐/锯齿厂房/女儿墙平顶）
   function addHouseRoof3D(h) {
     if (!h) return;
     var x0 = h.x0 * WS, x1 = (h.x1 + 1) * WS;
@@ -684,35 +690,91 @@ MR.FP3D = (function () {
     var bw = x1 - x0, bd = z1 - z0;
     if (bw < 1.5 || bd < 1.5) return;
     var cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
+    var baseY = groundY(cx, cz);
+    var stories = Math.max(1, h.stories | 0);
+    var floorH = (curSceneId === 'gujie') ? 2.55 : 2.85;
+    var upperH = (stories - 1) * floorH;
     var g = new THREE.Group();
-    g.position.set(cx, WALL_H, cz);
-    var roofCol = curSceneId === 'gujie' ? 0x261a1c : (curSceneId === 'huanggang' ? 0x2a2c2e : (curSceneId === 'funeral' ? 0x1e242c : 0x30363c));
+    g.position.set(cx, baseY + WALL_H, cz);
+
+    var roofCol = curSceneId === 'gujie' ? 0x261a1c : (curSceneId === 'huanggang' || curSceneId === 'mountain' ? 0x2a2c2e : (curSceneId === 'funeral' ? 0x1e242c : 0x30363c));
     var tileM = solidMat('rf_tile_' + curSceneId, roofCol, 0.84, 0.10);
     var ridgeM = solidMat('rf_ridge_' + curSceneId, 0x1a1c20, 0.78, 0.16);
     var eaveM = solidMat('rf_eave_' + (h.eavesCol || curSceneId), h.eavesCol || (curSceneId === 'gujie' ? 0x3b1210 : 0x2b221a), 0.82, 0.08);
     var gableM = solidMat('rf_gbl_' + curSceneId, sceneTheme().wall, 0.90, 0.04);
 
+    // 若为多层建筑（城市 4~6 层高楼 / 学校 2~3 层教学楼 / 医院 3~4 层住院楼 / 鬼街 2 层木楼）：在 1F 之上搭建真实上层外立面与成排楼层窗！
+    if (stories > 1) {
+      var facCol = curSceneId === 'community' ? 0x565a5e : (curSceneId === 'gujie' ? 0x46221e : (curSceneId === 'hospital' ? 0x7c9690 : (curSceneId === 'school' || curSceneId === 'qizhong' ? 0x7a7e6e : 0x5c6062)));
+      var facM = solidMat('bldg_fac_' + curSceneId, facCol, 0.86, 0.06);
+      var ledgeM = solidMat('bldg_ldg_' + curSceneId, curSceneId === 'gujie' ? 0x2c1210 : 0x363a3e, 0.78, 0.12);
+      var winDarkM = new THREE.MeshStandardMaterial({ color: 0x182228, roughness: 0.14, metalness: 0.45 });
+      var winLitA = new THREE.MeshStandardMaterial({ color: 0xdcb46c, emissive: 0x9c7228, emissiveIntensity: 0.85, roughness: 0.2, metalness: 0.1 });
+      var winLitB = new THREE.MeshStandardMaterial({ color: 0x8cc8c4, emissive: 0x3a7a78, emissiveIntensity: 0.65, roughness: 0.2, metalness: 0.1 });
+      var winLitR = new THREE.MeshStandardMaterial({ color: 0xd44a3a, emissive: 0x881a14, emissiveIntensity: 0.78, roughness: 0.2, metalness: 0.1 });
+      var upperBox = new THREE.Mesh(new THREE.BoxGeometry(bw, upperH, bd), facM);
+      upperBox.position.y = upperH * 0.5;
+      g.add(upperBox);
+
+      var seedB = Math.abs(Math.round(h.x0 * 31 + h.y0 * 17));
+      for (var fl = 0; fl < stories - 1; fl++) {
+        var fy = fl * floorH;
+        // 层间混凝土挑檐/木雕栏杆腰线
+        var ledge = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.34, 0.16, bd + 0.34), ledgeM);
+        ledge.position.y = fy + 0.08;
+        g.add(ledge);
+        // 鬼街二楼外挑红木栏杆
+        if (curSceneId === 'gujie') {
+          var railN = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.46, 0.58, 0.06), eaveM);
+          railN.position.set(0, fy + 0.42, bd * 0.5 + 0.20); g.add(railN);
+          var railS = railN.clone(); railS.position.z = -bd * 0.5 - 0.20; g.add(railS);
+        }
+        // 南北两面成排楼层窗
+        var colsX = Math.max(2, Math.floor(bw / 2.6));
+        for (var cx2 = 0; cx2 < colsX; cx2++) {
+          var wx2 = -bw * 0.44 + (cx2 + 0.5) * (bw * 0.88 / colsX);
+          var hh1 = (seedB + fl * 13 + cx2 * 7) % 19;
+          var wMat = (hh1 === 0) ? (curSceneId === 'gujie' ? winLitR : winLitA) : ((hh1 === 7) ? winLitB : winDarkM);
+          var wMeshS = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.32, 0.08), wMat);
+          wMeshS.position.set(wx2, fy + floorH * 0.54, bd * 0.5 + 0.02); g.add(wMeshS);
+          var wMeshN = wMeshS.clone(); wMeshN.position.z = -bd * 0.5 - 0.02; g.add(wMeshN);
+        }
+        // 东西两面成排楼层窗
+        var colsZ = Math.max(2, Math.floor(bd / 2.6));
+        for (var cz2 = 0; cz2 < colsZ; cz2++) {
+          var wz2 = -bd * 0.44 + (cz2 + 0.5) * (bd * 0.88 / colsZ);
+          var hh2 = (seedB + fl * 11 + cz2 * 5 + 3) % 19;
+          var wMat2 = (hh2 === 2) ? (curSceneId === 'gujie' ? winLitR : winLitA) : ((hh2 === 9) ? winLitB : winDarkM);
+          var wMeshE = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.32, 1.18), wMat2);
+          wMeshE.position.set(bw * 0.5 + 0.02, fy + floorH * 0.54, wz2); g.add(wMeshE);
+          var wMeshW = wMeshE.clone(); wMeshW.position.x = -bw * 0.5 - 0.02; g.add(wMeshW);
+        }
+      }
+    }
+
+    var roofGrp = new THREE.Group();
+    roofGrp.position.y = upperH;
+    g.add(roofGrp);
+
     if (h.roofStyle === 'flat_parapet') {
-      // 九十年代板楼/医院/门房：挑檐压顶 + 四周女儿墙 + 顶层水箱剪影
-      var pH = 0.58, pT = 0.24, ov = 0.22;
+      // 九十年代板楼/医院/城市高楼：挑檐压顶 + 四周女儿墙 + 顶层水箱/电梯机房剪影
+      var pH = 0.68, pT = 0.24, ov = 0.22;
       var slab = new THREE.Mesh(new THREE.BoxGeometry(bw + ov * 2, 0.16, bd + ov * 2), ridgeM);
-      slab.position.y = 0.08; g.add(slab);
-      var nW = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.06, pH, pT), gableM); nW.position.set(0, 0.16 + pH * 0.5, -bd * 0.5 + pT * 0.5); g.add(nW);
-      var sW = nW.clone(); sW.position.z = bd * 0.5 - pT * 0.5; g.add(sW);
-      var wW = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, bd + 0.06), gableM); wW.position.set(-bw * 0.5 + pT * 0.5, 0.16 + pH * 0.5, 0); g.add(wW);
-      var eW = wW.clone(); eW.position.x = bw * 0.5 - pT * 0.5; g.add(eW);
-      // 压顶混凝土帽线
-      var capN = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.18, 0.09, pT + 0.12), ridgeM); capN.position.set(0, 0.16 + pH + 0.04, -bd * 0.5 + pT * 0.5); g.add(capN);
-      var capS = capN.clone(); capS.position.z = bd * 0.5 - pT * 0.5; g.add(capS);
+      slab.position.y = 0.08; roofGrp.add(slab);
+      var nW = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.06, pH, pT), gableM); nW.position.set(0, 0.16 + pH * 0.5, -bd * 0.5 + pT * 0.5); roofGrp.add(nW);
+      var sW = nW.clone(); sW.position.z = bd * 0.5 - pT * 0.5; roofGrp.add(sW);
+      var wW = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, bd + 0.06), gableM); wW.position.set(-bw * 0.5 + pT * 0.5, 0.16 + pH * 0.5, 0); roofGrp.add(wW);
+      var eW = wW.clone(); eW.position.x = bw * 0.5 - pT * 0.5; roofGrp.add(eW);
+      var capN = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.18, 0.09, pT + 0.12), ridgeM); capN.position.set(0, 0.16 + pH + 0.04, -bd * 0.5 + pT * 0.5); roofGrp.add(capN);
+      var capS = capN.clone(); capS.position.z = bd * 0.5 - pT * 0.5; roofGrp.add(capS);
       if (bw > 8 && bd > 6) {
-        var tank = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.35, 1.8), ridgeM);
-        tank.position.set(-bw * 0.2, 0.85, -bd * 0.15); g.add(tank);
+        var tank = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.85, 2.2), ridgeM);
+        tank.position.set(-bw * 0.18, 1.05, -bd * 0.15); roofGrp.add(tank);
       }
       geomGroup.add(g); return;
     }
 
     if (h.roofStyle === 'sawtooth') {
-      // 老式工业锯齿厂房顶（多跨锯齿坡顶 + 采光天窗带）
       var spans = Math.max(2, Math.min(5, Math.round(bd / 6.0)));
       var spanD = bd / spans, sH = 1.45;
       var skyM = new THREE.MeshStandardMaterial({ color: 0x4c626e, emissive: 0x162228, roughness: 0.2, metalness: 0.3 });
@@ -722,58 +784,136 @@ MR.FP3D = (function () {
         var slp = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.5, 0.14, slopeL), tileM);
         slp.position.set(0, sH * 0.5, sz);
         slp.rotation.x = Math.atan2(sH, spanD);
-        g.add(slp);
+        roofGrp.add(slp);
         var glass = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.2, sH, 0.12), skyM);
         glass.position.set(0, sH * 0.5, sz - spanD * 0.5);
-        g.add(glass);
+        roofGrp.add(glass);
       }
       geomGroup.add(g); return;
     }
 
     // 中式硬山青瓦顶（gable_tile）与歇山飞檐瓦顶（hip_tile）
     var alongX = (h.ridgeAxis === 'x') || (h.ridgeAxis !== 'z' && bw >= bd);
-    if (!alongX) { g.rotation.y = Math.PI / 2; var tmp = bw; bw = bd; bd = tmp; }
+    if (!alongX) { roofGrp.rotation.y = Math.PI / 2; var tmp = bw; bw = bd; bd = tmp; }
     var ovX = 0.55, ovZ = 0.62;
     var roofH = Math.max(1.35, Math.min(3.4, bd * 0.24));
     var halfSpan = bd * 0.5 + ovZ;
     var slopeLen = Math.sqrt(halfSpan * halfSpan + roofH * roofH);
     var pitch = Math.atan2(roofH, halfSpan);
-    // 挑檐木托板
     var fascia = new THREE.Mesh(new THREE.BoxGeometry(bw + ovX * 1.6, 0.16, bd + ovZ * 1.4), eaveM);
-    fascia.position.y = -0.06; g.add(fascia);
-    // 双坡青瓦屋面
+    fascia.position.y = -0.06; roofGrp.add(fascia);
     var slopeF = new THREE.Mesh(new THREE.BoxGeometry(bw + ovX * 2, 0.15, slopeLen), tileM);
     slopeF.position.set(0, roofH * 0.5 - 0.04, halfSpan * 0.5);
     slopeF.rotation.x = pitch;
-    g.add(slopeF);
+    roofGrp.add(slopeF);
     var slopeB = new THREE.Mesh(new THREE.BoxGeometry(bw + ovX * 2, 0.15, slopeLen), tileM);
     slopeB.position.set(0, roofH * 0.5 - 0.04, -halfSpan * 0.5);
     slopeB.rotation.x = -pitch;
-    g.add(slopeB);
-    // 屋脊正脊大梁 + 歇山两端翘角吻兽
+    roofGrp.add(slopeB);
     var ridge = new THREE.Mesh(new THREE.BoxGeometry(bw + ovX * 2.1, 0.24, 0.26), ridgeM);
-    ridge.position.y = roofH + 0.06; g.add(ridge);
+    ridge.position.y = roofH + 0.06; roofGrp.add(ridge);
     if (h.roofStyle === 'hip_tile') {
       for (var fin = -1; fin <= 1; fin += 2) {
         var horn = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.28), ridgeM);
         horn.position.set(fin * (bw * 0.5 + ovX * 0.95), roofH + 0.20, 0);
         horn.rotation.z = -fin * 0.28;
-        g.add(horn);
+        roofGrp.add(horn);
       }
     }
-    // 两侧山墙封顶（阶梯收尖）
     var gblH = roofH * 0.72;
     for (var gx = -1; gx <= 1; gx += 2) {
       var gWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, gblH, bd * 0.62), gableM);
       gWall.position.set(gx * (bw * 0.5 - 0.12), gblH * 0.5, 0);
-      g.add(gWall);
+      roofGrp.add(gWall);
     }
-    // 沿檐口分布的深木挑椽（屋檐下的传统椽头立体细节）
     var raftStep = 1.6;
     for (var rx = -bw * 0.48; rx <= bw * 0.48; rx += raftStep) {
       var rft = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, bd + ovZ * 1.9), eaveM);
       rft.position.set(rx, -0.02, 0);
-      g.add(rft);
+      roofGrp.add(rft);
+    }
+    geomGroup.add(g);
+  }
+
+  // 3D 远景大世界（彻底消灭「四面高墙封闭方盒」：远山群峰 / 苍茫外围松林 / 城市夜空摩天楼群 / 延伸雾中长街）
+  function addHorizonWorld3D(W, H) {
+    var midX = W * WS * 0.5, midZ = H * WS * 0.5;
+    var spanX = W * WS, spanZ = H * WS;
+    var g = new THREE.Group();
+    // 1) 超大延展地表裙边（避免看透外边界露出虚空）
+    var skirtCol = curSceneId === 'community' ? 0x1e2226 : (curSceneId === 'gujie' ? 0x201818 : (curSceneId === 'mountain' || curSceneId === 'huanggang' ? 0x1d241a : 0x202422));
+    var skirt = new THREE.Mesh(new THREE.PlaneGeometry(spanX + 260, spanZ + 260), new THREE.MeshStandardMaterial({ color: skirtCol, roughness: 0.96, metalness: 0 }));
+    skirt.rotation.x = -Math.PI / 2;
+    skirt.position.set(midX, -0.18, midZ);
+    g.add(skirt);
+
+    // 2) 山区 / 村庄 / 殡仪馆：360° 连绵起伏暗黑远山群峰 + 外围密林剪影
+    if (curSceneId === 'mountain' || curSceneId === 'huanggang' || curSceneId === 'funeral') {
+      var mtnM = new THREE.MeshStandardMaterial({ color: curSceneId === 'mountain' ? 0x16201a : 0x1c1e1a, roughness: 0.96, metalness: 0 });
+      var mtnM2 = new THREE.MeshStandardMaterial({ color: curSceneId === 'mountain' ? 0x101814 : 0x141614, roughness: 0.98, metalness: 0 });
+      for (var pi = 0; pi < 32; pi++) {
+        var ang = (pi / 32) * Math.PI * 2;
+        var rx = spanX * 0.5 + (curSceneId === 'mountain' ? 16 : 26) + (pi % 3) * 12;
+        var rz = spanZ * 0.5 + (curSceneId === 'mountain' ? 14 : 24) + ((pi + 1) % 3) * 11;
+        var mh = (curSceneId === 'mountain' ? 28 : 18) + (pi * 7 % 22);
+        var mr = 16 + (pi * 5 % 12);
+        var peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 6), (pi % 2 === 0) ? mtnM : mtnM2);
+        peak.position.set(midX + Math.cos(ang) * rx, mh * 0.44 - 1.0, midZ + Math.sin(ang) * rz);
+        peak.rotation.y = pi * 0.7;
+        g.add(peak);
+      }
+      // 外围一圈苍松密林
+      var pineM = solidMat('hor_pine', 0x162416, 0.95, 0);
+      var trkM = solidMat('hor_trk', 0x221a14, 0.95, 0);
+      for (var ti = 0; ti < 56; ti++) {
+        var ang2 = (ti / 56) * Math.PI * 2;
+        var tx = midX + Math.cos(ang2) * (spanX * 0.5 + 2 + (ti % 4) * 3.5);
+        var tz = midZ + Math.sin(ang2) * (spanZ * 0.5 + 2 + ((ti + 2) % 4) * 3.5);
+        var th = 6.2 + (ti % 4) * 2.0;
+        var tTrk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, th * 0.45, 6), trkM);
+        tTrk.position.set(tx, th * 0.22, tz); g.add(tTrk);
+        var tCan = new THREE.Mesh(new THREE.ConeGeometry(1.9 + (ti % 3) * 0.45, th * 0.82, 7), pineM);
+        tCan.position.set(tx, th * 0.65, tz); g.add(tCan);
+      }
+    }
+
+    // 3) 城市街区 / 大昌中学 / 纺织厂：夜雾远景城市高楼天际线 + 稀疏亮灯窗口 + 延伸马路
+    if (curSceneId === 'community' || curSceneId === 'school' || curSceneId === 'mill') {
+      var skyM = solidMat('hor_sky', 0x1a1e24, 0.9, 0.1);
+      var winGlow = new THREE.MeshBasicMaterial({ color: 0xc8a45c });
+      var winGlow2 = new THREE.MeshBasicMaterial({ color: 0x6ea8a4 });
+      for (var bi = 0; bi < 26; bi++) {
+        var ba = (bi / 26) * Math.PI * 2 + 0.12;
+        var bx = midX + Math.cos(ba) * (spanX * 0.5 + 22 + (bi % 4) * 12);
+        var bz = midZ + Math.sin(ba) * (spanZ * 0.5 + 20 + ((bi + 1) % 3) * 12);
+        var bw2 = 8 + (bi * 3 % 9), bd2 = 8 + (bi * 5 % 7), bh2 = 18 + (bi * 11 % 28);
+        var tower = new THREE.Mesh(new THREE.BoxGeometry(bw2, bh2, bd2), skyM);
+        tower.position.set(bx, bh2 * 0.5 - 0.2, bz);
+        g.add(tower);
+        // 远景高楼点缀几扇微亮窗口
+        for (var wi = 0; wi < 4; wi++) {
+          var wBox = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, bd2 + 0.15), (wi % 2 === 0) ? winGlow : winGlow2);
+          wBox.position.set(bx + ((wi - 1.5) * 1.8), 5 + wi * (bh2 * 0.20), bz);
+          g.add(wBox);
+        }
+      }
+    }
+
+    // 4) 鬼街：街口外继续向浓雾深处延伸的古老青瓦屋脊与血红灯笼剪影
+    if (curSceneId === 'gujie') {
+      var silM = solidMat('hor_gj', 0x1c1214, 0.92, 0.05);
+      var redDot = new THREE.MeshBasicMaterial({ color: 0xd83228 });
+      for (var gi = 0; gi < 18; gi++) {
+        var side = (gi % 2 === 0) ? -1 : 1;
+        var distOut = 10 + Math.floor(gi / 2) * 11;
+        // 南北与东西街口外各延展古铺剪影
+        var hx = (gi < 10) ? (midX + side * 12) : (midX + (gi < 14 ? -(spanX * 0.5 + distOut * 0.7) : (spanX * 0.5 + distOut * 0.7)));
+        var hz = (gi < 10) ? (gi < 6 ? -(distOut) : (spanZ + distOut)) : (midZ + side * 12);
+        var sh = new THREE.Mesh(new THREE.BoxGeometry(9, 7.5, 9), silM);
+        sh.position.set(hx, 3.6, hz); g.add(sh);
+        var lant = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 6), redDot);
+        lant.position.set(hx - side * 4.7, 3.1, hz); g.add(lant);
+      }
     }
     geomGroup.add(g);
   }
@@ -907,15 +1047,144 @@ MR.FP3D = (function () {
     }
   }
 
-  // 场景专属 3D 建筑地标（枯树 / 古井 / 朱红牌坊 / 旗杆 / 篮球架 / 黑板 / 街灯 / 手术无影灯 / 商场中庭岛 / 地铁铁轨 / 灵堂祭台）
+  // 场景专属 3D 建筑地标（枯树 / 古井 / 朱红牌坊 / 旗杆 / 篮球架 / 黑板 / 街灯 / 手术无影灯 / 商场二层挑高 / 地铁幽灵列车 / 城市轿车红绿灯公交亭 / 荒山巨石孤坟草垛 / 鬼街灯笼串）
   function addLandmark3D(lm) {
     if (!lm || !lm.kind) return;
     var cx = lm.x / TP, cz = lm.y / TP;
+    var gy = groundY(cx, cz);
     var g = new THREE.Group();
-    g.position.set(cx, 0, cz);
+    g.position.set(cx, gy, cz);
     if (lm.rot) g.rotation.y = lm.rot;
     function bx(w, h, d, mat, x, y, z) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; }
     function cy(rt, rb, h, mat, x, y, z, seg) { var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 10), mat); m.position.set(x, y, z); g.add(m); return m; }
+
+    if (lm.kind === 'car') {
+      var bodyM = solidMat('lm_car_' + (lm.col || 0), lm.col || 0x3a4854, 0.36, 0.65);
+      var glassM = solidMat('lm_cgl', 0x162028, 0.12, 0.72);
+      var tireM = solidMat('lm_tire', 0x141516, 0.92, 0.05);
+      var headM = new THREE.MeshBasicMaterial({ color: 0xeedca8 });
+      var tailM = new THREE.MeshBasicMaterial({ color: 0xc82420 });
+      bx(3.8, 0.62, 1.68, bodyM, 0, 0.56, 0);
+      bx(2.05, 0.56, 1.48, bodyM, -0.15, 1.12, 0);
+      bx(2.10, 0.44, 1.50, glassM, -0.15, 1.12, 0);
+      for (var wx3 = -1; wx3 <= 1; wx3 += 2) for (var wz3 = -1; wz3 <= 1; wz3 += 2) {
+        var wh = cy(0.32, 0.32, 0.22, tireM, wx3 * 1.18, 0.32, wz3 * 0.80, 12);
+        wh.rotation.x = Math.PI / 2;
+      }
+      for (var lz3 = -1; lz3 <= 1; lz3 += 2) {
+        bx(0.08, 0.16, 0.30, headM, 1.90, 0.60, lz3 * 0.54);
+        bx(0.08, 0.15, 0.32, tailM, -1.90, 0.62, lz3 * 0.54);
+      }
+      geomGroup.add(g); return;
+    }
+    if (lm.kind === 'trafficlight') {
+      var poleM = solidMat('lm_tfp', 0x2e3438, 0.5, 0.72);
+      var boxM = solidMat('lm_tfb', 0x181a1c, 0.6, 0.45);
+      cy(0.07, 0.10, 4.6, poleM, 0, 2.3, 0, 8);
+      bx(2.2, 0.11, 0.11, poleM, 1.05, 4.42, 0);
+      bx(0.36, 0.95, 0.28, boxM, 1.95, 4.08, 0);
+      var rL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2820 }));
+      rL.position.set(1.95, 4.35, 0.15); g.add(rL);
+      var rL2 = rL.clone(); rL2.position.z = -0.15; g.add(rL2);
+      geomGroup.add(g); return;
+    }
+    if (lm.kind === 'busstop') {
+      var stM = solidMat('lm_bsst', 0x323b42, 0.45, 0.7);
+      var adM = new THREE.MeshStandardMaterial({ color: 0x8ea8b0, emissive: 0x243a40, emissiveIntensity: 0.55, roughness: 0.25 });
+      bx(3.6, 0.12, 1.35, stM, 0, 2.55, 0);
+      cy(0.055, 0.055, 2.55, stM, -1.65, 1.28, -0.52, 8);
+      cy(0.055, 0.055, 2.55, stM, 1.65, 1.28, -0.52, 8);
+      bx(3.2, 1.65, 0.08, adM, 0, 1.48, -0.52);
+      bx(2.4, 0.08, 0.42, stM, 0, 0.48, -0.16);
+      geomGroup.add(g); return;
+    }
+    if (lm.kind === 'boulder') {
+      var rkM = solidMat('lm_rock', 0x3b403c, 0.94, 0.04);
+      var rkM2 = solidMat('lm_rock2', 0x2d322e, 0.96, 0.02);
+      var scB = lm.scale || 1;
+      var r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 * scB, 0), rkM);
+      r1.scale.set(1.25, 0.82, 1.05); r1.position.set(0, 0.55 * scB, 0); g.add(r1);
+      var r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62 * scB, 0), rkM2);
+      r2.position.set(0.75 * scB, 0.36 * scB, 0.35 * scB); g.add(r2);
+      geomGroup.add(g); return;
+    }
+    if (lm.kind === 'grave') {
+      var soilM = solidMat('lm_soil', 0x2e2820, 0.96, 0);
+      var stnM = solidMat('lm_tomb', 0x525654, 0.88, 0.05);
+      var mnd = new THREE.Mesh(new THREE.SphereGeometry(0.92, 10, 7), soilM);
+      mnd.scale.set(1.0, 0.58, 1.35); mnd.position.set(0, 0.22, -0.35); g.add(mnd);
+      bx(0.56, 1.08, 0.14, stnM, 0, 0.54, 0.52);
+      bx(0.66, 0.16, 0.24, stnM, 0, 0.08, 0.52);
+      var inc = cy(0.01, 0.01, 0.22, solidMat('lm_inc', 0x6a5034, 0.9, 0), 0, 0.22, 0.72, 6);
+      inc.rotation.x = 0.15;
+      geomGroup.add(g); return;
+    }
+    if (lm.kind === 'haystack') {
+      var hayM = solidMat('lm_hay', 0x766238, 0.96, 0);
+      var logM = solidMat('lm_log', 0x3b281a, 0.92, 0);
+      cy(0.42, 1.05, 1.55, hayM, 0, 0.78, 0, 10);
+      var topH = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.65, 10), hayM);
+      topH.position.y = 1.82; g.add(topH);
+      for (var li4 = 0; li4 < 3; li4++) {
+        var lg4 = cy(0.11, 0.12, 1.15, logM, 1.15, 0.12 + (li4 === 2 ? 0.16 : 0), (li4 - 1) * 0.22, 7);
+        lg4.rotation.z = Math.PI / 2;
+      }
+      geomGroup.add(g); return;
+    }
+    if (lm.kind === 'lantern_wire') {
+      var spL = (lm.span || 12) * WS;
+      var wireM = solidMat('lm_lwire', 0x141010, 0.9, 0.2);
+      var lBodyM = new THREE.MeshBasicMaterial({ color: 0xe03228 });
+      var lCapM = solidMat('lm_lcap', 0x26120e, 0.7, 0.1);
+      bx(spL, 0.025, 0.025, wireM, 0, 4.15, 0);
+      for (var lwi = -2; lwi <= 2; lwi++) {
+        var lx = lwi * (spL * 0.18);
+        var sag = 0.35 * (1 - (lwi * lwi) / 5);
+        cy(0.01, 0.01, 0.45, wireM, lx, 3.92 - sag, 0, 6);
+        var lb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), lBodyM);
+        lb.scale.set(1, 1.18, 1); lb.position.set(lx, 3.55 - sag, 0); g.add(lb);
+        cy(0.12, 0.14, 0.05, lCapM, lx, 3.78 - sag, 0, 8);
+      }
+      geomGroup.add(g); return;
+    }
+    if (lm.kind === 'train') {
+      var trLen = (lm.len || 24) * WS;
+      var trM = solidMat('lm_trn', 0x4c5862, 0.36, 0.78);
+      var trStripe = solidMat('lm_trst', 0x7c1c1e, 0.5, 0.25);
+      var trWin = new THREE.MeshStandardMaterial({ color: 0x7eb6c4, emissive: 0x28545e, emissiveIntensity: 0.75, roughness: 0.15, metalness: 0.35 });
+      var trHead = new THREE.MeshBasicMaterial({ color: 0xffe8b0 });
+      bx(trLen, 2.32, 2.35, trM, 0, 1.32, 0);
+      bx(trLen + 0.04, 0.26, 2.39, trStripe, 0, 1.18, 0);
+      bx(trLen * 0.96, 0.24, 2.05, solidMat('lm_trf', 0x282e34, 0.7, 0.5), 0, 2.52, 0);
+      // 车窗与车门
+      var wCnt = Math.floor(trLen / 2.2);
+      for (var twi = 0; twi < wCnt; twi++) {
+        var twx = -trLen * 0.46 + (twi + 0.5) * (trLen * 0.92 / wCnt);
+        bx(1.35, 0.82, 2.40, trWin, twx, 1.72, 0);
+      }
+      // 车头双大灯
+      bx(0.10, 0.24, 0.34, trHead, trLen * 0.5 + 0.03, 0.92, -0.68);
+      bx(0.10, 0.24, 0.34, trHead, trLen * 0.5 + 0.03, 0.92, 0.68);
+      geomGroup.add(g); return;
+    }
+    if (lm.kind === 'mallAtrium2F') {
+      // 商场中央挑高二层回廊（高出地面 2.6~5.4m，彻底告别单层矮顶压抑感）
+      var aw = ((lm.x1 - lm.x0) || 32) * WS, ad = ((lm.y1 - lm.y0) || 18) * WS;
+      var slabM = solidMat('lm_m2s', 0x7a7e78, 0.65, 0.12);
+      var railG = new THREE.MeshStandardMaterial({ color: 0x86a8aa, roughness: 0.14, metalness: 0.45, transparent: true, opacity: 0.52 });
+      var brsM = solidMat('lm_m2b', 0x9c8244, 0.34, 0.82);
+      var h2 = WALL_H + 0.25, band = 2.4;
+      // 四周二层挑台悬挑边与玻璃护栏
+      bx(aw, 0.26, band, slabM, 0, h2, -ad * 0.5 + band * 0.5);
+      bx(aw, 0.26, band, slabM, 0, h2, ad * 0.5 - band * 0.5);
+      bx(band, 0.26, ad - band * 2, slabM, -aw * 0.5 + band * 0.5, h2, 0);
+      bx(band, 0.26, ad - band * 2, slabM, aw * 0.5 - band * 0.5, h2, 0);
+      bx(aw - band * 2, 0.88, 0.06, railG, 0, h2 + 0.56, -ad * 0.5 + band);
+      bx(aw - band * 2, 0.88, 0.06, railG, 0, h2 + 0.56, ad * 0.5 - band);
+      bx(aw - band * 2, 0.06, 0.10, brsM, 0, h2 + 1.02, -ad * 0.5 + band);
+      bx(aw - band * 2, 0.06, 0.10, brsM, 0, h2 + 1.02, ad * 0.5 - band);
+      geomGroup.add(g); return;
+    }
 
     if (lm.kind === 'tree') {
       var bark = solidMat('lm_bark', 0x2a1f18, 0.94, 0);
@@ -1053,15 +1322,34 @@ MR.FP3D = (function () {
 
   function buildWorld(world, ents) {
     var Wd = MR.WORLD;
-    var grid = world.grid, tm = world.themeMap, om = world.outdoorMap, W = Wd.W, H = Wd.H;
+    var grid = world.grid, tm = world.themeMap, om = world.outdoorMap, smMap = world.surfaceMap, W = Wd.W, H = Wd.H;
+    var isOpenBorder = !!world.openBorder;
     curSceneId = world.sceneId || 'mall';
     var st0 = sceneTheme();
     WALL_H = st0.wallH || 2.35;
     mill = (curSceneId === 'mill');
     if (!mill) for (var ri = 0; ri < world.rooms.length; ri++) if (world.rooms[ri].theme === 'loom') { mill = true; break; }
     clearGroup();
-    var wallBatches = {}, wallUpBatches = {}, floorBatches = {}, outdoorFloorB = new Batch(), ceilB = new Batch(), skirtB = new Batch(), trimB = new Batch(), beamB = new Batch(), eaveB = new Batch(), dadoB = new Batch(), deadB = new Batch(), deadCells = [], pipeB = new Batch();
+    var wallBatches = {}, wallUpBatches = {}, floorBatches = {}, surfBatches = {}, fenceB = new Batch(), ceilB = new Batch(), skirtB = new Batch(), trimB = new Batch(), beamB = new Batch(), eaveB = new Batch(), dadoB = new Batch(), deadB = new Batch(), deadCells = [], pipeB = new Batch();
     var hasOutdoor = false;
+    function gyAt(gx, gz) { return groundY(gx, gz); }
+    function isMapOuterWall(tx, ty) {
+      if (!isOpenBorder) return false;
+      return tx <= 1 || ty <= 1 || tx >= W - 2 || ty >= H - 2;
+    }
+    function addBorderFence(xA, zA, xB, zB, nx, nz) {
+      // 大山/鬼街外边界保持完全通透开放，直望群峰与雾街；村庄建矮木栏，城市建道路护栏，学校建操场铁丝网框
+      if (curSceneId === 'mountain' || curSceneId === 'gujie') return;
+      var yA = gyAt(xA, zA), yB = gyAt(xB, zB);
+      var fH = (curSceneId === 'school') ? 1.55 : (curSceneId === 'community' ? 0.72 : 0.88);
+      var rH = 0.09;
+      // 顶横栏 + 中横栏 + 立柱
+      fenceB.quad(xA, yA + fH - rH, zA, xB, yB + fH - rH, zB, xB, yB + fH, zB, xA, yA + fH, zA, nx, 0, nz, 0, 0, 1, 1);
+      fenceB.quad(xA, yA + fH * 0.45, zA, xB, yB + fH * 0.45, zB, xB, yB + fH * 0.45 + rH, zB, xA, yA + fH * 0.45 + rH, zA, nx, 0, nz, 0, 0, 1, 1);
+      var mx = (xA + xB) * 0.5, mz = (zA + zB) * 0.5, my = (yA + yB) * 0.5;
+      var dpx = (xB - xA) * 0.04, dpz = (zB - zA) * 0.04;
+      fenceB.quad(mx - dpx, my, mz - dpz, mx + dpx, my, mz + dpz, mx + dpx, my + fH + 0.08, mz + dpz, mx - dpx, my + fH + 0.08, mz - dpz, nx, 0, nz, 0, 0, 1, 1);
+    }
     // 沿 x / z 方向的一小段顶棚管线（盒子只画朝下的三面；双面材质，绕序无所谓）
     function pipeX(x0, x1, z, yy, w, h) {
       var yb = yy - h / 2;
@@ -1103,94 +1391,116 @@ MR.FP3D = (function () {
         var isOut = !!(om && om[y] && om[y][x]);
         if (isOut) hasOutdoor = true;
         var wx = x * WS, wx1 = (x + 1) * WS, wz = y * WS, wz1 = (y + 1) * WS;
-        // 地板：露天区域走独立露天泥土/青石/沥青地面，室内走各自建筑主题地砖
+        var y00 = gyAt(wx, wz), y10 = gyAt(wx1, wz), y11 = gyAt(wx1, wz1), y01 = gyAt(wx, wz1);
+        var yc = (y00 + y10 + y11 + y01) * 0.25;
+        // 地板：露天区域按真实地表材质分批渲染（柏油马路/斑马线/人行道/山坡野草/黄土村道/青石古道/红土跑道/山谷溪水），并支持 3D 山地起伏！
         if (isOut) {
-          outdoorFloorB.quad(wx, 0, wz1, wx1, 0, wz1, wx1, 0, wz, wx, 0, wz, 0, 1, 0, 0, 0, 1, 1,
+          var sk = (smMap && smMap[y] && smMap[y][x]) || (curSceneId === 'huanggang' ? 'dirt' : (curSceneId === 'gujie' ? 'stone_path' : 'sidewalk'));
+          var sb = surfBatches[sk] || (surfBatches[sk] = new Batch());
+          sb.quad(wx, y01, wz1, wx1, y11, wz1, wx1, y10, wz, wx, y00, wz, 0, 1, 0, 0, 0, 1, 1,
             aoAt(x, y + 1), aoAt(x + 1, y + 1), aoAt(x + 1, y), aoAt(x, y));
         } else {
           var fk = th + (mill ? '|m' : '|s');
           var fb = floorBatches[fk] || (floorBatches[fk] = { th: th, b: new Batch() });
-          fb.b.quad(wx, 0, wz1, wx1, 0, wz1, wx1, 0, wz, wx, 0, wz, 0, 1, 0, 0, 0, 1, 1,
+          fb.b.quad(wx, y01, wz1, wx1, y11, wz1, wx1, y10, wz, wx, y00, wz, 0, 1, 0, 0, 0, 1, 1,
             aoAt(x, y + 1), aoAt(x + 1, y + 1), aoAt(x + 1, y), aoAt(x, y));
           // 室内才封顶棚 + 顶棚结构横梁与阴角压条（打破纯平板格子感）
-          ceilB.quad(wx, WALL_H, wz, wx1, WALL_H, wz, wx1, WALL_H, wz1, wx, WALL_H, wz1, 0, -1, 0, 0, 0, 1, 1,
+          var cyH = yc + WALL_H;
+          ceilB.quad(wx, cyH, wz, wx1, cyH, wz, wx1, cyH, wz1, wx, cyH, wz1, 0, -1, 0, 0, 0, 1, 1,
             0.6 + 0.4 * aoAt(x, y), 0.6 + 0.4 * aoAt(x + 1, y), 0.6 + 0.4 * aoAt(x + 1, y + 1), 0.6 + 0.4 * aoAt(x, y + 1));
           if (!st0.openSky && (y % 4 === 0)) {
-            var by0 = WALL_H - 0.11, bw0 = 0.09;
+            var by0 = cyH - 0.11, bw0 = 0.09;
             beamB.quad(wx, by0, wz + bw0, wx1, by0, wz + bw0, wx1, by0, wz + WS * 0.18, wx, by0, wz + WS * 0.18, 0, -1, 0, 0, 0, 1, 1);
-            beamB.quad(wx, by0, wz + WS * 0.18, wx1, by0, wz + WS * 0.18, wx1, WALL_H, wz + WS * 0.18, wx, WALL_H, wz + WS * 0.18, 0, 0, 1, 0, 0, 1, 1);
-            beamB.quad(wx1, by0, wz + bw0, wx, by0, wz + bw0, wx, WALL_H, wz + bw0, wx1, WALL_H, wz + bw0, 0, 0, -1, 0, 0, 1, 1);
+            beamB.quad(wx, by0, wz + WS * 0.18, wx1, by0, wz + WS * 0.18, wx1, cyH, wz + WS * 0.18, wx, cyH, wz + WS * 0.18, 0, 0, 1, 0, 0, 1, 1);
+            beamB.quad(wx1, by0, wz + bw0, wx, by0, wz + bw0, wx, cyH, wz + bw0, wx1, cyH, wz + bw0, 0, 0, -1, 0, 0, 1, 1);
           }
           if (TX && !st0.openSky && (x & 3) === 2 && (y & 3) === 2) deadCells.push(x, y);
           if ((mill || st0.pipes) && TX) {
-            if ((y & 3) === 1 && (x & 1) === 0 && x + 1 < W && grid[y][x + 1] === 1) pipeX(wx, wx1, wz + 0.30 * WS, WALL_H - 0.14, 0.055, 0.05);
-            if ((x & 3) === 2 && (y & 1) === 0 && y + 1 < H && grid[y + 1][x] === 1) pipeZ(wz, wz1, wx + 0.32 * WS, WALL_H - 0.20, 0.04, 0.04);
+            if ((y & 3) === 1 && (x & 1) === 0 && x + 1 < W && grid[y][x + 1] === 1) pipeX(wx, wx1, wz + 0.30 * WS, cyH - 0.14, 0.055, 0.05);
+            if ((x & 3) === 2 && (y & 1) === 0 && y + 1 < H && grid[y + 1][x] === 1) pipeZ(wz, wz1, wx + 0.32 * WS, cyH - 0.20, 0.04, 0.04);
           }
         }
-        // 四面墙 + 踢脚线 + 立体护墙腰线/顶角压条/壁柱 + 露天外墙斜屋檐 + 医院墙裙腰线
+        // 四面墙 + 踢脚线 + 立体护墙腰线/顶角压条/壁柱 + 露天外墙斜屋檐（开放式室外地图的外缘彻底拆除方盒围墙，改为低栏/自然边界！）
         var wid = lib.themeWall(th, mill);
         var wb = wallBatches[wid] || (wallBatches[wid] = new Batch());
         var wub = wallUpBatches[wid] || (wallUpBatches[wid] = new Batch());
         var eaveOut = 0.38, eaveDrop = 0.26;
-        function addWallTrim(dir, xA, zA, xB, zB, nx, nz, putPilaster) {
-          var o1 = 0.028, o2 = 0.042, yR0 = 0.98, yR1 = 1.045, yC0 = WALL_H - 0.105, yC1 = WALL_H;
-          // 立体护墙腰线（腰线凸起面 + 顶边小斜面）
+        function addWallTrim(dir, xA, zA, xB, zB, nx, nz, putPilaster, yBase) {
+          var o1 = 0.028, o2 = 0.042, yR0 = yBase + 0.98, yR1 = yBase + 1.045, yC0 = yBase + WALL_H - 0.105, yC1 = yBase + WALL_H;
           trimB.quad(xA + nx * o1, yR0, zA + nz * o1, xB + nx * o1, yR0, zB + nz * o1, xB + nx * o1, yR1, zB + nz * o1, xA + nx * o1, yR1, zA + nz * o1, nx, 0, nz, 0, 0, 1, 1);
           trimB.quad(xA, yR1, zA, xB, yR1, zB, xB + nx * o1, yR1, zB + nz * o1, xA + nx * o1, yR1, zA + nz * o1, 0, 1, 0, 0, 0, 1, 1);
-          // 顶部阴角线（冠顶压条）
           trimB.quad(xA + nx * o2, yC0, zA + nz * o2, xB + nx * o2, yC0, zB + nz * o2, xB + nx * o2, yC1, zB + nz * o2, xA + nx * o2, yC1, zA + nz * o2, nx, 0, nz, 0, 0, 1, 1);
           trimB.quad(xA, yC0, zA, xB, yC0, zB, xB + nx * o2, yC0, zB + nz * o2, xA + nx * o2, yC0, zA + nz * o2, 0, -1, 0, 0, 0, 1, 1);
-          // 垂直壁柱（打破大面平整墙体的单调感）
           if (putPilaster) {
             var pw = 0.13, pd = 0.055;
             var mx = (xA + xB) * 0.5, mz = (zA + zB) * 0.5;
             var tx = (xB - xA), tz = (zB - zA), tl = Math.sqrt(tx * tx + tz * tz) || 1;
             tx = (tx / tl) * (pw * 0.5); tz = (tz / tl) * (pw * 0.5);
             var p1x = mx - tx, p1z = mz - tz, p2x = mx + tx, p2z = mz + tz;
-            trimB.quad(p1x + nx * pd, 0, p1z + nz * pd, p2x + nx * pd, 0, p2z + nz * pd, p2x + nx * pd, WALL_H, p2z + nz * pd, p1x + nx * pd, WALL_H, p1z + nz * pd, nx, 0, nz, 0, 0, 1, 1);
-            trimB.quad(p1x, 0, p1z, p1x + nx * pd, 0, p1z + nz * pd, p1x + nx * pd, WALL_H, p1z + nz * pd, p1x, WALL_H, p1z, -tx / (pw * 0.5), 0, -tz / (pw * 0.5), 0, 0, 1, 1);
-            trimB.quad(p2x + nx * pd, 0, p2z + nz * pd, p2x, 0, p2z, p2x, WALL_H, p2z, p2x + nx * pd, WALL_H, p2z + nz * pd, tx / (pw * 0.5), 0, tz / (pw * 0.5), 0, 0, 1, 1);
+            trimB.quad(p1x + nx * pd, yBase, p1z + nz * pd, p2x + nx * pd, yBase, p2z + nz * pd, p2x + nx * pd, yBase + WALL_H, p2z + nz * pd, p1x + nx * pd, yBase + WALL_H, p1z + nz * pd, nx, 0, nz, 0, 0, 1, 1);
+            trimB.quad(p1x, yBase, p1z, p1x + nx * pd, yBase, p1z + nz * pd, p1x + nx * pd, yBase + WALL_H, p1z + nz * pd, p1x, yBase + WALL_H, p1z, -tx / (pw * 0.5), 0, -tz / (pw * 0.5), 0, 0, 1, 1);
+            trimB.quad(p2x + nx * pd, yBase, p2z + nz * pd, p2x, yBase, p2z, p2x, yBase + WALL_H, p2z, p2x + nx * pd, yBase + WALL_H, p2z + nz * pd, tx / (pw * 0.5), 0, tz / (pw * 0.5), 0, 0, 1, 1);
           }
         }
         if (y === 0 || grid[y - 1][x] !== 1) {
-          wb.quad(wx, 0, wz, wx1, 0, wz, wx1, 1, wz, wx, 1, wz, 0, 0, 1, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
-          wub.quad(wx, 1, wz, wx1, 1, wz, wx1, WALL_H, wz, wx, WALL_H, wz, 0, 0, 1, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
-          skirtB.quad(wx, 0, wz + 0.014, wx1, 0, wz + 0.014, wx1, SKH, wz + 0.014, wx, SKH, wz + 0.014, 0, 0, 1, 0, 0, 1, 1);
-          if (!isOut) addWallTrim(0, wx, wz, wx1, wz, 0, 1, (x & 3) === 0);
-          if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx, 0.94, wz + 0.016, wx1, 0.94, wz + 0.016, wx1, 1.07, wz + 0.016, wx, 1.07, wz + 0.016, 0, 0, 1, 0, 0, 1, 1);
-          if (isOut && y > 1) eaveB.quad(wx, WALL_H + 0.16, wz - 0.04, wx1, WALL_H + 0.16, wz - 0.04, wx1, WALL_H - eaveDrop, wz + eaveOut, wx, WALL_H - eaveDrop, wz + eaveOut, 0, 0.8, 0.6, 0, 0, 1, 1);
-          var hp0 = hash3(x, y, 1);
-          if (!isOut && (hp0 % 100) < 10) addPoster(0, wx + (0.5 + (((hp0 >> 7) % 9) - 4) * 0.05) * WS, wz + 0.016, hp0 >>> 3);
+          if (isOut && isMapOuterWall(x, y - 1)) {
+            addBorderFence(wx, wz, wx1, wz, 0, 1);
+          } else {
+            var ybN = Math.min(y00, y10);
+            wb.quad(wx, ybN, wz, wx1, ybN, wz, wx1, ybN + 1, wz, wx, ybN + 1, wz, 0, 0, 1, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
+            wub.quad(wx, ybN + 1, wz, wx1, ybN + 1, wz, wx1, ybN + WALL_H, wz, wx, ybN + WALL_H, wz, 0, 0, 1, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
+            skirtB.quad(wx, ybN, wz + 0.014, wx1, ybN, wz + 0.014, wx1, ybN + SKH, wz + 0.014, wx, ybN + SKH, wz + 0.014, 0, 0, 1, 0, 0, 1, 1);
+            if (!isOut) addWallTrim(0, wx, wz, wx1, wz, 0, 1, (x & 3) === 0, ybN);
+            if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx, ybN + 0.94, wz + 0.016, wx1, ybN + 0.94, wz + 0.016, wx1, ybN + 1.07, wz + 0.016, wx, ybN + 1.07, wz + 0.016, 0, 0, 1, 0, 0, 1, 1);
+            if (isOut && y > 1) eaveB.quad(wx, ybN + WALL_H + 0.16, wz - 0.04, wx1, ybN + WALL_H + 0.16, wz - 0.04, wx1, ybN + WALL_H - eaveDrop, wz + eaveOut, wx, ybN + WALL_H - eaveDrop, wz + eaveOut, 0, 0.8, 0.6, 0, 0, 1, 1);
+            var hp0 = hash3(x, y, 1);
+            if (!isOut && (hp0 % 100) < 10) addPoster(0, wx + (0.5 + (((hp0 >> 7) % 9) - 4) * 0.05) * WS, wz + 0.016, hp0 >>> 3);
+          }
         }
         if (y === H - 1 || grid[y + 1][x] !== 1) {
-          wb.quad(wx1, 0, wz1, wx, 0, wz1, wx, 1, wz1, wx1, 1, wz1, 0, 0, -1, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
-          wub.quad(wx1, 1, wz1, wx, 1, wz1, wx, WALL_H, wz1, wx1, WALL_H, wz1, 0, 0, -1, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
-          skirtB.quad(wx1, 0, wz1 - 0.014, wx, 0, wz1 - 0.014, wx, SKH, wz1 - 0.014, wx1, SKH, wz1 - 0.014, 0, 0, -1, 0, 0, 1, 1);
-          if (!isOut) addWallTrim(1, wx1, wz1, wx, wz1, 0, -1, (x & 3) === 0);
-          if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx1, 0.94, wz1 - 0.016, wx, 0.94, wz1 - 0.016, wx, 1.07, wz1 - 0.016, wx1, 1.07, wz1 - 0.016, 0, 0, -1, 0, 0, 1, 1);
-          if (isOut && y < H - 2) eaveB.quad(wx1, WALL_H + 0.16, wz1 + 0.04, wx, WALL_H + 0.16, wz1 + 0.04, wx, WALL_H - eaveDrop, wz1 - eaveOut, wx1, WALL_H - eaveDrop, wz1 - eaveOut, 0, 0.8, -0.6, 0, 0, 1, 1);
-          var hp1 = hash3(x, y, 2);
-          if (!isOut && (hp1 % 100) < 10) addPoster(1, wx + (0.5 + (((hp1 >> 7) % 9) - 4) * 0.05) * WS, wz1 - 0.016, hp1 >>> 3);
+          if (isOut && isMapOuterWall(x, y + 1)) {
+            addBorderFence(wx1, wz1, wx, wz1, 0, -1);
+          } else {
+            var ybS = Math.min(y01, y11);
+            wb.quad(wx1, ybS, wz1, wx, ybS, wz1, wx, ybS + 1, wz1, wx1, ybS + 1, wz1, 0, 0, -1, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
+            wub.quad(wx1, ybS + 1, wz1, wx, ybS + 1, wz1, wx, ybS + WALL_H, wz1, wx1, ybS + WALL_H, wz1, 0, 0, -1, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
+            skirtB.quad(wx1, ybS, wz1 - 0.014, wx, ybS, wz1 - 0.014, wx, ybS + SKH, wz1 - 0.014, wx1, ybS + SKH, wz1 - 0.014, 0, 0, -1, 0, 0, 1, 1);
+            if (!isOut) addWallTrim(1, wx1, wz1, wx, wz1, 0, -1, (x & 3) === 0, ybS);
+            if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx1, ybS + 0.94, wz1 - 0.016, wx, ybS + 0.94, wz1 - 0.016, wx, ybS + 1.07, wz1 - 0.016, wx1, ybS + 1.07, wz1 - 0.016, 0, 0, -1, 0, 0, 1, 1);
+            if (isOut && y < H - 2) eaveB.quad(wx1, ybS + WALL_H + 0.16, wz1 + 0.04, wx, ybS + WALL_H + 0.16, wz1 + 0.04, wx, ybS + WALL_H - eaveDrop, wz1 - eaveOut, wx1, ybS + WALL_H - eaveDrop, wz1 - eaveOut, 0, 0.8, -0.6, 0, 0, 1, 1);
+            var hp1 = hash3(x, y, 2);
+            if (!isOut && (hp1 % 100) < 10) addPoster(1, wx + (0.5 + (((hp1 >> 7) % 9) - 4) * 0.05) * WS, wz1 - 0.016, hp1 >>> 3);
+          }
         }
         if (x === 0 || grid[y][x - 1] !== 1) {
-          wb.quad(wx, 0, wz1, wx, 0, wz, wx, 1, wz, wx, 1, wz1, 1, 0, 0, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
-          wub.quad(wx, 1, wz1, wx, 1, wz, wx, WALL_H, wz, wx, WALL_H, wz1, 1, 0, 0, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
-          skirtB.quad(wx + 0.014, 0, wz1, wx + 0.014, 0, wz, wx + 0.014, SKH, wz, wx + 0.014, SKH, wz1, 1, 0, 0, 0, 0, 1, 1);
-          if (!isOut) addWallTrim(2, wx, wz1, wx, wz, 1, 0, (y & 3) === 0);
-          if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx + 0.016, 0.94, wz1, wx + 0.016, 0.94, wz, wx + 0.016, 1.07, wz, wx + 0.016, 1.07, wz1, 1, 0, 0, 0, 0, 1, 1);
-          if (isOut && x > 1) eaveB.quad(wx - 0.04, WALL_H + 0.16, wz1, wx - 0.04, WALL_H + 0.16, wz, wx + eaveOut, WALL_H - eaveDrop, wz, wx + eaveOut, WALL_H - eaveDrop, wz1, 0.6, 0.8, 0, 0, 0, 1, 1);
-          var hp2 = hash3(x, y, 3);
-          if (!isOut && (hp2 % 100) < 10) addPoster(2, wx + 0.016, wz + (0.5 + (((hp2 >> 7) % 9) - 4) * 0.05) * WS, hp2 >>> 3);
+          if (isOut && isMapOuterWall(x - 1, y)) {
+            addBorderFence(wx, wz1, wx, wz, 1, 0);
+          } else {
+            var ybW = Math.min(y00, y01);
+            wb.quad(wx, ybW, wz1, wx, ybW, wz, wx, ybW + 1, wz, wx, ybW + 1, wz1, 1, 0, 0, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
+            wub.quad(wx, ybW + 1, wz1, wx, ybW + 1, wz, wx, ybW + WALL_H, wz, wx, ybW + WALL_H, wz1, 1, 0, 0, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
+            skirtB.quad(wx + 0.014, ybW, wz1, wx + 0.014, ybW, wz, wx + 0.014, ybW + SKH, wz, wx + 0.014, ybW + SKH, wz1, 1, 0, 0, 0, 0, 1, 1);
+            if (!isOut) addWallTrim(2, wx, wz1, wx, wz, 1, 0, (y & 3) === 0, ybW);
+            if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx + 0.016, ybW + 0.94, wz1, wx + 0.016, ybW + 0.94, wz, wx + 0.016, ybW + 1.07, wz, wx + 0.016, ybW + 1.07, wz1, 1, 0, 0, 0, 0, 1, 1);
+            if (isOut && x > 1) eaveB.quad(wx - 0.04, ybW + WALL_H + 0.16, wz1, wx - 0.04, ybW + WALL_H + 0.16, wz, wx + eaveOut, ybW + WALL_H - eaveDrop, wz, wx + eaveOut, ybW + WALL_H - eaveDrop, wz1, 0.6, 0.8, 0, 0, 0, 1, 1);
+            var hp2 = hash3(x, y, 3);
+            if (!isOut && (hp2 % 100) < 10) addPoster(2, wx + 0.016, wz + (0.5 + (((hp2 >> 7) % 9) - 4) * 0.05) * WS, hp2 >>> 3);
+          }
         }
         if (x === W - 1 || grid[y][x + 1] !== 1) {
-          wb.quad(wx1, 0, wz, wx1, 0, wz1, wx1, 1, wz1, wx1, 1, wz, -1, 0, 0, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
-          wub.quad(wx1, 1, wz, wx1, 1, wz1, wx1, WALL_H, wz1, wx1, WALL_H, wz, -1, 0, 0, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
-          skirtB.quad(wx1 - 0.014, 0, wz, wx1 - 0.014, 0, wz1, wx1 - 0.014, SKH, wz1, wx1 - 0.014, SKH, wz, -1, 0, 0, 0, 0, 1, 1);
-          if (!isOut) addWallTrim(3, wx1, wz, wx1, wz1, -1, 0, (y & 3) === 0);
-          if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx1 - 0.016, 0.94, wz, wx1 - 0.016, 0.94, wz1, wx1 - 0.016, 1.07, wz1, wx1 - 0.016, 1.07, wz, -1, 0, 0, 0, 0, 1, 1);
-          if (isOut && x < W - 2) eaveB.quad(wx1 + 0.04, WALL_H + 0.16, wz, wx1 + 0.04, WALL_H + 0.16, wz1, wx1 - eaveOut, WALL_H - eaveDrop, wz1, wx1 - eaveOut, WALL_H - eaveDrop, wz, -0.6, 0.8, 0, 0, 0, 1, 1);
-          var hp3 = hash3(x, y, 4);
-          if (!isOut && (hp3 % 100) < 10) addPoster(3, wx1 - 0.016, wz + (0.5 + (((hp3 >> 7) % 9) - 4) * 0.05) * WS, hp3 >>> 3);
+          if (isOut && isMapOuterWall(x + 1, y)) {
+            addBorderFence(wx1, wz, wx1, wz1, -1, 0);
+          } else {
+            var ybE = Math.min(y10, y11);
+            wb.quad(wx1, ybE, wz, wx1, ybE, wz1, wx1, ybE + 1, wz1, wx1, ybE + 1, wz, -1, 0, 0, 0, 0, 1, 1, 0.60, 0.60, 0.86, 0.86);
+            wub.quad(wx1, ybE + 1, wz, wx1, ybE + 1, wz1, wx1, ybE + WALL_H, wz1, wx1, ybE + WALL_H, wz, -1, 0, 0, 0, 0, 1, 0.62, 0.86, 0.86, 0.93, 0.93);
+            skirtB.quad(wx1 - 0.014, ybE, wz, wx1 - 0.014, ybE, wz1, wx1 - 0.014, ybE + SKH, wz1, wx1 - 0.014, ybE + SKH, wz, -1, 0, 0, 0, 0, 1, 1);
+            if (!isOut) addWallTrim(3, wx1, wz, wx1, wz1, -1, 0, (y & 3) === 0, ybE);
+            if (curSceneId === 'hospital' && !isOut) dadoB.quad(wx1 - 0.016, ybE + 0.94, wz, wx1 - 0.016, ybE + 0.94, wz1, wx1 - 0.016, ybE + 1.07, wz1, wx1 - 0.016, ybE + 1.07, wz, -1, 0, 0, 0, 0, 1, 1);
+            if (isOut && x < W - 2) eaveB.quad(wx1 + 0.04, ybE + WALL_H + 0.16, wz, wx1 + 0.04, ybE + WALL_H + 0.16, wz1, wx1 - eaveOut, ybE + WALL_H - eaveDrop, wz1, wx1 - eaveOut, ybE + WALL_H - eaveDrop, wz, -0.6, 0.8, 0, 0, 0, 1, 1);
+            var hp3 = hash3(x, y, 4);
+            if (!isOut && (hp3 % 100) < 10) addPoster(3, wx1 - 0.016, wz + (0.5 + (((hp3 >> 7) % 9) - 4) * 0.05) * WS, hp3 >>> 3);
+          }
         }
       }
     }
@@ -1212,15 +1522,68 @@ MR.FP3D = (function () {
         : new THREE.MeshLambertMaterial({ color: st0.floor, map: texOfData(lib.themeFloorTex(fb2.th, mill)), side: THREE.DoubleSide, vertexColors: true });
       var fm = fb2.b.mesh(fmat, true); if (fm) geomGroup.add(fm);
     }
-    // 露天泥土/青石/沥青地面 + 外墙斜瓦檐 + 高空夜月
-    if (outdoorFloorB.p.length) {
-      var outCol = curSceneId === 'huanggang' ? 0x5c4e38 : (curSceneId === 'gujie' ? 0x544a4c : (curSceneId === 'school' || curSceneId === 'qizhong' ? 0x5a6058 : 0x585b5e));
-      var otx = TX ? texHi(TX.floor('loom', true), 8) : null;
-      var omat = otx
-        ? new THREE.MeshStandardMaterial({ color: outCol, map: otx, bumpMap: otx, bumpScale: 0.032, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, vertexColors: true })
-        : new THREE.MeshLambertMaterial({ color: outCol, side: THREE.DoubleSide, vertexColors: true });
-      var omh = outdoorFloorB.mesh(omat, true); if (omh) geomGroup.add(omh);
+    // 露天多地表专属程序贴图（告别木板纹路：真实柏油颗粒 / 斑马线 / 荒山野草 / 黄土村道 / 青石古道 / 红土跑道 / 山谷暗溪）
+    function makeSurfTex(kind) {
+      var tk = 'surftex_' + kind;
+      if (matCache[tk]) return matCache[tk];
+      var c = mk(256, 256), g2 = c.getContext('2d');
+      var bg = { asphalt: '#2a2e32', crosswalk: '#2a2e32', sidewalk: '#606466', dirt: '#5c4b34', grass: '#2d3a26', stone_path: '#4e5052', courtyard: '#5b564c', track: '#6c3830', water: '#162830' }[kind] || '#484a4c';
+      g2.fillStyle = bg; g2.fillRect(0, 0, 256, 256);
+      // 有机颗粒噪点（无木板直缝）
+      var sd = kind.charCodeAt(0) * 97 + kind.length * 31;
+      for (var n = 0; n < 1600; n++) {
+        sd = (sd * 1664525 + 1013904223) >>> 0;
+        var px2 = sd & 255, py2 = (sd >>> 8) & 255, sz2 = 1 + ((sd >>> 16) % 3);
+        var dk = ((sd >>> 20) & 1) ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.09)';
+        if (kind === 'grass') dk = ((sd >>> 20) & 1) ? 'rgba(18,28,12,0.28)' : 'rgba(92,116,66,0.18)';
+        else if (kind === 'dirt') dk = ((sd >>> 20) & 1) ? 'rgba(42,30,18,0.24)' : 'rgba(148,122,84,0.16)';
+        g2.fillStyle = dk;
+        g2.fillRect(px2, py2, sz2, kind === 'grass' ? sz2 + 2 : sz2);
+      }
+      if (kind === 'crosswalk') {
+        g2.fillStyle = 'rgba(215,215,205,0.72)';
+        for (var zi = 16; zi < 256; zi += 48) g2.fillRect(zi, 12, 26, 232);
+      } else if (kind === 'sidewalk') {
+        g2.strokeStyle = 'rgba(20,22,24,0.32)'; g2.lineWidth = 2;
+        for (var s2 = 0; s2 <= 256; s2 += 64) { g2.beginPath(); g2.moveTo(s2, 0); g2.lineTo(s2, 256); g2.stroke(); g2.beginPath(); g2.moveTo(0, s2); g2.lineTo(256, s2); g2.stroke(); }
+      } else if (kind === 'stone_path' || kind === 'courtyard') {
+        g2.strokeStyle = 'rgba(16,18,16,0.42)'; g2.lineWidth = 3;
+        for (var r2 = 0; r2 < 4; r2++) {
+          var yy2 = r2 * 64; g2.beginPath(); g2.moveTo(0, yy2); g2.lineTo(256, yy2); g2.stroke();
+          var off = (r2 % 2) * 42;
+          for (var c2 = off; c2 < 256; c2 += 85) { g2.beginPath(); g2.moveTo(c2, yy2); g2.lineTo(c2, yy2 + 64); g2.stroke(); }
+        }
+      } else if (kind === 'asphalt') {
+        g2.strokeStyle = 'rgba(12,14,16,0.28)'; g2.lineWidth = 1.5;
+        g2.beginPath(); g2.moveTo(30, 12); g2.lineTo(95, 78); g2.lineTo(148, 165); g2.lineTo(210, 240); g2.stroke();
+      }
+      var txS = texHi(c, 8);
+      matCache[tk] = txS;
+      return txS;
     }
+    var SURF_STYLES = {
+      asphalt:    { rough: 0.46, metal: 0.14 },
+      crosswalk:  { rough: 0.58, metal: 0.06 },
+      sidewalk:   { rough: 0.80, metal: 0.04 },
+      dirt:       { rough: 0.95, metal: 0.00 },
+      grass:      { rough: 0.96, metal: 0.00 },
+      stone_path: { rough: 0.72, metal: 0.08 },
+      courtyard:  { rough: 0.80, metal: 0.04 },
+      track:      { rough: 0.86, metal: 0.02 },
+      water:      { rough: 0.12, metal: 0.48 }
+    };
+    for (var sk2 in surfBatches) {
+      var stS = SURF_STYLES[sk2] || SURF_STYLES.sidewalk;
+      var sTex = makeSurfTex(sk2);
+      var sMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: sTex, bumpMap: sTex, bumpScale: sk2 === 'water' ? 0.008 : 0.028, roughness: stS.rough, metalness: stS.metal, side: THREE.DoubleSide, vertexColors: true });
+      var smh = surfBatches[sk2].mesh(sMat, true); if (smh) geomGroup.add(smh);
+    }
+    if (fenceB.p.length) {
+      var fnCol = curSceneId === 'community' ? 0x525860 : (curSceneId === 'school' ? 0x36443e : 0x3a2c1e);
+      var fnm = fenceB.mesh(new THREE.MeshStandardMaterial({ color: fnCol, roughness: 0.72, metalness: curSceneId === 'huanggang' ? 0.05 : 0.45, side: THREE.DoubleSide }), true);
+      if (fnm) geomGroup.add(fnm);
+    }
+    if (isOpenBorder) addHorizonWorld3D(W, H);
     if (eaveB.p.length) {
       var eaveCol = curSceneId === 'gujie' ? 0x2c1414 : (curSceneId === 'huanggang' ? 0x282624 : 0x363a3e);
       var evm = eaveB.mesh(new THREE.MeshStandardMaterial({ color: eaveCol, roughness: 0.88, metalness: 0.08, side: THREE.DoubleSide }), false);
@@ -1324,8 +1687,9 @@ MR.FP3D = (function () {
         var darr = horiz ? [dm.side, dm.side, dm.side, dm.side, dm.face, dm.face] : [dm.face, dm.face, dm.side, dm.side, dm.side, dm.side];
         var piv = new THREE.Group();
         var panel = new THREE.Mesh(new THREE.BoxGeometry(horiz ? dw : dth, dh, horiz ? dth : dw), darr);
-        if (horiz) { piv.position.set(e.x / TP - e.w / 2 / TP, 0, e.y / TP); panel.position.set(e.w / 2 / TP, dh / 2, 0); }
-        else { piv.position.set(e.x / TP, 0, e.y / TP - e.h / 2 / TP); panel.position.set(0, dh / 2, e.h / 2 / TP); }
+        var dgy = groundY(e.x / TP, e.y / TP);
+        if (horiz) { piv.position.set(e.x / TP - e.w / 2 / TP, dgy, e.y / TP); panel.position.set(e.w / 2 / TP, dh / 2, 0); }
+        else { piv.position.set(e.x / TP, dgy, e.y / TP - e.h / 2 / TP); panel.position.set(0, dh / 2, e.h / 2 / TP); }
         panel.castShadow = true;
         piv.add(panel);
         // 3D 凹凸雕花门板 + 上部磨砂小视窗 + 合页 + 黄铜拉手（双面精细建模）
@@ -1361,42 +1725,41 @@ MR.FP3D = (function () {
         }
         geomGroup.add(piv);
         doorObjs.push({ id: e.id, piv: piv, horiz: horiz, ang: 0, target: 0, dir: 1 });
-        // 门框（两侧门柱 + 石质门槛 + 上梁）
+        // 门框（两侧门柱 + 石质门槛 + 上梁，随地形基准高度 dgy 自动抬升）
         var fmat2 = solidMat('dframe', 0x2b2622, 0.82, 0.05);
         var sillDoorM = solidMat('dsill', 0x484a4c, 0.86, 0.06);
         var jw = 0.075, jd = 0.18, jh = 1.80;
         var cx = e.x / TP, cz = e.y / TP;
         var thresh = new THREE.Mesh(new THREE.BoxGeometry(horiz ? dw + jw * 2 : jd + 0.12, 0.035, horiz ? jd + 0.12 : dw + jw * 2), sillDoorM);
-        thresh.position.set(cx, 0.0175, cz); geomGroup.add(thresh);
+        thresh.position.set(cx, dgy + 0.0175, cz); geomGroup.add(thresh);
         if (horiz) {
           for (var sgn = -1; sgn <= 1; sgn += 2) {
             var jamb = new THREE.Mesh(new THREE.BoxGeometry(jw, jh, jd), fmat2);
-            jamb.position.set(cx + sgn * (dw / 2 + jw / 2), jh / 2, cz); geomGroup.add(jamb);
+            jamb.position.set(cx + sgn * (dw / 2 + jw / 2), dgy + jh / 2, cz); geomGroup.add(jamb);
           }
           var lh = WALL_H - jh;
           var lintel = new THREE.Mesh(new THREE.BoxGeometry(dw + jw * 2, lh, jd), fmat2);
-          lintel.position.set(cx, jh + lh / 2, cz); geomGroup.add(lintel);
+          lintel.position.set(cx, dgy + jh + lh / 2, cz); geomGroup.add(lintel);
           var head = new THREE.Mesh(new THREE.BoxGeometry(dw + jw * 2, lh, 0.26), wallMat(30));
-          head.position.set(cx, jh + lh / 2, cz); geomGroup.add(head);
-          // 港诡实录 / 纸嫁衣细节：门楣悬贴泛黄朱砂镇宅符条
+          head.position.set(cx, dgy + jh + lh / 2, cz); geomGroup.add(head);
           var talH = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.30, 0.008), solidMat('door_tal', 0xcfb45c, 0.85, 0));
-          talH.position.set(cx, jh + 0.04, cz + 0.14); geomGroup.add(talH);
+          talH.position.set(cx, dgy + jh + 0.04, cz + 0.14); geomGroup.add(talH);
           var talH2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.20, 0.012), solidMat('door_talr', 0x981a16, 0.7, 0));
-          talH2.position.set(cx, jh + 0.04, cz + 0.142); geomGroup.add(talH2);
+          talH2.position.set(cx, dgy + jh + 0.04, cz + 0.142); geomGroup.add(talH2);
         } else {
           for (var sgn2 = -1; sgn2 <= 1; sgn2 += 2) {
             var jamb2 = new THREE.Mesh(new THREE.BoxGeometry(jd, jh, jw), fmat2);
-            jamb2.position.set(cx, jh / 2, cz + sgn2 * (dw / 2 + jw / 2)); geomGroup.add(jamb2);
+            jamb2.position.set(cx, dgy + jh / 2, cz + sgn2 * (dw / 2 + jw / 2)); geomGroup.add(jamb2);
           }
           var lh2 = WALL_H - jh;
           var lintel2 = new THREE.Mesh(new THREE.BoxGeometry(jd, lh2, dw + jw * 2), fmat2);
-          lintel2.position.set(cx, jh + lh2 / 2, cz); geomGroup.add(lintel2);
+          lintel2.position.set(cx, dgy + jh + lh2 / 2, cz); geomGroup.add(lintel2);
           var head2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, lh2, dw + jw * 2), wallMat(30));
-          head2.position.set(cx, jh + lh2 / 2, cz); geomGroup.add(head2);
+          head2.position.set(cx, dgy + jh + lh2 / 2, cz); geomGroup.add(head2);
           var talV = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.30, 0.11), solidMat('door_tal', 0xcfb45c, 0.85, 0));
-          talV.position.set(cx + 0.14, jh + 0.04, cz); geomGroup.add(talV);
+          talV.position.set(cx + 0.14, dgy + jh + 0.04, cz); geomGroup.add(talV);
           var talV2 = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.20, 0.04), solidMat('door_talr', 0x981a16, 0.7, 0));
-          talV2.position.set(cx + 0.142, jh + 0.04, cz); geomGroup.add(talV2);
+          talV2.position.set(cx + 0.142, dgy + jh + 0.04, cz); geomGroup.add(talV2);
         }
         continue;
       }
@@ -2375,7 +2738,7 @@ MR.FP3D = (function () {
     // 相机（支持 C 键平滑蹲伏压低视野 + 跳跃高度）
     var jumpY = v.jump || 0;
     var crouchY = (v.crouch || 0) * 0.42;
-    var eyeNow = EYE - crouchY + jumpY;
+    var eyeNow = groundY(px, pz) + EYE - crouchY + jumpY;
     camera.position.set(px, eyeNow, pz);
     camera.rotation.x = pitch;
     camera.rotation.y = -(yaw + Math.PI / 2);
@@ -2638,7 +3001,8 @@ MR.FP3D = (function () {
       var po = propObjs[key];
       if (!po) { po = buildProp3D(kind); if (!po) return null; propObjs[key] = po; propGroup.add(po); }
       po.visible = true;
-      po.position.set(ex / TP, po._bob ? (0.02 + 0.025 * Math.sin(v.time * 2.6 + ex)) : 0, ey / TP);
+      var pgy = groundY(ex / TP, ey / TP);
+      po.position.set(ex / TP, pgy + (po._bob ? (0.02 + 0.025 * Math.sin(v.time * 2.6 + ex)) : 0), ey / TP);
       if (po._spin) po._spin.rotation.y = v.time * 1.4;
       if (po._halo) po._halo.material.opacity = 0.36 + 0.24 * Math.sin(v.time * 3.8 + ex);
       return po;
@@ -2654,7 +3018,7 @@ MR.FP3D = (function () {
       else if (e.kind === 'elevator') add(e.x, e.y, lib.spr.elevator, 0.68, 0.9);
       else if (e.kind === 'corpse') {
         var ce = useChar('c_e' + k + '_' + (e.name || ''), function () { return MR.FP3DCHAR.build('corpse', { variant: k, who: e.who, name: e.name, ghostKilled: false }); });
-        if (ce) { ce.grp.position.set(e.x / TP, 0, e.y / TP); ce.grp.rotation.y = 0.6 + (k % 5) * 0.55; }
+        if (ce) { ce.grp.position.set(e.x / TP, groundY(e.x / TP, e.y / TP), e.y / TP); ce.grp.rotation.y = 0.6 + (k % 5) * 0.55; }
         add(e.x, e.y, null, 0, 0, false, 1, { sh: 0.95 });
       }
     }
@@ -2664,7 +3028,7 @@ MR.FP3D = (function () {
         if (!nn) continue;
         if (nn.dead) {
           var cn = useChar('c_n' + ni + '_' + (nn.who || '') + '_' + (nn.killerKind || ''), function () { return MR.FP3DCHAR.build('corpse', { variant: ni + 1, who: nn.who, name: nn.name, killerKind: nn.killerKind, ghostKilled: true }); });
-          if (cn) { cn.grp.position.set(nn.x / TP, 0, nn.y / TP); cn.grp.rotation.y = 0.8 + (ni % 4) * 0.6; }
+          if (cn) { cn.grp.position.set(nn.x / TP, groundY(nn.x / TP, nn.y / TP), nn.y / TP); cn.grp.rotation.y = 0.8 + (ni % 4) * 0.6; }
           add(nn.x, nn.y, null, 0, 0, false, 1, { sh: 0.95 });
           continue;
         }
@@ -2672,7 +3036,7 @@ MR.FP3D = (function () {
         var act = nn.act || '';
         var ch = useChar('n' + ni + '_' + (nn.who || '') + '_' + (nn.name || '') + act, function () { return MR.FP3DCHAR.build('person', { variant: pvari, who: nn.who, name: nn.name, act: act }); });
         if (ch) {
-          ch.grp.position.set(nn.x / TP, 0, nn.y / TP);
+          ch.grp.position.set(nn.x / TP, groundY(nn.x / TP, nn.y / TP), nn.y / TP);
           var pdx = pcx - nn.x / TP, pdz = pcz - nn.y / TP, pd2 = pdx * pdx + pdz * pdz;
           var nearP = pd2 < 49;
           MR.FP3DCHAR.update(ch, v.time, cdt, {
@@ -2692,7 +3056,7 @@ MR.FP3D = (function () {
         if (!mq || mq.gone) continue;
         var mn = useChar('m' + mi, function () { return MR.FP3DCHAR.build('mannequin', { headless: !!mq.headless }); });
         if (mn) {
-          mn.grp.position.set(mq.x / TP, 0, mq.y / TP);
+          mn.grp.position.set(mq.x / TP, groundY(mq.x / TP, mq.y / TP), mq.y / TP);
           MR.FP3DCHAR.update(mn, v.time, cdt, { walk: 0, faceYaw: 0.5 + mi * 1.9 });
         }
         add(mq.x, mq.y, null, 0, 0, false, 1, { sh: 0.6 });
@@ -2703,7 +3067,7 @@ MR.FP3D = (function () {
       var cg3 = st.clashGhost;
       var chC = useChar('clash_' + cg3.kind, function () { return MR.FP3DCHAR.build('ghost', { kind: cg3.kind, red: true }); });
       if (chC) {
-        chC.grp.position.set(cg3.x / TP, 0, cg3.y / TP);
+        chC.grp.position.set(cg3.x / TP, groundY(cg3.x / TP, cg3.y / TP), cg3.y / TP);
         chC.grp.rotation.y = Math.atan2(pcx - cg3.x / TP, pcz - cg3.y / TP);
         MR.FP3DCHAR.update(chC, v.time, cdt, { hunt: st.whiteFxT > 0, hover: 0.04 });
       }
@@ -2758,7 +3122,7 @@ MR.FP3D = (function () {
             if (ghostBody) {
               var gx3 = g.x / TP, gz3 = g.y / TP;
               ghostBody.grp.visible = true;
-              ghostBody.grp.position.set(gx3 + gox, 0, gz3);
+              ghostBody.grp.position.set(gx3 + gox, groundY(gx3, gz3), gz3);
               var gface = Math.atan2(pcx - gx3, pcz - gz3);
               var gdY = gface - (ghostBody._yaw || 0);
               while (gdY > Math.PI) gdY -= Math.PI * 2; while (gdY < -Math.PI) gdY += Math.PI * 2;

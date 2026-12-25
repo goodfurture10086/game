@@ -1416,7 +1416,7 @@ MR.Audio = (function () {
   //   - 追逐时切入震撼实感丧鼓/铁门闷撞/刺耳金属拉弦（waterphone），绝无电子舞曲感
   // =========================================================================
   var MUSIC_MODES = { off: 1, hub: 1, explore: 1, hunt: 1, attack: 1, ending: 1 };
-  var MUSIC_SCENES = { mill: 1, mall: 1, community: 1, school: 1, hospital: 1, hotel: 1, funeral: 1, qizhong: 1, huanggang: 1, gujie: 1, subway: 1, hub: 1 };
+  var MUSIC_SCENES = { mill: 1, mall: 1, community: 1, school: 1, hospital: 1, hotel: 1, funeral: 1, qizhong: 1, huanggang: 1, gujie: 1, subway: 1, mountain: 1, hub: 1 };
   var MUSIC_GHOSTS = { ying: 1, ku: 1, sheng: 1, qiao: 1, jing: 1, guiying: 1, paijian: 1, jiaoming: 1, kesou: 1, guihua: 1, guicha: 1, chaidao: 1 };
   var MUSIC_LOOK = 2.6, MUSIC_PRIME = 10.5;
   var GHOST_STEP = { ying: 0.72, ku: 0.85, sheng: 0.64, qiao: 0.58, jing: 0.74, guiying: 0.42, paijian: 0.78, jiaoming: 0.66, kesou: 0.72, guihua: 0.76, guicha: 0.64, chaidao: 0.78 };
@@ -1436,7 +1436,8 @@ MR.Audio = (function () {
     funeral:   { pHz: 220, pQ: 2.0, bHz: 86,  bG: 0.62, cHz: 2100, cG: 0.08 }, // 荒郊殡仪馆停尸厅阴冷穿风
     subway:    { pHz: 165, pQ: 1.2, bHz: 148, bG: 0.82, cHz: 2900, cG: 0.06 }, // 废弃地铁深层隧道压迫风鸣
     huanggang: { pHz: 390, pQ: 2.3, bHz: 100, bG: 0.54, cHz: 3400, cG: 0.10 }, // 黄岗村荒夜竹风与远虫枯叶
-    gujie:     { pHz: 330, pQ: 1.8, bHz: 105, bG: 0.56, cHz: 2700, cG: 0.09 }  // 民国鬼街湿润冷巷与纸灯风声
+    gujie:     { pHz: 330, pQ: 1.8, bHz: 105, bG: 0.56, cHz: 2700, cG: 0.09 }, // 民国鬼街湿润冷巷与纸灯风声
+    mountain:  { pHz: 460, pQ: 2.6, bHz: 88,  bG: 0.62, cHz: 3600, cG: 0.12 }  // 阴雾荒山松林呼啸山风与枯枝声
   };
 
   function applySceneEnv(sceneKey) {
@@ -1507,6 +1508,11 @@ MR.Audio = (function () {
       bass: 'sub', bassLo: 0.5, bassDur: 4.6, bassGain: 0.062, bassPat: [0, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null],
       percGain: 0.030, percPat: ['drum', null, null, null, null, 'clank', null, null, null, null, null, null, 'clank', null, null, null],
       pad: { inst: 'waterphone', lo: 2, notes: [0, 6], every: 16, dur: 8.0, gain: 0.018 } },
+    mountain:  { bpm: 34, root: 69.30, scale: [0, 2, 5, 7, 10, 12], lead: 'xiao', leadLo: 4, leadDur: 4.6, leadGain: 0.036,
+      leadPat: [0, null, null, null, null, null, null, 2, null, null, null, null, null, 1, null, null],
+      bass: 'sub', bassLo: 0.5, bassDur: 5.8, bassGain: 0.052, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
+      percGain: 0.024, percPat: [null, null, null, null, 'qing', null, null, null, null, null, 'clapper', null, null, null, null, null],
+      pad: { inst: 'guqin', lo: 2, notes: [0, 5], every: 16, dur: 9.0, gain: 0.020 } },
     hub:       { bpm: 36, root: 73.42, scale: [0, 2, 5, 7, 10, 12], lead: 'guqin', leadLo: 2, leadDur: 3.4, leadGain: 0.034,
       leadPat: [0, null, null, null, 3, null, null, null, null, 2, null, null, null, null, null, null],
       bass: 'sub', bassLo: 0.5, bassDur: 5.2, bassGain: 0.040, bassPat: [0, null, null, null, null, null, null, null, 2, null, null, null, null, null, null, null],
